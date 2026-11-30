@@ -980,6 +980,15 @@
   overscroll-behavior: contain;
 }
 
+/* 输入区消化自己的手势，长草稿仍可在 textarea 内滚动。 */
+html[data-keyboard="up"] .k-chat-composer-dock {
+  touch-action: none;
+}
+
+html[data-keyboard="up"] .k-chat-composer textarea {
+  overscroll-behavior: none;
+}
+
 .k-chat-ctl {
   border: var(--k-border-w) solid var(--k-chat-ctl-line);
   background: var(--k-chat-ctl-bg);
@@ -1441,14 +1450,8 @@
   block-size: var(--q-viewport-height, 100%);
 }
 
-.k-chat-view[data-glass-observing] .k-chat-scroll > ol > li[id^="msg-"]:not([data-glass-visible]) .k-bubble,
-.k-chat-view[data-glass-moving] .k-chat-scroll .k-bubble {
+.k-chat-scroll > ol > li[data-glass-culled] .k-bubble {
   --k-chat-bubble-backdrop: none;
-}
-
-.k-chat-view[data-glass-moving] .k-chat-composer,
-html[data-keyboard="up"] .k-chat-view .k-chat-composer {
-  --k-chat-composer-backdrop: var(--k-chat-composer-quick-filter, var(--k-chat-composer-quick-default));
 }
 
 /* ══════════════════════════════════════════════════════════════════

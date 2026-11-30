@@ -83,7 +83,6 @@
     color-mix(in oklab, white calc(var(--k-composer-fill) + 5% * var(--k-composer-fill-contrast)), transparent) 100%
   );
   --k-chat-composer-default-filter: blur(24px);
-  --k-chat-composer-quick-default: blur(8px);
   --k-chat-composer-line-default: color-mix(in oklab, white 46%, transparent);
   --k-chat-composer-shadow:
     inset 0 min(1px, var(--k-chat-composer-border, 1px)) 0 color-mix(in oklab, white 98%, transparent),

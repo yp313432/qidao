@@ -18,11 +18,21 @@
 import { registerPlugin } from "@capacitor/core";
 
 type ShellApi = {
+  openNetworkSettings: (options: { page: "vpn" | "wifi" }) => Promise<void>;
+  networkStatus: () => Promise<{ vpn: boolean; proxy: string }>;
   getInsets: () => Promise<{ top?: number; bottom?: number; ime?: number; imeHeight?: number }>;
   setBarIcons: (o: { light: boolean }) => Promise<void>;
 };
 
 const ShellBridge = registerPlugin<ShellApi>("ShellBridge");
+
+export function openSystemNetworkSettings(page: "vpn" | "wifi") {
+  return ShellBridge.openNetworkSettings({ page });
+}
+
+export function systemNetworkStatus() {
+  return ShellBridge.networkStatus();
+}
 
 /** 网页版没有这个插件 —— 别报错，静默跳过（对齐别的插件的做法） */
 function isNative(): boolean {

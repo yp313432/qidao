@@ -2,6 +2,7 @@ import { withModelIdleTimeout, readModelChunk, ModelIdleTimeoutError } from "./g
 import { StreamTextAccumulator } from "./reply-text.ts";
 import { normalizeUsage, mergeReportedUsage, usageOptionsUnsupported } from "./request-accounting";
 import { upstreamError } from "./chat-errors";
+import { completionTokenLimit } from "./upstream-compat.ts";
 import type { ModelId } from "./models";
 import { getModel } from "./models";
 import type { ChatMessage, PermissionMode, ReplyStyle } from "./types";
@@ -310,7 +311,7 @@ async function streamDirect(
     messages,
     stream: true,
     stream_options: { include_usage: true },
-    max_tokens: maxTokens,
+    ...completionTokenLimit(base, maxTokens),
     ...effortBody,
     // 只有真的要走原生工具调用时才带 tools —— 留空就是老协议（正文里的动作块）
     ...(req.actionTools && req.actionTools.length > 0 ? { tools: req.actionTools } : {}),

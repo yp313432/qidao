@@ -1,19 +1,9 @@
-/**
- * 上游体检（App 内「模型与用量 → 自定义上游」里的那五项）
- *
- * 跟 `scripts/probe-upstream.mjs` 是同一套检查，区别只有两点：
- *   · 这里要能跑在手机里 —— App 的 WebView 里直接 fetch 会被 CORS 拦，
- *     所以失败时用 `nativeHttp` 走原生请求（跟聊天那条降级路同一个函数）；
- *   · 结果要给 UI 用，所以返回结构化数组，不打印。
- *
- * 为什么需要它：用户接中转站最怕的两件事是
- *   ① 号称 Claude Opus，实际给换成小模型；② 把 thinking / tools 字段吞了。
- * 这两件事用"看签名"是看不出来的（`model` 字段、`system_fingerprint` 都是
- * 一个字符串，代理想抄成什么都行），但**分词指纹**抄不了：
- * 同一段固定文本的 `prompt_tokens` 由上游真正的 tokenizer 决定。
- */
+/** 上游协议体检与客户端流式基准。探针使用固定输入，不读取聊天记录。 */
 
-import { nativeHttp, looksLikeNetworkBlock } from "@/lib/native-http";
+import { nativeHttp, looksLikeNetworkBlock } from "./native-http.ts";
+import { completionTokenLimit } from "./upstream-compat.ts";
+import { normalizeUpstreamAddress } from "./upstream-directory.ts";
+import { readModelChunk } from "./generation-policy.ts";
 
 export type ProbeItem = {
   key: string;
@@ -35,26 +25,33 @@ export type UpstreamProbeResult = {
 const FINGERPRINT_TEXT = `请只回复一个字符：好。
 下面这段文字用来测分词：Yisle 是一个把长期记忆、情绪和星空放在一起的小应用。它在 2026 年 11 月 1 日凌晨改过一版界面，包含中文标点、英文单词 memory / emotion / universe、数字 42 和 3.14159，以及 emoji 🌙 与 ✨。请不要改写、不要解释，只需确认收到。`;
 
-type Base = { base: string; key: string; model: string };
+export type UpstreamProbeTarget = {
+  base: string;
+  key: string;
+  model: string;
+  signal?: AbortSignal;
+};
+type Base = UpstreamProbeTarget;
 
 function joinUrl(base: string, path: string) {
-  const b = base.replace(/\/+$/, "");
-  // 用户可能填到 /v1，也可能只填域名 —— 两种都接受
-  if (/\/v\d+$/.test(b)) return `${b}${path}`;
-  return `${b}/v1${path}`;
+  const address = normalizeUpstreamAddress(base);
+  if (!address) throw new Error("API 地址无效");
+  return new URL(address).pathname === "/" ? `${address}/v1${path}` : `${address}${path}`;
 }
 
-async function request(
-  { base, key }: Base,
+export async function requestUpstreamProbe(
+  { base, key, signal }: Base,
   path: string,
   init: { method?: string; body?: unknown } = {},
 ): Promise<{ status: number; json: unknown; text: string }> {
+  signal?.throwIfAborted();
   const url = joinUrl(base, path);
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     Authorization: `Bearer ${key}`,
   };
   const bodyText = init.body === undefined ? undefined : JSON.stringify(init.body);
+  const requestSignal = deadline(signal);
 
   // 先直接 fetch（Web / 允许跨域的上游都能走通）
   try {
@@ -62,6 +59,8 @@ async function request(
       method: init.method ?? "GET",
       headers,
       body: bodyText,
+      redirect: "error",
+      signal: requestSignal,
     });
     const text = await res.text();
     let json: unknown = null;
@@ -73,16 +72,21 @@ async function request(
     return { status: res.status, json, text };
   } catch (err) {
     // App 里被 CORS 拦（Failed to fetch）→ 退到原生请求再来一次
+    signal?.throwIfAborted();
     if (!looksLikeNetworkBlock(err)) throw err;
-    const native = await nativeHttp({
-      url,
-      method: init.method ?? "GET",
-      headers,
-      data: init.body,
-    });
+    const native = await nativeProbe(
+      {
+        url,
+        method: init.method ?? "GET",
+        headers,
+        data: init.body,
+      },
+      requestSignal,
+    );
     if (!native) throw err;
-    const text = typeof native.data === "string" ? native.data : JSON.stringify(native.data ?? null);
-    return { status: native.status, json: native.data ?? null, text };
+    const text =
+      typeof native.data === "string" ? native.data : JSON.stringify(native.data ?? null);
+    return { status: native.status, json: parseJson(text), text };
   }
 }
 
@@ -100,6 +104,7 @@ export async function probeUpstreamModel(input: Base): Promise<UpstreamProbeResu
     base: input.base.trim(),
     key: input.key.trim(),
     model: input.model.trim(),
+    signal: input.signal,
   };
   const items: ProbeItem[] = [];
   const verdict: string[] = [];
@@ -107,12 +112,12 @@ export async function probeUpstreamModel(input: Base): Promise<UpstreamProbeResu
   // ① 模型清单
   let modelIds: string[] = [];
   try {
-    const r = await request(cfg, "/models");
+    const r = await requestUpstreamProbe(cfg, "/models");
     const data = pick(r.json, ["data"]);
     if (Array.isArray(data)) {
       modelIds = data.map((m) => String((m as { id?: string }).id ?? "")).filter(Boolean);
     }
-    const hit = modelIds.some((id) => id.toLowerCase() === cfg.model.toLowerCase());
+    const hit = modelIds.includes(cfg.model);
     items.push({
       key: "models",
       label: "这个模型名在上游清单里",
@@ -136,12 +141,12 @@ export async function probeUpstreamModel(input: Base): Promise<UpstreamProbeResu
   // ② 分词指纹
   let promptTokens: number | null = null;
   try {
-    const r = await request(cfg, "/chat/completions", {
+    const r = await requestUpstreamProbe(cfg, "/chat/completions", {
       method: "POST",
       body: {
         model: cfg.model,
         messages: [{ role: "user", content: FINGERPRINT_TEXT }],
-        max_tokens: 1,
+        ...completionTokenLimit(cfg.base, 256),
         stream: false,
       },
     });
@@ -168,21 +173,21 @@ export async function probeUpstreamModel(input: Base): Promise<UpstreamProbeResu
 
   // ③ 思考链开关
   try {
-    const off = await request(cfg, "/chat/completions", {
+    const off = await requestUpstreamProbe(cfg, "/chat/completions", {
       method: "POST",
       body: {
         model: cfg.model,
         messages: [{ role: "user", content: "现在几点？用一句话回答。" }],
-        max_tokens: 64,
+        ...completionTokenLimit(cfg.base, 64),
         thinking: { type: "disabled" },
       },
     });
-    const on = await request(cfg, "/chat/completions", {
+    const on = await requestUpstreamProbe(cfg, "/chat/completions", {
       method: "POST",
       body: {
         model: cfg.model,
         messages: [{ role: "user", content: "现在几点？用一句话回答。" }],
-        max_tokens: 64,
+        ...completionTokenLimit(cfg.base, 64),
         thinking: { type: "enabled" },
         reasoning_effort: "max",
       },
@@ -202,8 +207,9 @@ export async function probeUpstreamModel(input: Base): Promise<UpstreamProbeResu
         ? `关思考 ${lenOff} 字 / 开思考 ${lenOn} 字`
         : "拿不到 reasoning_content：要么不是思考型模型，要么上游把思考字段丢了",
     });
-    if (!hasField) verdict.push("⚠️ 拿不到思考内容：这个站很可能把 reasoning 字段丢了");
-    else if (lenOn <= lenOff) verdict.push("⚠️ 开关思考长度没差别：reasoning 参数很可能没被透传");
+    if (!hasField)
+      verdict.push("无法确认思考参数是否透传。部分模型或协议不返回 reasoning_content。");
+    else if (lenOn <= lenOff) verdict.push("这一轮未观察到开关思考后的预期差异。");
   } catch (err) {
     items.push({
       key: "thinking",
@@ -215,12 +221,12 @@ export async function probeUpstreamModel(input: Base): Promise<UpstreamProbeResu
 
   // ④ tools
   try {
-    const r = await request(cfg, "/chat/completions", {
+    const r = await requestUpstreamProbe(cfg, "/chat/completions", {
       method: "POST",
       body: {
         model: cfg.model,
         messages: [{ role: "user", content: "现在几点？请调用 get_time 工具，不要自己编。" }],
-        max_tokens: 120,
+        ...completionTokenLimit(cfg.base, 120),
         tools: [
           {
             type: "function",
@@ -233,8 +239,10 @@ export async function probeUpstreamModel(input: Base): Promise<UpstreamProbeResu
         ],
       },
     });
-    const calls = (pick(r.json, ["choices", 0, "message", "tool_calls"]) as unknown[] | undefined) ?? [];
-    const called = Array.isArray(calls) && calls.length > 0;
+    const calls =
+      (pick(r.json, ["choices", 0, "message", "tool_calls"]) as unknown[] | undefined) ?? [];
+    const called =
+      Array.isArray(calls) && calls.some((call) => pick(call, ["function", "name"]) === "get_time");
     items.push({
       key: "tools",
       label: "认原生 tools（回结构化 tool_calls）",
@@ -242,11 +250,12 @@ export async function probeUpstreamModel(input: Base): Promise<UpstreamProbeResu
       detail:
         r.status === 200
           ? called
-            ? "会回 tool_calls —— Yisle 能走原生通道，工具 token 也会算进用量"
-            : "带了工具也没回 tool_calls —— Yisle 会退到「保底协议」，工具用量不计"
+            ? "探针收到结构化工具调用"
+            : "这次请求没有返回结构化工具调用"
           : `HTTP ${r.status}`,
     });
-    if (r.status === 200 && !called) verdict.push("⚠️ 上游不认原生 tools：会用保底协议执行动作");
+    if (r.status === 200 && !called)
+      verdict.push("这次工具探针没有返回调用，可切换同型号的线路复测。");
   } catch (err) {
     items.push({
       key: "tools",
@@ -256,88 +265,195 @@ export async function probeUpstreamModel(input: Base): Promise<UpstreamProbeResu
     });
   }
 
-  // ⑤ 流式形状（用真实流请求，只统计形状）
-  try {
-    const url = joinUrl(cfg.base, "/chat/completions");
-    const body = JSON.stringify({
-      model: cfg.model,
-      messages: [{ role: "user", content: "用两句话介绍一下你自己。" }],
-      max_tokens: 160,
-      stream: true,
-    });
-    const headers = { "Content-Type": "application/json", Authorization: `Bearer ${cfg.key}` };
-    let chunks = 0;
-    let firstAt: number | null = null;
-    const started = Date.now();
-    let sawReasoning = false;
-    try {
-      const res = await fetch(url, { method: "POST", headers, body });
-      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
-      const reader = res.body.getReader();
-      const dec = new TextDecoder();
-      let buf = "";
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let idx: number;
-        while ((idx = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, idx).trim();
-          buf = buf.slice(idx + 1);
-          if (!line.startsWith("data:")) continue;
-          const payload = line.slice(5).trim();
-          if (payload === "[DONE]") continue;
-          try {
-            const j = JSON.parse(payload) as {
-              choices?: { delta?: { content?: string; reasoning_content?: string } }[];
-            };
-            const d = j.choices?.[0]?.delta ?? {};
-            if (firstAt === null && (d.content || d.reasoning_content)) firstAt = Date.now() - started;
-            if (d.reasoning_content) sawReasoning = true;
-            if (d.content) chunks += 1;
-          } catch {
-            /* 分片不完整，忽略 */
-          }
-        }
-      }
-    } catch (err) {
-      // fetch 被跨域拦：App 里用原生整段请求测不了"分片"，直接如实说明
-      if (looksLikeNetworkBlock(err)) {
-        items.push({
-          key: "stream",
-          label: "真流式（逐片吐字）",
-          pass: null,
-          detail: "App 里测不了分片（原生请求是整段返回），到电脑上跑 scripts/probe-upstream.mjs 才能看这一项",
-        });
-        return finish(items, verdict);
-      }
-      throw err;
-    }
-    items.push({
-      key: "stream",
-      label: "真流式（逐片吐字）",
-      pass: chunks > 1,
-      detail:
-        chunks > 1
-          ? `吐了 ${chunks} 片，首字 ${firstAt ?? "?"}ms${sawReasoning ? "，含思考分片" : ""}`
-          : "只回了一个大分片 —— 像是代理一次性转发，不是真流式",
-    });
-    if (chunks <= 1) verdict.push("⚠️ 流式只回了一个大分片：不像真流式");
-  } catch (err) {
-    items.push({
-      key: "stream",
-      label: "真流式（逐片吐字）",
-      pass: null,
-      detail: `请求失败：${(err as Error).message}`,
-    });
-  }
-
-  return finish(items, verdict);
+  input.signal?.throwIfAborted();
+  return { ok: items.every((item) => item.pass === true), items, verdict };
 }
 
-function finish(items: ProbeItem[], verdict: string[]): UpstreamProbeResult {
-  const failed = items.filter((i) => i.pass === false);
-  const ok = failed.length === 0;
-  if (!verdict.length && ok) verdict.push("✅ 这几项都没发现明显异常（冒充这件事只能降低概率，不能 100% 排除）");
-  return { ok, items, verdict };
+function deadline(signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(35_000);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+// Capacitor may finish an already-sent HTTP call after the UI stops waiting.
+async function nativeProbe(options: Parameters<typeof nativeHttp>[0], signal: AbortSignal) {
+  signal.throwIfAborted();
+  let onAbort: () => void = () => {};
+  const cancelled = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([nativeHttp({ ...options, disableRedirects: true }), cancelled]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+const expected = Array.from({ length: 48 }, (_, index) => index + 1);
+const prompt = "把整数 1 到 48 按从小到大写成一个完整 JSON 数组。只输出数组，不加解释或代码围栏。";
+
+export type RelaySample = {
+  totalMs: number;
+  firstTextMs?: number;
+  charsPerSecond?: number;
+  chunks: number;
+  complete: boolean;
+  correct: boolean;
+  mode: "stream" | "buffered" | "unknown";
+  detail?: string;
+};
+
+export async function measureRelaySample(
+  target: Base,
+  fetchImpl: typeof fetch = fetch,
+): Promise<RelaySample> {
+  const started = performance.now();
+  const url = joinUrl(target.base, "/chat/completions");
+  const headers = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${target.key.trim()}`,
+  };
+  const body = {
+    model: target.model.trim(),
+    messages: [{ role: "user", content: prompt }],
+    ...completionTokenLimit(target.base, 1024),
+    stream: true,
+  };
+  let firstAt: number | undefined;
+  let lastAt: number | undefined;
+  let chars = 0;
+  let firstChars = 0;
+  let chunks = 0;
+  let answer = "";
+  let stopped = false;
+  let mode: RelaySample["mode"] = "unknown";
+  let detail: string | undefined;
+  const signal = deadline(target.signal);
+  const acceptBuffered = (json: unknown) => {
+    mode = "buffered";
+    const content = pick(json, ["choices", 0, "message", "content"]);
+    answer = typeof content === "string" ? content : "";
+    stopped = pick(json, ["choices", 0, "finish_reason"]) === "stop";
+    if (!stopped) detail = "整段响应缺少正常结束标记，或已截断。";
+  };
+  try {
+    let response: Response | undefined;
+    try {
+      response = await fetchImpl(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+        redirect: "error",
+        signal,
+      });
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!looksLikeNetworkBlock(error)) throw error;
+      const native = await nativeProbe(
+        {
+          url,
+          method: "POST",
+          headers,
+          data: { ...body, stream: false },
+        },
+        signal,
+      );
+      signal.throwIfAborted();
+      if (!native) throw error;
+      if (native.status < 200 || native.status >= 300) detail = `HTTP ${native.status}`;
+      else acceptBuffered(typeof native.data === "string" ? parseJson(native.data) : native.data);
+    }
+    if (response) {
+      if (!response.ok) {
+        detail = `HTTP ${response.status}`;
+        void response.body?.cancel().catch(() => {});
+      } else if (/application\/json/i.test(response.headers.get("content-type") ?? "")) {
+        acceptBuffered(await response.json());
+      } else if (response.body) {
+        mode = "stream";
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        const consume = (line: string) => {
+          if (!line.startsWith("data:")) return false;
+          const data = line.slice(5).trim();
+          if (data === "[DONE]") return true;
+          const packet = parseJson(data);
+          if (pick(packet, ["error"])) throw new Error("上游在流中返回错误");
+          const finish = pick(packet, ["choices", 0, "finish_reason"]);
+          if (typeof finish === "string") {
+            stopped = finish === "stop";
+            if (!stopped) detail = `结束原因：${finish.slice(0, 40)}`;
+          }
+          const content = pick(packet, ["choices", 0, "delta", "content"]);
+          if (typeof content === "string" && content.length) {
+            const received = Array.from(content).length;
+            if (firstAt === undefined && content.trim()) {
+              firstAt = performance.now();
+              firstChars = received;
+            }
+            if (firstAt !== undefined) {
+              lastAt = performance.now();
+              chars += received;
+              chunks += 1;
+            }
+            answer += content;
+            if (answer.length > 65_536) throw new Error("探针返回内容过大");
+          }
+          return false;
+        };
+        try {
+          while (true) {
+            const { done, value } = await readModelChunk(reader, signal);
+            buffer += decoder.decode(value, { stream: !done });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() ?? "";
+            if (buffer.length > 262_144) throw new Error("探针流式片段过大");
+            if (lines.some((line) => consume(line.trimEnd()))) break;
+            if (done) {
+              consume(buffer.trimEnd());
+              break;
+            }
+          }
+        } finally {
+          void reader.cancel().catch(() => {});
+          reader.releaseLock();
+        }
+        if (!detail && !stopped) detail = "流提前结束，未收到正常结束标记。";
+      }
+    }
+  } catch (error) {
+    target.signal?.throwIfAborted();
+    stopped = false;
+    detail = signal.aborted
+      ? "请求超时"
+      : looksLikeNetworkBlock(error)
+        ? "连接失败或浏览器跨域限制"
+        : "无法读取上游响应";
+  }
+  const parsed = parseJson(answer.trim());
+  const correct =
+    Array.isArray(parsed) &&
+    parsed.length === expected.length &&
+    expected.every((value, index) => parsed[index] === value);
+  const duration = firstAt === undefined || lastAt === undefined ? 0 : lastAt - firstAt;
+  return {
+    totalMs: Math.round(performance.now() - started),
+    firstTextMs: firstAt === undefined ? undefined : Math.round(firstAt - started),
+    charsPerSecond:
+      duration >= 20 && stopped ? Math.round(((chars - firstChars) * 1000) / duration) : undefined,
+    chunks,
+    complete: stopped && Boolean(answer.trim()),
+    correct,
+    mode,
+    detail,
+  };
 }

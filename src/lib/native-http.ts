@@ -22,6 +22,7 @@ export type NativeHttpOptions = {
   connectTimeout?: number;
   readTimeout?: number;
   responseType?: "text" | "arraybuffer";
+  disableRedirects?: boolean;
 };
 
 type NativeHttpClient = {
@@ -66,6 +67,7 @@ export async function nativeHttp(o: {
   method?: string;
   headers?: Record<string, string>;
   data?: unknown;
+  disableRedirects?: boolean;
 }): Promise<NativeRes | null> {
   try {
     const http = getNativeHttp();

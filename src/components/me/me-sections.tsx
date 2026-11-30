@@ -1,7 +1,6 @@
+import { ModelUpstreamSettings } from "./model-upstream-settings";
+import { usesChatGptPlan } from "@/lib/chatgpt-plan";
 import { ChatDeliverySettings, ChatStickerSettings } from "./chat-delivery-settings";
-import { SavedUpstreamAddresses } from "./saved-upstream-addresses";
-import { ChatGptPlanSettings } from "./chatgpt-plan-settings";
-import { chatModelSelection } from "@/lib/chatgpt-plan";
 import { summarizeUsage } from "@/lib/request-accounting";
 import { listVoiceModels, voiceConfig, voiceProviderOf } from "@/lib/voice-service";
 import { dsVoiceStatusHint, DS_SYSTEM_VOICES, DS_TTS_MODELS, designVoice } from "@/lib/dashscope";
@@ -23,11 +22,8 @@ import {
   swRegistration,
   type SwStatus,
 } from "@/lib/notify";
-import { getModel, MODELS } from "@/lib/models";
-import { probeEffortSupport, type EffortProbeResult } from "@/lib/effort-probe";
-import { probeUpstreamModel, type UpstreamProbeResult } from "@/lib/upstream-probe";
 import { refreshPlaceAndWeather } from "@/lib/where-am-i";
-import { IS_APP, probeUpstreamModels } from "@/lib/platform";
+import { IS_APP } from "@/lib/platform";
 import { failedProbeResult, probeToolCalling, type ToolProbeResult } from "@/lib/tool-probe";
 import { toolProtocolLabel } from "@/lib/tool-protocol";
 import { wakeSupported } from "@/lib/background-wake";
@@ -97,8 +93,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
   const [designMsg, setDesignMsg] = useState("");
   const [designUrl, setDesignUrl] = useState("");
   const settings = useApp((s) => s.settings);
-  const chatSelection = chatModelSelection(settings);
-  const chatGptActive = chatSelection.plan;
+  const chatGptActive = usesChatGptPlan(settings);
   /* 纸世界 Step3 补：纯色材质下弹层全面纸化（用户 m00405），液态走自己的分支 */
   const solidPaper = isSolid(settings);
   /** 语音服务商（按地址认，和 voice-service 里同一套规则） */
@@ -121,13 +116,6 @@ export function MeSections({ tab }: { tab: MeTab }) {
   // 所以等服务端渲染过去之后再显示，避免水合失败。
   const hydrated = hydrationDone;
   const patch = useApp((s) => s.patchSettings);
-  /**
-   * 当前档位（会话级）跟聊天页那个「均衡 ⌄」是**同一个值**（store 的 `model`），
-   * 在这儿点三档，聊天页立刻跟着变 —— 用户原话："在设置里配了哪个就用哪个，
-   * 聊天页就显示当前那个"。`settings.defaultModel` 只决定新会话的初始档位。
-   */
-  const modelNow = useApp((s) => s.model);
-  const setModel = useApp((s) => s.setModel);
   /** 这一轮对话实际走哪条通道（跟聊天那边**共用同一个判断**，别在这里再写一套） */
   const channel = toolProtocolLabel(settings);
   /** 上次探测是什么时候 —— 只在 hydration 之后显示（时间在服务端和客户端算出来不一样） */
@@ -148,46 +136,9 @@ export function MeSections({ tab }: { tab: MeTab }) {
   const [pushReady, setPushReady] = useState(false);
   const [toast, setToast] = useState("");
   // 背景那几个滑杆默认锁住 —— 手机上滑页面太容易误改
-  // 拉取上游模型名：省得用户猜（猜错只会得到一句看不懂的英文报错）
-  const [models, setModels] = useState<string[]>([]);
-  const [modelMsg, setModelMsg] = useState<string | null>(null);
-  const [probing, setProbing] = useState(false);
-  /**
-   * 「拉取可用模型」的结果**不再平铺成一片胶囊**（用户：一次拉出 68 个，
-   * 铺好几屏、滑不动，屏幕外那些点不到）。改成跟聊天页模型选择器一样的
-   * **居中弹层**：搜索过滤 + 列表自己滚 + 当前项反色打勾。
-   */
-  const [modelPickOpen, setModelPickOpen] = useState(false);
-  /** 弹层里的搜索词（几十个名字里一个个翻太累） */
-  const [modelPickQuery, setModelPickQuery] = useState("");
-  // 结果弹层：Esc 关掉（跟聊天页那个模型弹层同一个手感）
-  useEffect(() => {
-    if (!modelPickOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setModelPickOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [modelPickOpen]);
   // 「这把上游认不认原生 tools」—— 用户点一下，用他自己的地址 + key 直接问
   const [probeBusy, setProbeBusy] = useState(false);
   const [probeResult, setProbeResult] = useState<ToolProbeResult | null>(null);
-  /**
-   * 「用哪个上游」是**单选 + 点击展开**（用户要的两个交互）：
-   * 一次只有一条通道在用，点哪条就展开哪条的参数，另一条收起。
-   */
-  const [openChan, setOpenChan] = useState<"custom" | "gpt" | "">("custom");
-  /**
-   * 点一次展开、再点一次收起（用户 m14953："这个键没用，点了不能收起"）。
-   * 原来只会 `setOpenChan("custom")`，于是永远打不开"关"这个状态。
-   */
-  const toggleChan = (id: "custom" | "gpt") => setOpenChan((c) => (c === id ? "" : id));
-  /** 「检测强度支持」的进行中 / 结果（跟工具探测一个套路，见 lib/effort-probe） */
-  const [effortBusy, setEffortBusy] = useState(false);
-  const [effortResult, setEffortResult] = useState<EffortProbeResult | null>(null);
-  /** 「体检这个上游」：五项（模型名/分词指纹/思考开关/tools/流式） */
-  const [verifyBusy, setVerifyBusy] = useState(false);
-  const [verifyResult, setVerifyResult] = useState<UpstreamProbeResult | null>(null);
   /** 「他主动找你」的通道自检（见 lib/wake-sync）—— 安全：只 fetch Worker，不碰原生 */
   const [wakePinging, setWakePinging] = useState(false);
   const [wakePingMsg, setWakePingMsg] = useState("");
@@ -214,27 +165,6 @@ export function MeSections({ tab }: { tab: MeTab }) {
    * `cfg_busy_until` 做的（见 `wake.js` 的三道闸门）。
    */
   const busy = (settings.busyUntil ?? 0) > Date.now();
-
-  async function probeModels() {
-    setProbing(true);
-    setModelMsg(null);
-    setModels([]);
-    // 走 lib/platform：App 里没有 /api/models 这个服务端接口，
-    // 它会直接问上游（否则拿到 HTML，报一句看不懂的 Unexpected token '<'）。
-    const json = await probeUpstreamModels(settings.customBaseUrl, settings.customApiKey);
-    if (json.ok && json.models?.length) {
-      setModels(json.models);
-      // 存进设置里 —— 对话框那个模型选择器显示的就是这份列表
-      patch({ upstreamModels: json.models });
-      // 68 个名字平铺在页面上没法用，直接开居中弹层让他挑
-      setModelPickQuery("");
-      setModelPickOpen(true);
-      setModelMsg(null);
-    } else {
-      setModelMsg(json.message ?? "没拉到模型列表，手动填吧");
-    }
-    setProbing(false);
-  }
 
   /**
    * 探测上游认不认原生 `tools`（function calling）。
@@ -266,40 +196,6 @@ export function MeSections({ tab }: { tab: MeTab }) {
       setProbeResult(failedProbeResult(`探测没跑起来：${(err as Error).message || "未知错误"}`));
     } finally {
       setProbeBusy(false);
-    }
-  }
-
-  /**
-   * 检测「三档强度」是不是真的能调（开思考能开、关思考能关）。
-   *
-   * 结论写进设置（`effortProbeOk`）—— 聊天那侧只有测过才敢发 `thinking` /
-   * `reasoning_effort`，不然老网关会因为多出来的字段整轮 400。
-   * 跟上面的工具探测是同一个套路：用户自己点、自己看结论、结论落盘。
-   */
-  async function runEffortProbe() {
-    setEffortBusy(true);
-    setEffortResult(null);
-    try {
-      const result = await probeEffortSupport({
-        baseUrl: settings.customBaseUrl,
-        apiKey: settings.customApiKey,
-        model: settings.upstreamModel,
-      });
-      setEffortResult(result);
-      patch({ effortProbeOk: result.ok, effortProbeAt: Date.now() });
-    } catch (err) {
-      // effort-probe 自己吞掉所有失败，这里只兜它真抛出来的意外（别让整页白掉）
-      setEffortResult({
-        ok: false,
-        httpOk: false,
-        reasoningOn: false,
-        reasoningOff: false,
-        latencyMs: 0,
-        error: `检测没跑起来：${(err as Error).message || "未知错误"}`,
-        rawSnippet: "",
-      });
-    } finally {
-      setEffortBusy(false);
     }
   }
 
@@ -408,412 +304,9 @@ export function MeSections({ tab }: { tab: MeTab }) {
 
   /* ── 模型与用量 ── */
 
-  /**
-   * 这条通道配没配齐（三样都有才算）。
-   * 现在一次只用一条通道 —— 用户原话："在设置里配了就哪个，聊天页就显示当前那个"。
-   */
-  const chanCustom = Boolean(
-    (settings.customBaseUrl ?? "").trim() &&
-    (settings.customApiKey ?? "").trim() &&
-    (settings.upstreamModel ?? "").trim(),
-  );
-  /** 设置页显示的档位 = 聊天页当前用的那档（同一个 `model`） */
-  const curModel = getModel(
-    modelNow ?? "sonnet",
-  ); /** 三档是不是"测过且真能调" —— 决定下面那句提示是"已确认"还是"还没测" */
-  const effortOk = settings.effortProbeOk === true;
   const usageSections = (
     <>
-      <Section title="用哪个">
-        <div className="overflow-hidden">
-          <div>
-            <div className="border-b border-line/60">
-              <button
-                type="button"
-                onClick={() => toggleChan("custom")}
-                className="flex w-full items-start gap-3 px-4 py-3.5 text-left"
-              >
-                {/*
-                  选中点用 fg 不用 accent：跟 .choice-on 是同一套"选中 = 黑底白字"的语义，
-                  三套主题下都会跟着反色（accent 在 dawn 是砖红，点一下就一片红不好看）。
-                */}
-                <span
-                  className={cn(
-                    "mt-[3px] grid size-4 shrink-0 place-items-center rounded-full border",
-                    chanCustom && !chatGptActive ? "border-fg" : "border-line",
-                  )}
-                >
-                  {chanCustom && !chatGptActive && <span className="size-[7px] rounded-full bg-fg" />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] font-medium">自定义上游</span>
-                  <span className="mt-0.5 block truncate text-[11px] text-muted">
-                    {chanCustom
-                      ? `${settings.upstreamModel} · ${curModel.label}`
-                      : "还没配：填地址 / 密钥 / 模型名"}
-                  </span>
-                </span>
-                <ChevronRight
-                  className={cn(
-                    "mt-[3px] size-4 shrink-0 text-muted transition-transform",
-                    openChan === "custom" && "rotate-90",
-                  )}
-                />
-              </button>
-              {openChan === "custom" && (
-                <div className="bubble-in px-4 pb-4">
-                  <p className="mb-2 text-[11px] leading-4 text-muted">
-                    接哪家都行（DeepSeek、智谱、通义，或任何 OpenAI 兼容接口）。
-                  </p>
-                  <input
-                    value={settings.customBaseUrl}
-                    onChange={(e) => patch({ customBaseUrl: e.target.value })}
-                    placeholder="https://your-proxy/v1"
-                    className="k-input mb-2"
-                  />
-                  <SavedUpstreamAddresses />
-                  <input
-                    type="password"
-                    value={settings.customApiKey}
-                    onChange={(e) => patch({ customApiKey: e.target.value })}
-                    placeholder="API Key"
-                    className="k-input"
-                  />
-                  <div className="mt-2 flex items-center gap-2">
-                    <input
-                      value={settings.upstreamModel}
-                      onChange={(e) => patch({ upstreamModel: e.target.value.trim() })}
-                      placeholder="上游模型名，例如 deepseek-v4-pro"
-                      aria-label="上游模型名"
-                      className="h-11 min-w-0 flex-1 rounded-[var(--k-card-radius)] border border-line/70 bg-transparent px-3 text-[13px] outline-none"
-                    />
-                    {/* 次级操作：不是"主按钮"，所以用 chip 底 + 边线，别跟三档抢视觉 */}
-                    <button
-                      type="button"
-                      disabled={
-                        !settings.customBaseUrl.trim() || !settings.customApiKey.trim() || probing
-                      }
-                      onClick={probeModels}
-                      data-opt=""
-                      className="h-11 shrink-0 rounded-[var(--k-card-radius)] border border-line/70 px-3.5 text-[12px] font-medium disabled:opacity-40"
-                    >
-                      {probing ? "问上游…" : "拉取可用模型"}
-                    </button>
-                  </div>
-                  {modelMsg && <p className="mt-1.5 text-[11px] leading-4 text-warn">{modelMsg}</p>}
-                  {models.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setModelPickQuery("");
-                        setModelPickOpen(true);
-                      }}
-                      data-opt=""
-                      className="mt-2 flex w-full items-center justify-between gap-2 rounded-[var(--k-card-radius)] border border-line/70 px-3 py-2.5 text-left"
-                    >
-                      <span className="min-w-0">
-                        <span className="block text-[12px] font-medium">
-                          拉到 {models.length} 个模型 —— 点这里挑一个
-                        </span>
-                        <span className="mt-0.5 block truncate font-mono text-[11px] text-muted">
-                          当前：{settings.upstreamModel || "还没选"}
-                        </span>
-                      </span>
-                      <ChevronRight className="size-4 shrink-0 text-muted" />
-                    </button>
-                  )}
-
-                  {/*
-                    结果弹层：**居中模态**（跟聊天页那个模型选择器同一套交互）。
-                    原来是把 68 个名字平铺成胶囊墙 —— 铺满好几屏、滑不动，
-                    屏幕外那些根本点不到。现在：搜索过滤 + 列表自己滚 + 当前项反色打勾。
-                    ⚠️ portal 到 body：这一页的内容区有滚动容器，
-                    fixed 留在里面会跟着滚、也会被祖先的 filter/transform 拽偏。
-                  */}
-                  {modelPickOpen &&
-                    (() => {
-                      const q = modelPickQuery.trim().toLowerCase();
-                      const shown = q ? models.filter((m) => m.toLowerCase().includes(q)) : models;
-                      return createPortal(
-                        <div
-                          className="fixed inset-0 z-[120] flex items-center justify-center px-4"
-                          role="dialog"
-                          aria-modal="true"
-                          aria-label="选择上游模型"
-                        >
-                          <button
-                            type="button"
-                            aria-label="关闭"
-                            onClick={() => setModelPickOpen(false)}
-                            className="absolute inset-0 bg-black/45"
-                          />
-                          <div
-                            data-contrast=""
-                            className={cn(
-                              "aster-pop relative flex max-h-[70vh] w-full max-w-sm flex-col overflow-hidden rounded-[var(--k-card-radius)] border border-line shadow-[0_20px_60px_rgba(30,20,12,.35)]",
-                              solidPaper && "paper-card",
-                              materialOf(settings) === "liquid" && "lq-dialog backdrop-blur-xl",
-                            )}
-                          >
-                            <div className="flex items-start justify-between gap-2 px-4 pb-2 pt-3.5">
-                              <div className="min-w-0">
-                                <p className="text-[14px] font-semibold text-fg">用哪个模型</p>
-                                <p className="mt-0.5 text-[11px] text-muted">
-                                  上游列了 {models.length} 个 · 点一行就用它
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                aria-label="关闭"
-                                onClick={() => setModelPickOpen(false)}
-                                data-opt=""
-                                className="flex size-7 shrink-0 items-center justify-center rounded-full"
-                              >
-                                <X className="size-4" />
-                              </button>
-                            </div>
-
-                            <div className="px-4 pb-2">
-                              <div
-                                data-opt=""
-                                className="flex h-9 items-center gap-1.5 rounded-xl border border-line px-2.5"
-                              >
-                                <Search className="size-3.5 shrink-0 text-muted" />
-                                <input
-                                  value={modelPickQuery}
-                                  onChange={(e) => setModelPickQuery(e.target.value)}
-                                  placeholder="搜索模型名…"
-                                  aria-label="搜索模型"
-                                  className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-subtle"
-                                />
-                                {modelPickQuery.trim() && (
-                                  <button
-                                    type="button"
-                                    aria-label="清空搜索"
-                                    onClick={() => setModelPickQuery("")}
-                                    className="shrink-0 text-muted"
-                                  >
-                                    <X className="size-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* min-h-0 + flex-1 + overflow-y-auto：只有列表滚，头尾固定 */}
-                            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-1">
-                              {shown.length === 0 ? (
-                                <p className="py-6 text-center text-[12px] text-subtle">
-                                  没有匹配「{modelPickQuery.trim()}」的模型
-                                </p>
-                              ) : (
-                                shown.map((m) => {
-                                  const active = m === settings.upstreamModel;
-                                  return (
-                                    <button
-                                      key={m}
-                                      type="button"
-                                      onClick={() => {
-                                        patch({ upstreamModel: m });
-                                        setModelPickOpen(false);
-                                        setModelPickQuery("");
-                                        setModels([]);
-                                        setModelMsg(`已选 ${m}`);
-                                      }}
-                                      className={cn(
-                                        "flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2.5 text-left transition-colors",
-                                        active ? "data-pill" : "text-fg active:bg-chip",
-                                      )}
-                                    >
-                                      <span className="truncate font-mono text-[12.5px]">{m}</span>
-                                      {active && <Check className="size-3.5 shrink-0" />}
-                                    </button>
-                                  );
-                                })
-                              )}
-                            </div>
-
-                            <p className="border-t border-line px-4 py-2 text-[10.5px] leading-4 text-muted">
-                              选完会存进设置 —— 聊天页那个模型选择器用的是同一份列表。
-                            </p>
-                          </div>
-                        </div>,
-                        document.body,
-                      );
-                    })()}
-
-                  {/*
-                    推理强度：**点选**，不是滑杆（用户："要不改成点的，不然不好适配"）。
-                    三个点背后是真参数（thinking 开关 + reasoning_effort），
-                    但只有测过（effortProbeOk）才真发 —— 见 lib/effort-probe.ts。
-                  */}
-                  <p className="mt-3 mb-1.5 text-[12px] text-muted">推理强度</p>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {MODELS.map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        data-opt={modelNow === m.id ? undefined : ""}
-                        onClick={() => setModel(m.id)}
-                        className={cn(
-                          "rounded-[var(--k-card-radius)] border py-2.5 text-[13px] font-medium transition-colors",
-                          modelNow === m.id ? "choice-on data-pill" : "choice-off",
-                        )}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
-                  <p
-                    className={cn(
-                      "mt-1.5 text-[11px] leading-4",
-                      effortOk ? "text-ok" : "text-warn",
-                    )}
-                  >
-                    {effortOk
-                      ? "已确认：这台上游支持调强度，三档会真的改变推理深度。"
-                      : settings.effortProbeOk === false
-                        ? "这台上游不支持调强度 —— 只按默认深度回答，所以这里不摆档位。"
-                        : "还没测过：点一下「检测强度支持」，测过三档才真的生效。"}
-                  </p>
-
-                  {/* 这一页真正要用户点的那一下 —— 主按钮，跟全局一致用黑底白字 */}
-                  <button
-                    type="button"
-                    disabled={!chanCustom || effortBusy}
-                    onClick={runEffortProbe}
-                    className="k-btn k-btn--primary k-btn--block mt-2 disabled:border-line/70 disabled:bg-transparent disabled:text-subtle"
-                  >
-                    {effortBusy ? "正在试着开关思考，稍等…" : "检测强度支持"}
-                  </button>
-                  {effortResult && !effortBusy && (
-                    <div className="mt-2 flex flex-col gap-2">
-                      <ProbeLine label="能开思考（回了思考内容）" pass={effortResult.reasoningOn} />
-                      <ProbeLine
-                        label="能关思考（关了就不思考）"
-                        pass={effortResult.reasoningOff}
-                      />
-                      <p
-                        className={cn(
-                          "mt-1.5 text-[11px] leading-4",
-                          effortResult.ok ? "text-ok" : "text-warn",
-                        )}
-                      >
-                        {effortResult.ok
-                          ? "三档真能拉开差距，已经按档位发了。"
-                          : (effortResult.error ?? "没测出结果，换个模型再试试。")}
-                      </p>
-                    </div>
-                  )}
-                  <p className="mt-2 text-[11px] leading-4 text-subtle">
-                    密钥只存在这台设备里，不进代码、不进仓库。
-                  </p>
-
-                  {/*
-                    体检这个上游（用户 2026-11-01："我比较害怕这种，比如我接 Claude opus
-                    他给我用其他模型代替了"）。五项检查，结果直接列出来。
-                    「看签名」不靠得住（model 字段、system_fingerprint 都是字符串，代理想抄就抄），
-                    真正难抄的是分词指纹。
-                  */}
-                  <button
-                    type="button"
-                    disabled={!chanCustom || verifyBusy}
-                    onClick={async () => {
-                      setVerifyBusy(true);
-                      setVerifyResult(null);
-                      try {
-                        const result = await probeUpstreamModel({
-                          base: settings.customBaseUrl ?? "",
-                          key: settings.customApiKey ?? "",
-                          model: settings.upstreamModel ?? "",
-                        });
-                        setVerifyResult(result);
-                      } catch (err) {
-                        setVerifyResult({
-                          ok: false,
-                          items: [],
-                          verdict: [],
-                          error: (err as Error).message,
-                        });
-                      } finally {
-                        setVerifyBusy(false);
-                      }
-                    }}
-                    className="k-btn k-btn--block mt-2 disabled:border-line/70 disabled:text-subtle"
-                  >
-                    {verifyBusy ? "正在体检，会连发几个请求，稍等…" : "体检这个上游（五项）"}
-                  </button>
-                  {verifyResult && !verifyBusy && (
-                    <div className="mt-2 flex flex-col gap-2">
-                      {verifyResult.items.map((it) => (
-                        <div key={it.key} className="flex items-start gap-2 py-0.5">
-                          <span
-                            className={cn(
-                              "mt-[5px] size-1.5 shrink-0 rounded-full",
-                              it.pass === true
-                                ? "bg-ok"
-                                : it.pass === false
-                                  ? "bg-warn"
-                                  : "bg-subtle",
-                            )}
-                          />
-                          <span className="min-w-0 flex-1 text-[11.5px] leading-4">
-                            <span className="block text-fg">{it.label}</span>
-                            <span className="block break-all text-subtle">{it.detail}</span>
-                          </span>
-                        </div>
-                      ))}
-                      {verifyResult.verdict.map((v) => (
-                        <p key={v} className="mt-1.5 text-[11px] leading-4 text-warn">
-                          {v}
-                        </p>
-                      ))}
-                      {verifyResult.error && (
-                        <p className="mt-1.5 text-[11px] leading-4 text-warn">
-                          {verifyResult.error}
-                        </p>
-                      )}
-                      <p className="mt-1.5 text-[10.5px] leading-4 text-subtle">
-                        「分词指纹」这一行请记下来：换站或换模型时再跑一次，数一样才说明是同一个模型。
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div>
-              <button
-                type="button"
-                onClick={() => toggleChan("gpt")}
-                className="flex w-full items-start gap-3 px-4 py-3.5 text-left"
-              >
-                <span className={cn("mt-[3px] grid size-4 shrink-0 place-items-center rounded-full border",
-                  chatGptActive ? "border-fg" : "border-line")}>
-                  {chatGptActive && <span className="size-[7px] rounded-full bg-fg" />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] font-medium">ChatGPT 计划</span>
-                  <span className="mt-0.5 block text-[11px] text-subtle">
-                    {chatGptActive ? `当前使用 · ${chatSelection.label || "未选模型"}` : "使用自己的 ChatGPT 订阅额度"}
-                  </span>
-                </span>
-                <ChevronRight
-                  className={cn(
-                    "mt-[3px] size-4 shrink-0 text-muted transition-transform",
-                    openChan === "gpt" && "rotate-90",
-                  )}
-                />
-              </button>
-              {openChan === "gpt" && (
-                <div className="bubble-in px-4 pb-4">
-                  <ChatGptPlanSettings />
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </Section>
-
+      <ModelUpstreamSettings />
       <Section title={chatGptActive ? "今天的 ChatGPT 用量" : "今天用掉的"}>
         <div className="flex flex-col gap-1 py-1">
           {usageToday ? (

@@ -1,6 +1,12 @@
 package com.yanping.qidao;
 
+import android.content.Intent;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.ProxyInfo;
+import android.provider.Settings;
 import android.os.Build;
 import android.view.View;
 import android.view.Window;
@@ -40,6 +46,37 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  */
 @CapacitorPlugin(name = "ShellBridge")
 public class ShellBridgePlugin extends Plugin {
+
+  @PluginMethod
+  public void openNetworkSettings(PluginCall call) {
+    String action = "vpn".equals(call.getString("page"))
+        ? Settings.ACTION_VPN_SETTINGS : Settings.ACTION_WIFI_SETTINGS;
+    getActivity().runOnUiThread(() -> {
+      try {
+        getActivity().startActivity(new Intent(action));
+        call.resolve();
+      } catch (Exception error) {
+        call.reject("无法打开系统网络设置", error);
+      }
+    });
+  }
+
+  @PluginMethod
+  public void networkStatus(PluginCall call) {
+    try {
+      ConnectivityManager manager = getActivity().getSystemService(ConnectivityManager.class);
+      Network network = manager.getActiveNetwork();
+      NetworkCapabilities capabilities = manager.getNetworkCapabilities(network);
+      ProxyInfo proxy = manager.getDefaultProxy();
+      JSObject result = new JSObject();
+      result.put("vpn", capabilities != null && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN));
+      result.put("proxy", proxy != null && proxy.getHost() != null
+          ? proxy.getHost() + ":" + proxy.getPort() : "");
+      call.resolve(result);
+    } catch (Exception error) {
+      call.reject("无法读取系统网络", error);
+    }
+  }
 
   @Override
   public void load() {

@@ -21,6 +21,13 @@ test("native IME top and WebView resize resolve to one height", () => {
   });
 });
 
+test("a visual viewport pan does not move the shell bottom past the native keyboard", () => {
+  assert.deepEqual(
+    keyboardViewport({ ...base, visualHeight: 544, visualTop: 36 }),
+    { top: 36, height: 508 },
+  );
+});
+
 test("visible native IME keeps the layout anchored across accessory focus changes", () => {
   assert.deepEqual(keyboardViewport({ ...base, typing: false }), { top: 0, height: 544 });
   assert.equal(keyboardViewport({ ...base, typing: false, nativeInset: 0 }), null);

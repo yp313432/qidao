@@ -1,6 +1,7 @@
 import { StreamTextAccumulator } from "@/lib/reply-text";
 import { normalizeUsage, usageOptionsUnsupported } from "@/lib/request-accounting";
 import { upstreamError } from "@/lib/chat-errors";
+import { completionTokenLimit } from "@/lib/upstream-compat";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ActionTool } from "@/lib/action-schema";
 import { getModel, type ModelId, type ReasoningEffort } from "@/lib/models";
@@ -215,7 +216,7 @@ export const Route = createFileRoute("/api/chat")({
           messages,
           stream: true,
           stream_options: { include_usage: true },
-          max_tokens: body.maxTokens && body.maxTokens > 0 ? body.maxTokens : model.maxTokens,
+          ...completionTokenLimit(base, body.maxTokens && body.maxTokens > 0 ? body.maxTokens : model.maxTokens),
         };
         /**
          * 客户端判过"这把上游支不支持原生 tools"才把 actionTools 传上来 ——

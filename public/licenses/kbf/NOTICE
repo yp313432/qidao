@@ -1,0 +1,4 @@
+Reference probes and prompt templates adapted from Knowledge Boundary Fingerprinting (KBF).
+Source: https://github.com/Ooo0ption/KBF, revision 6b4c403def2498cb92b7bd51ad958ddee5b3d06f.
+Licensed under Apache-2.0. The JSON was reduced to probe text, tolerances,
+reference provenance and the published self-test counts. The test was ported to TypeScript.

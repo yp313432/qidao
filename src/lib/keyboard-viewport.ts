@@ -26,9 +26,10 @@ export function keyboardViewport({
   const nativeBound =
     nativeUp && nativeHeight !== undefined && nativeHeight >= 0 ? nativeHeight : undefined;
   if (nativeBound === undefined && !(typing && (reduced || nativeUp))) return null;
-  const legacyBound = nativeUp && !reduced ? restingHeight - nativeInset : visible;
+  const visibleBottom = top + visible;
+  const keyboardBottom = nativeBound ?? (nativeUp && !reduced ? restingHeight - nativeInset : visibleBottom);
   return {
     top: Math.round(top),
-    height: Math.max(0, Math.round(Math.min(visible, nativeBound ?? legacyBound))),
+    height: Math.max(0, Math.round(Math.min(visibleBottom, keyboardBottom) - top)),
   };
 }

@@ -74,13 +74,6 @@ export function applyChatStyle(
       refraction ? `url("#${CHAT_REFRACTION_FILTERS[surface]}")` : undefined,
     );
     write(`${prefix}-zero-blur`, refraction ? "blur(0px)" : undefined);
-    if (surface === "composer") {
-      const quick = blur === 0 && refraction ? 3 : blur;
-      write(
-        `${prefix}-quick-filter`,
-        quick === undefined ? undefined : quick ? `blur(${Math.min(8, quick)}px)` : "none",
-      );
-    }
     if (fill === undefined) {
       write(`${prefix}-fill`);
       write(`${prefix}-fill-contrast`);

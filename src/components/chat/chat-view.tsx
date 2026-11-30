@@ -632,7 +632,10 @@ export function ChatView() {
      所以另起一个 hook 监听消息区高度。逻辑见 lib/use-stick-to-bottom.ts。 */
   useStickToBottom(scroller, stickBottom);
   const bubbleGlass = settings.chatStyle?.bubble;
-  useChatGlass(scroller, liquid, Boolean(chatStyleValue(bubbleGlass, "blur") || chatStyleValue(bubbleGlass, "refraction")), empty);
+  useChatGlass(
+    scroller,
+    liquid && !empty && Boolean(chatStyleValue(bubbleGlass, "blur") || chatStyleValue(bubbleGlass, "refraction")),
+  );
 
   /** 翻上去超过一屏半就浮出「回到最新」 */
   const [showJump, setShowJump] = useState(false);
