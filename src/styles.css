@@ -632,9 +632,8 @@ html[data-motion="off"] :not(.k-splash, .k-splash *)::after {
     var(--aster-canvas);
 }
 
-/* 主体玻璃面板。光带作为第一层背景（走在内容下面）。 */
-.bg-surface,
-.bg-elevated {
+/* 主体面板和液态弹层共用玻璃光带。 */
+.bg-surface, .bg-elevated, .lq-dialog.lq-dialog, .lq-skin :is(.glass-menu, .sticker-sheet) {
   background-image:
     linear-gradient(
       100deg,
@@ -648,8 +647,8 @@ html[data-motion="off"] :not(.k-splash, .k-splash *)::after {
   background-size: 240% 100%, 100% 100%;
   background-repeat: no-repeat;
   background-position: -30% 0, 0 0;
-  -webkit-backdrop-filter: blur(var(--aster-blur, 30px)) saturate(var(--aster-sat, 1.6));
-  backdrop-filter: blur(var(--aster-blur, 30px)) saturate(var(--aster-sat, 1.6));
+  -webkit-backdrop-filter: blur(var(--k-liquid-overlay-blur, var(--aster-blur, 30px))) saturate(var(--aster-sat, 1.6));
+  backdrop-filter: blur(var(--k-liquid-overlay-blur, var(--aster-blur, 30px))) saturate(var(--aster-sat, 1.6));
   box-shadow:
     inset 0 0 0 1px var(--aster-line),
     inset 0 1px 0 0 var(--aster-glass-highlight),
@@ -4588,7 +4587,7 @@ html.q-paused * {
  * 玻璃（气泡 / 入口卡 / 输入条 / 导航，带 glass-* 类）→ 字跟用户字色（白字也不糊）
  * 卡片（实色 bg-surface / bg-elevated / bg-chip）→ 白字会糊，这里把字固定深色
  */
-:root :is([class*="bg-surface"], [class*="bg-elevated"]) {
+:root :is([class*="bg-surface"], [class*="bg-elevated"]):where(:not(.lq-dialog)) {
   --aster-fg: var(--aster-ink);
   --aster-muted: color-mix(in oklab, var(--aster-ink) 74%, transparent);
   --aster-subtle: color-mix(in oklab, var(--aster-ink) 52%, transparent);

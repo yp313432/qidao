@@ -141,7 +141,7 @@ export function ChatDrawer({
         className={cn(
           "relative z-10 flex h-full w-[84%] max-w-sm flex-col inset-top-75",
           liquid
-            ? "lq-sheet-scope lq-sheet"
+            ? "lq-sheet-scope lq-sheet backdrop-blur-2xl"
             : cn(
                 "glass-panel",
                 solidPaper && "paper-drawer",

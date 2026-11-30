@@ -1925,14 +1925,12 @@ html[data-motion="off"] .k-source-deck__track {
 }
 
 
-/* 液态弹层的菜单与底部面板共用采样强度。 */
+/* 保留中转站弹层的薄底，增加背景模糊以压住底下的字。 */
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .lq-dialog.lq-dialog,
-  .lq-skin :is(.glass-menu, .sticker-sheet),
-  .lq-sheet-scope.lq-sheet {
-    --k-liquid-overlay-fill: color-mix(in srgb, var(--aster-menu, var(--aster-bg)) 72%, transparent);
-    -webkit-backdrop-filter: blur(32px);
-    backdrop-filter: blur(32px);
+  .lq-skin :is(.glass-menu, .sticker-sheet) {
+    --k-liquid-overlay-fill: var(--aster-surface);
+    --k-liquid-overlay-blur: 18px;
   }
 }
 
