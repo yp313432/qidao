@@ -39,9 +39,7 @@ export function ChatStylePreview({
         </>
       )}
       {surface !== "bubble" && (
-        <div
-          className={`k-chat-composer k-chat-style-preview__composer ${liquid ? "lq-composer" : "glass-float paper-env"}`}
-        >
+        <div className="k-chat-composer k-chat-style-preview__composer">
           和{resolveAiName(settings.aiName)}聊聊…
         </div>
       )}

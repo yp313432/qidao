@@ -54,8 +54,6 @@
   );
   --k-bubble-me-bg: var(--k-bubble-ai-bg);
   --k-bubble-line: color-mix(in oklab, #ffffff 34%, transparent);
-  --k-bubble-radius-ai: 2px 22px 22px 22px;
-  --k-bubble-radius-me: 22px 2px 22px 22px;
   --k-bubble-shadow:
     inset 0 min(1px, var(--k-chat-bubble-border, 1px)) 0 color-mix(in oklab, #ffffff 98%, transparent),
     inset 0 calc(-1 * min(1px, var(--k-chat-bubble-border, 1px))) 0 color-mix(in oklab, #ffffff 34%, transparent),
@@ -66,6 +64,7 @@
     0 1px 2px color-mix(in oklab, var(--aster-fg) 6%, transparent),
     0 10px 26px color-mix(in oklab, var(--aster-fg) 10%, transparent);
   /* 静态上缘光斑：有它就"像一片玻璃"，但**不跟手指走、按下也不变**（第 1 点删掉了点击高光） */
+  --k-bubble-glow-content: "";
   --k-bubble-glow: radial-gradient(
     58% 46% at 50% -8%,
     color-mix(in oklab, #ffffff 88%, transparent),
@@ -73,6 +72,36 @@
     transparent 74%
   );
   --k-bubble-glow-o: 0.72;
+
+  --k-composer-fill: var(--k-chat-composer-fill, 65%);
+  --k-composer-fill-contrast: var(--k-chat-composer-fill-contrast, 1);
+  --k-chat-composer-bg: linear-gradient(
+    158deg,
+    color-mix(in oklab, white calc(var(--k-composer-fill) + 13% * var(--k-composer-fill-contrast)), transparent) 0%,
+    color-mix(in oklab, white calc(var(--k-composer-fill) - 5% * var(--k-composer-fill-contrast)), transparent) 34%,
+    color-mix(in oklab, white calc(var(--k-composer-fill) - 11% * var(--k-composer-fill-contrast)), transparent) 62%,
+    color-mix(in oklab, white calc(var(--k-composer-fill) + 5% * var(--k-composer-fill-contrast)), transparent) 100%
+  );
+  --k-chat-composer-default-filter: blur(24px);
+  --k-chat-composer-quick-default: blur(8px);
+  --k-chat-composer-line-default: color-mix(in oklab, white 46%, transparent);
+  --k-chat-composer-shadow:
+    inset 0 min(1px, var(--k-chat-composer-border, 1px)) 0 color-mix(in oklab, white 98%, transparent),
+    inset 0 calc(-1 * min(1px, var(--k-chat-composer-border, 1px))) 0 color-mix(in oklab, white 34%, transparent),
+    inset 0 9px 16px -12px color-mix(in oklab, white 95%, transparent),
+    inset 0 -12px 18px -14px color-mix(in oklab, white 70%, transparent),
+    inset 2px 0 10px -8px color-mix(in oklab, white 55%, transparent),
+    inset -2px 0 10px -8px color-mix(in oklab, white 55%, transparent),
+    0 1px 2px color-mix(in oklab, var(--k-ink) 6%, transparent),
+    0 10px 26px color-mix(in oklab, var(--k-ink) 10%, transparent);
+  --k-chat-composer-glow-content: "";
+  --k-chat-composer-glow: var(--k-bubble-glow);
+  --k-chat-ctl-bg: color-mix(in oklab, white 20%, transparent);
+  --k-chat-ctl-line: var(--k-chat-composer-line-default);
+  --k-chat-ctl-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 90%, transparent),
+    inset 0 -1px 0 color-mix(in oklab, white 22%, transparent),
+    0 1px 2px color-mix(in oklab, var(--k-ink) 5%, transparent);
 
   /* 跟着指针走的光斑（`.k-card::before` / `.lq-glass::before` 读它）。
      纯色下这个变量是 transparent，等于那层不存在 —— 结构只有一份。 */

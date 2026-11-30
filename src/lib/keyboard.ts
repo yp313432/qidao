@@ -1,4 +1,5 @@
 import { pullInsets } from "./shell";
+import { keyboardViewport } from "./keyboard-viewport";
 
 export type ViewportMetrics = {
   /** 布局视口高度（`window.innerHeight`） */
@@ -20,8 +21,7 @@ export function imeInsetOf(m: ViewportMetrics): number {
   return Math.round(raw);
 }
 
-const IME_MIN_PX = 80;
-const IME_BOTTOM_VAR = "--q-ime-bottom";
+const VIEWPORT_HEIGHT_VAR = "--q-viewport-height";
 const VIEWPORT_TOP_VAR = "--q-viewport-top";
 
 function isTextInput(target: EventTarget | null): boolean {
@@ -38,37 +38,49 @@ function isTextInput(target: EventTarget | null): boolean {
 export function installKeyboardInset(): () => void {
   if (typeof window === "undefined" || typeof document === "undefined") return () => {};
   const root = document.documentElement;
+  root.classList.add("q-app-viewport");
   const vv = window.visualViewport;
   let fullWidth = window.innerWidth;
-  let fullHeight = window.innerHeight;
-  let lastBottom = -1;
-  let lastTop = -1;
+  let fullHeight = root.clientHeight || window.innerHeight;
+  let lastHeight: number | undefined;
+  let lastTop = 0;
+
+  const nativeValue = (name: string) => {
+    const value = Number.parseFloat(root.style.getPropertyValue(name));
+    return Number.isFinite(value) ? value : undefined;
+  };
+  let nativeInset = nativeValue("--q-ime-bottom-native") ?? 0;
+  let nativeHeight = nativeValue("--q-ime-height-native");
 
   const sync = () => {
     const typing = isTextInput(document.activeElement);
-    const { innerHeight, innerWidth } = window;
-    if (!typing || fullWidth !== innerWidth || innerHeight > fullHeight) {
-      fullHeight = innerHeight;
+    const innerWidth = window.innerWidth;
+    const layoutHeight = root.clientHeight || window.innerHeight;
+    if ((!typing && nativeInset <= 0) || fullWidth !== innerWidth || layoutHeight > fullHeight) {
+      fullHeight = layoutHeight;
       fullWidth = innerWidth;
     }
-    const top = Math.max(0, Math.round(vv?.offsetTop ?? 0));
-    const web = imeInsetOf({ innerHeight, vvHeight: vv?.height ?? innerHeight, vvTop: top });
-    const rawNative = Number.parseFloat(root.style.getPropertyValue("--q-ime-bottom-native"));
-    const native = Number.isFinite(rawNative) ? rawNative : 0;
-    const resized = Math.max(0, fullHeight - innerHeight);
-    const up = typing && Math.max(resized, web + top, native) >= IME_MIN_PX;
-    // WebView 已经缩掉的高度从原生 IME 内衬里扣掉；可视视口和原生值取较大的余量。
-    const bottom = up ? Math.max(web, native - resized, 0) : 0;
-    const viewportTop = up ? top : 0;
-    if (bottom !== lastBottom) {
-      lastBottom = bottom;
-      root.style.setProperty(IME_BOTTOM_VAR, `${bottom}px`);
+    const viewport = keyboardViewport({
+      restingHeight: fullHeight,
+      layoutHeight,
+      visualHeight: vv?.height ?? layoutHeight,
+      visualTop: vv?.offsetTop ?? 0,
+      nativeInset,
+      nativeHeight,
+      typing,
+    });
+    const height = viewport?.height;
+    if (height !== lastHeight) {
+      lastHeight = height;
+      if (height === undefined) root.style.removeProperty(VIEWPORT_HEIGHT_VAR);
+      else root.style.setProperty(VIEWPORT_HEIGHT_VAR, `${height}px`);
     }
+    const viewportTop = viewport?.top ?? 0;
     if (viewportTop !== lastTop) {
       lastTop = viewportTop;
       root.style.setProperty(VIEWPORT_TOP_VAR, `${viewportTop}px`);
     }
-    const keyboard = up ? "up" : "down";
+    const keyboard = viewport ? "up" : "down";
     if (root.dataset.keyboard !== keyboard) root.dataset.keyboard = keyboard;
   };
 
@@ -84,7 +96,14 @@ export function installKeyboardInset(): () => void {
   vv?.addEventListener("resize", scheduleSync);
   vv?.addEventListener("scroll", scheduleSync);
   window.addEventListener("resize", scheduleSync);
-  const observer = new MutationObserver(scheduleSync);
+  const observer = new MutationObserver(() => {
+    const inset = nativeValue("--q-ime-bottom-native") ?? 0;
+    const height = nativeValue("--q-ime-height-native");
+    if (inset === nativeInset && height === nativeHeight) return;
+    nativeInset = inset;
+    nativeHeight = height;
+    scheduleSync();
+  });
   observer.observe(root, { attributes: true, attributeFilter: ["style"] });
 
   // 有些 Android 机型会延迟或漏掉原生 insets 推送，焦点变化时补拉一次。
@@ -119,8 +138,9 @@ export function installKeyboardInset(): () => void {
     document.removeEventListener("focusin", onFocus);
     document.removeEventListener("focusout", onBlur);
     clearTimers();
-    root.style.removeProperty(IME_BOTTOM_VAR);
+    root.style.removeProperty(VIEWPORT_HEIGHT_VAR);
     root.style.removeProperty(VIEWPORT_TOP_VAR);
+    root.classList.remove("q-app-viewport");
     delete root.dataset.keyboard;
   };
 }

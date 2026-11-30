@@ -945,90 +945,6 @@
   opacity: 0.5;
 }
 
-/* ── 输入条：两行。上行打字，下行一排按钮（跟纯色一致） ─────── */
-.lq-composer {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0 12px calc(env(safe-area-inset-bottom, 0px) + 12px);
-  padding: 10px 12px 8px;
-}
-
-.lq-composer__row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.lq-composer__grow {
-  flex: 1;
-}
-
-.lq-composer__btn {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  padding: 0;
-  color: inherit;
-  background: rgba(255, 255, 255, 0.42);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.72);
-}
-
-.lq-composer__btn svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.lq-composer__btn[data-tone="send"] {
-  background: var(--aster-ink);
-  color: var(--aster-bg);
-  box-shadow: none;
-}
-
-.lq-composer__model {
-  flex: 0 0 auto;
-  border: 0;
-  border-radius: 12px;
-  padding: 8px 11px;
-  color: inherit;
-  background: rgba(255, 255, 255, 0.42);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.72);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.lq-composer__input {
-  width: 100%;
-  min-height: 26px;
-  max-height: 120px;
-  resize: none;
-  border: 0;
-  padding: 2px 2px 6px;
-  color: inherit;
-  background: none;
-  font: inherit;
-  font-size: 14px;
-  line-height: 1.6;
-  outline: none;
-}
-
-.lq-composer__input::placeholder {
-  color: currentColor;
-  opacity: 0.42;
-}
-
 /* ── 思考链入口：**一行**，照纯色原样 ────────────────────────────
    纯色那边（`src/components/chat/chat-view.tsx:1286-1309`）是：
      一根细竖线 +「想了 N 秒」+「· 动了 N 次手」+「点开看」，点开从底部弹一层。
@@ -1119,12 +1035,6 @@
 }
 
 /* 输入框外包一层：引用条要贴在它上面，气泡样式别和外框混在一起 */
-.lq-composer__inputwrap {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-}
-
 /* ── 重命名弹层（会话行 ⋯ → 重命名）─────────────────────────────
    用户 m08387："重命名删除就在对话列表后面三个点，点开出现一个弹层进行选择"。
    弹层是**悬在抽屉之上的独立一层**，所以底压深、盒子用 float 玻璃。 */
@@ -1349,61 +1259,6 @@
 /* 旧版靠 `data-lq-back` 给每个页头补左内边距的三条（header 46 / .k-head 40 / .me-title 46）
    已经**删掉**：页头现在自己画箭头（`.lq-head` + `.lq-back--inline`），间距由 flex gap 提供，
    不需要逐页硬凑 —— 页面一多就凑不齐，正是用户 m03354 说的"基本上都有这种情况"。 */
-
-/* ── 对话页输入条：用户本轮定的「图一设置页」那套玻璃 ──────────────
-   `.lq-composer` 只在液态挂到 Composer 的最外层（composer.tsx，solidPaper=false 时）；
-   纯色那一侧仍是 styles.css 的 `.glass-float`（虹彩 72% + 模糊 48px），两档各长各的。
-   磨砂由 .k-chat-composer 提供，白膜负责保持输入文字的对比度。
-
-   ⚠️ 白膜原来只有 `0.4/0.15/0.09/0.3` —— 太薄，聊天文字从卡片里透出来，
-   而卡片内部那排控件（+ / 模型·推理等级 / 表情 / 麦克风 / 发送）是浅色小字 + 半透明小底，
-   白字压在白膜上，比背后的深色文字还难读。用户 m03354 原话：
-     "它背后的字儿是不是能看出来，但反而他自己的字却看不清了，是不是加反了呀……
-      因为其他的磨砂都是后面的字看不清，他本身的字能看清那种状态。"
-   不是加反，是膜不够厚。提到跟弹层 `.lq-dialog` 同一档（略轻一档，免得输入条发白）。
-   形状参数与气泡一致：26px 圆角（大卡片 24–28 那一档）。 */
-.lq-skin .lq-composer {
-  --k-composer-fill: var(--k-chat-composer-fill, 65%);
-  --k-composer-fill-contrast: var(--k-chat-composer-fill-contrast, 1);
-  position: relative;
-  isolation: isolate;
-  border: var(--k-chat-composer-border, 1px) solid var(--k-chat-composer-line, rgba(255, 255, 255, 0.46));
-  border-radius: var(--k-chat-composer-radius, 26px);
-  background: linear-gradient(
-    158deg,
-    color-mix(in oklab, white calc(var(--k-composer-fill) + 13% * var(--k-composer-fill-contrast)), transparent) 0%,
-    color-mix(in oklab, white calc(var(--k-composer-fill) - 5% * var(--k-composer-fill-contrast)), transparent) 34%,
-    color-mix(in oklab, white calc(var(--k-composer-fill) - 11% * var(--k-composer-fill-contrast)), transparent) 62%,
-    color-mix(in oklab, white calc(var(--k-composer-fill) + 5% * var(--k-composer-fill-contrast)), transparent) 100%
-  );
-  box-shadow:
-    inset 0 min(1px, var(--k-chat-composer-border, 1px)) 0 rgba(255, 255, 255, 0.98),
-    inset 0 calc(-1 * min(1px, var(--k-chat-composer-border, 1px))) 0 rgba(255, 255, 255, 0.34),
-    inset 0 9px 16px -12px rgba(255, 255, 255, 0.95),
-    inset 0 -12px 18px -14px rgba(255, 255, 255, 0.7),
-    inset 2px 0 10px -8px rgba(255, 255, 255, 0.55),
-    inset -2px 0 10px -8px rgba(255, 255, 255, 0.55),
-    0 1px 2px rgba(30, 22, 14, 0.06),
-    0 10px 26px rgba(30, 22, 14, 0.1);
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* 顶上那团静态光斑：跟 .lq-glass::before 同一团，但**不跟手指、按下也不变**
-   —— 用户第 1 点要删的正是"点击高光/按压缩放"。 */
-.lq-skin .lq-composer::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(
-    58% 46% at 50% -8%,
-    rgba(255, 255, 255, 0.88),
-    rgba(255, 255, 255, 0.28) 42%,
-    transparent 74%
-  );
-  opacity: calc(0.72 * var(--k-chat-composer-fill-glow, 1));
-}
 
 /* ── 选项胶囊（用户第 5 条 / 图三）─────────────────────────────────
    现状是两套反色：`[data-opt]`（未选中）= 半透明反色底、`[data-pill]` /
@@ -1791,7 +1646,7 @@
   border-radius: 26px;
   /* 用户 m04638（原话）："看一下你的长按气泡弹层，还有对话列表的那三个点……那个弹层它也是。
      你把这些都统一是输入框的那个磨砂就行了，不要弄太白了。"
-     所以这里从 0.84 那一档**降回输入条卡片（.lq-skin .lq-composer）那一档**：
+     所以这里从 0.84 那一档**降回输入条卡片（.k-chat-composer）那一档**：
      0.78 / 0.6 / 0.54 / 0.7，跟输入框完全同一套白膜，全 App 只有一种磨砂。 */
   background: linear-gradient(
     158deg,
@@ -1836,30 +1691,6 @@
   border-radius: 22px;
 }
 
-/* ── 输入条里的四颗控件（＋、模型胶囊、表情、语音）──────────────────────
-   用户 m01114："输入框的模型选择和＋号还没变"。它们原来是 bg-chip 纯色块，
-   这里在液态下换图一那套玻璃（同卡片的白膜 + 透镜边），纯色不挂这个类。
-   m04566 第 2 条（原话）："那个模型选择和加号那个磨砂的白加的也太多了吧。
-   你跟输入框那个白磨砂一样就行了，就搞统一的，不要再有其他的差别了。"
-   —— 之前 0.55 的整片白压在本就 0.78 的卡片上，等于叠出 0.9 的白，
-   四颗小圆钮比卡片白一个色阶，看着像贴了实心塑料。现在降到 0.2，
-   只比卡片亮一点点：同一块玻璃上"微微凸起"，而不是另一种材质。 */
-.lq-skin .lq-ctl {
-  border: 1px solid rgba(255, 255, 255, 0.46);
-  /* 这几颗只有 32 高、32~230 宽，158deg 四段渐变在这种小尺寸上会裂成"左亮右透"
-     两半（用户 m01142："出现一道左右分界线，一边清楚一边模糊"）。
-     小控件用整片均匀白膜，厚度交给透镜边和落影去表现。 */
-  background-image: none;
-  background-color: rgba(255, 255, 255, 0.2);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.22),
-    inset 0 9px 16px -12px rgba(255, 255, 255, 0.6),
-    inset 0 -12px 18px -14px rgba(255, 255, 255, 0.4),
-    0 1px 2px rgba(30, 22, 14, 0.05);
-  -webkit-tap-highlight-color: transparent;
-}
-
 /* 液态下所有浮层菜单（输入条那两层、消息菜单、会话菜单…）一律换玻璃白膜。
    用 .lq-skin 前缀是因为这些菜单都渲染在页面里、不在 body 上（跟弹层不一样）。 */
 .lq-skin .glass-menu {
@@ -1884,45 +1715,6 @@
     inset 0 -12px 18px -14px rgba(255, 255, 255, 0.8),
     0 2px 6px rgba(30, 22, 14, 0.1),
     0 18px 44px rgba(30, 22, 14, 0.18);
-}
-
-/* ── 输入条贴底：.pb-composer 那 4.5rem 是给**底部导航**让位的 ───────────
-   液态没有底部导航（用户第 2 条："去掉了底部导航栏，所以往下挪"），
-   这 72px 纯属多余 —— 输入框被它顶在页面中间，下面露出一大片背景
-   （用户 m01199 实机第一句："输入框为啥还在中间，我不是说放下边嘛"）。
-   液态只留 10px + 手势条安全区，纯色那侧一个字没动。 */
-.lq-skin .pb-composer {
-  /* 用户 m02817：v8 装上后唯一还差的地方 —— “离我画的橙线还有一段距离，中间是空着的。”
-     v9 压到 16px 后用户 m02943 第 1 条仍说“键盘弹起时输入框和键盘之间有空隙，
-     不弹键盘时离橙线也有距离，是底部那段固定留白顶住了，要压小”。
-     ⚠️ 所以这条留白**不是**一档值的事，而是"能压到多小"的事：
-     这里直接归零，让输入条自己贴住底部；呼吸交给外壳那 8px（chat-view 的 `pb-2`）。
-     键盘弹起时同理归零（用户 m03003 答复 A：“0–8px 可以”）——
-     styles.css 那条 `html[data-keyboard="up"] .pb-composer { padding-bottom: 0.25rem }`
-     仍然会在，但液态这里用同样 0 压过去，不再有 4px 的缝。 */
-  padding-bottom: 0;
-  /* 诊断边已撤：m02470 用户实机确认"有粉边" → portal 修复后 glass.css 确实命中了，
-     侧边栏/弹层/黑胶囊那套样式终于进得去（v6 之前它们全在 .lq-skin 之外）。 */
-}
-
-/* 键盘弹起：输入条离键盘顶不留缝（用户 m03003：“A可以”= 0–8px）。 */
-html.lq-skin[data-keyboard="up"] .pb-composer {
-  padding-bottom: 0;
-}
-
-
-/* 对话框跟随聊天区的底边；App 外壳统一处理键盘和可视视口。 */
-.lq-skin .lq-composer-dock {
-  padding-inline: 3px;
-  padding-bottom: 0;
-}
-
-.lq-skin .lq-composer-dock .pb-composer {
-  margin-bottom: 0;
-}
-
-.lq-skin .lq-composer-dock .lq-composer {
-  margin-bottom: 6px;
 }
 
 /* 临时诊断条（`.lq-probe`）已经按用户 m04638 的要求**整块删掉**：

@@ -78,31 +78,10 @@
   --k-dur-move: var(--k-d-2);
   --k-ease-move: var(--k-e-move);
 
-  /*
-    聊天气泡 = 「收敛浮签」。
-    用户 2026-11-07 在 /design/preview/chat 上比了三档（原味浮签 / 收敛浮签 /
-    平面气泡）后选的是**收敛浮签**："行，那就要这个收敛的吧"。
-    相对 Step3 原稿（斜 0.8°、墨 28% 线、46×13 胶带）：斜度砍半到 0.4°、
-    线降到淡墨 18%、胶带缩到 34×10 —— 保留纸签的身份，压掉手抖感，
-    旋转幅度小了文字也少一层重绘（低端机上更稳）。
-    磨砂 / 液态不覆盖这些槽位，所以它们仍是平面气泡 —— 那两个模式靠玻璃，
-    纸签跟玻璃是两套东西，不要混。
-  */
-  --k-bubble-pad: 11px 12px 7px;
-  --k-bubble-font: var(--k-font-serif);
-  --k-bubble-lh: 1.85;
+  /* 和液态共用气泡几何，纯色只替换填充和边线。 */
   --k-bubble-line: color-mix(in oklab, var(--aster-ink) 18%, transparent);
   --k-bubble-ai-bg: color-mix(in oklab, var(--aster-accent) 6%, var(--aster-bg));
   --k-bubble-me-bg: color-mix(in oklab, var(--aster-ink) 6%, var(--aster-bg));
-  --k-bubble-radius-ai: 4px 4px 10px 4px;
-  --k-bubble-radius-me: 4px 4px 4px 10px;
-  --k-bubble-tilt-ai: -0.4deg;
-  --k-bubble-tilt-me: 0.25deg;
-  --k-bubble-tape-w: 34px;
-  --k-bubble-tape-h: 10px;
-  --k-bubble-tape-ai: color-mix(in oklab, var(--aster-accent) 30%, transparent);
-  --k-bubble-tape-me: color-mix(in oklab, var(--aster-ink) 16%, transparent);
-  --k-bubble-tape-shadow: color-mix(in oklab, var(--aster-ink) 10%, transparent);
 
   /*
     抽屉条目：材质走纸 —— 亮一档的纸面（--aster-elevated）+ 纸卡描边（--k-line，和 k-card 同一支笔）+ 两层软纸影。

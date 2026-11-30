@@ -6,8 +6,8 @@
   模式之间不互通的只有"皮肤"（见 src/styles/modes/）。
 */
 
-html:has(.shell-ime-pad),
-html:has(.shell-ime-pad) body {
+html.q-app-viewport,
+html.q-app-viewport body {
   overflow: hidden;
   overscroll-behavior: none;
 }

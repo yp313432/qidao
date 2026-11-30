@@ -152,12 +152,9 @@
   --k-tab-mark-h: 0px;
   --k-tab-mark: transparent;
 
-  /* 聊天气泡。这里给的是"平面气泡"的默认值 —— 磨砂 / 液态什么都不用改就长这样；
-     纯色模式在 modes/solid.css 里把这些槽位换成"收敛浮签"（纸签、微斜、胶带、衬线字），
-     .k-bubble 的结构一行不动。数字沿用 2026-11 定稿的 Step3 消息区 F 浮签。 */
-  --k-bubble-radius: var(--k-card-radius);
-  --k-bubble-radius-ai: var(--k-bubble-radius);
-  --k-bubble-radius-me: var(--k-bubble-radius);
+  /* 两个材质共享气泡外形和输入条的尺寸。 */
+  --k-bubble-radius-ai: 2px 22px 22px 22px;
+  --k-bubble-radius-me: 22px 2px 22px 22px;
   --k-bubble-me-bg: color-mix(in oklab, var(--aster-fg) 9%, transparent);
   --k-bubble-me-fg: var(--aster-fg);
   --k-bubble-ai-bg: var(--k-surface);
@@ -166,21 +163,22 @@
   --k-bubble-font: var(--k-font-ui);
   --k-bubble-lh: var(--k-lh-2);
   --k-bubble-line: var(--k-line-soft);
-  --k-bubble-tilt-ai: 0deg;
-  --k-bubble-tilt-me: 0deg;
-  /* 胶带：默认 0×0 + 全透明 = 根本不存在；纯色模式才给它尺寸和颜色 */
-  --k-bubble-tape-w: 0px;
-  --k-bubble-tape-h: 0px;
-  --k-bubble-tape-ai: transparent;
-  --k-bubble-tape-me: transparent;
-  --k-bubble-tape-shadow: transparent;
-  /* 液态玻璃的"厚度"：上缘亮边 + 一圈透镜影（纯色 / 磨砂不给，等于没有） */
   --k-bubble-shadow: none;
-  /* 气泡顶上那团静态光斑（不跟手指、不随按下变 —— 纯色里给 transparent 等于不存在） */
+  --k-bubble-glow-content: none;
   --k-bubble-glow: transparent;
   --k-bubble-glow-o: 0;
   --k-chat-white-edge: color-mix(in oklab, white 56%, transparent);
-  --k-chat-composer-liquid-filter: blur(24px);
+  --k-chat-composer-default-radius: 26px;
+  --k-chat-composer-pad: 10px var(--k-s-4) var(--k-s-3);
+  --k-chat-composer-bg: var(--aster-bg);
+  --k-chat-composer-line-default: color-mix(in oklab, var(--k-ink) 18%, transparent);
+  --k-chat-composer-shadow: var(--k-card-shadow);
+  --k-chat-composer-glow-content: none;
+  --k-chat-composer-default-filter: none;
+  --k-chat-composer-quick-default: none;
+  --k-chat-ctl-bg: var(--k-chip);
+  --k-chat-ctl-line: var(--k-line-soft);
+  --k-chat-ctl-shadow: none;
 
   /* 展开区里的滚动上限：响应体 / 长正文。
      写死高度会让不同字号的模式互相看着别扭，所以收成槽位统一给。 */

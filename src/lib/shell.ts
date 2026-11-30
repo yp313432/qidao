@@ -18,7 +18,7 @@
 import { registerPlugin } from "@capacitor/core";
 
 type ShellApi = {
-  getInsets: () => Promise<{ top?: number; bottom?: number; ime?: number }>;
+  getInsets: () => Promise<{ top?: number; bottom?: number; ime?: number; imeHeight?: number }>;
   setBarIcons: (o: { light: boolean }) => Promise<void>;
 };
 
@@ -170,6 +170,7 @@ export async function pullInsets(): Promise<void> {
     if (top > 0) document.documentElement.style.setProperty("--q-inset-top", `${top}px`);
     if (bottom > 0) document.documentElement.style.setProperty("--q-inset-bottom", `${bottom}px`);
     document.documentElement.style.setProperty("--q-ime-bottom-native", `${ime}px`);
+    document.documentElement.style.setProperty("--q-ime-height-native", `${r.imeHeight ?? -1}px`);
   } catch {
     /* 插件不在（老包/网页版）→ 退回 env()，CSS 那边已经写了兜底 */
   }

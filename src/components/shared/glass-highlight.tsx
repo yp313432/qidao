@@ -26,7 +26,6 @@ export function GlassHighlight() {
     document.body.appendChild(glow);
 
     let raf = 0;
-const hideTimer = 0;
 
     const show = (el: HTMLElement, x: number, y: number) => {
       const r = el.getBoundingClientRect();
@@ -42,7 +41,8 @@ const hideTimer = 0;
     };
 
     const hide = () => {
-      window.clearTimeout(hideTimer);
+      cancelAnimationFrame(raf);
+      if (glow.style.opacity !== "1") return;
       glow.style.transition = `opacity ${FADE_OUT_MS}ms ease`;
       glow.style.opacity = "0";
     };
@@ -57,15 +57,13 @@ const hideTimer = 0;
       if (!node || typeof node.closest !== "function") return;
       const el = node.closest(GLASS_SELECTOR) as HTMLElement | null;
 
+      // 聊天区的玻璃已经有静态高光，避免触摸滑过气泡时逐帧读布局、重画光斑。
+      if (!el || node.closest(".k-chat-view")) {
+        hide();
+        return;
+      }
       cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        window.clearTimeout(hideTimer);
-        if (!el) {
-          hide();
-          return;
-        }
-        show(el, x, y);
-      });
+      raf = requestAnimationFrame(() => show(el, x, y));
     };
 
     window.addEventListener("touchstart", onMove, { passive: true });
@@ -83,7 +81,6 @@ const hideTimer = 0;
       window.removeEventListener("touchcancel", hide);
       window.removeEventListener("mouseleave", hide);
       cancelAnimationFrame(raf);
-      window.clearTimeout(hideTimer);
       glow.remove();
     };
   }, []);

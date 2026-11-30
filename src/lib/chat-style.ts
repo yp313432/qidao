@@ -10,8 +10,8 @@ export const CHAT_STYLE_CONTROLS = [
 
 export const CHAT_STYLE_DEFAULTS = {
   solid: {
-    bubble: { radius: 10, border: 1, blur: 0, fill: 100, refraction: 0 },
-    composer: { radius: 4, border: 1, blur: 0, fill: 100, refraction: 0 },
+    bubble: { radius: 22, border: 1, blur: 0, fill: 100, refraction: 0 },
+    composer: { radius: 26, border: 1, blur: 0, fill: 100, refraction: 0 },
   },
   liquid: {
     bubble: { radius: 22, border: 1, blur: 0, fill: 25, refraction: 0 },
@@ -74,6 +74,13 @@ export function applyChatStyle(
       refraction ? `url("#${CHAT_REFRACTION_FILTERS[surface]}")` : undefined,
     );
     write(`${prefix}-zero-blur`, refraction ? "blur(0px)" : undefined);
+    if (surface === "composer") {
+      const quick = blur === 0 && refraction ? 3 : blur;
+      write(
+        `${prefix}-quick-filter`,
+        quick === undefined ? undefined : quick ? `blur(${Math.min(8, quick)}px)` : "none",
+      );
+    }
     if (fill === undefined) {
       write(`${prefix}-fill`);
       write(`${prefix}-fill-contrast`);

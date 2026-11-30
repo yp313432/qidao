@@ -515,33 +515,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
 
   return (
     <div className="px-1 pb-composer">
-      {/*
-        ⚠️ 玻璃用**哪一档**：`.glass-panel`（半透明 + 30px 模糊 + 投影）。
-        用户三次口径叠起来才是这个结论，别再走回头路：
-          · "把它浮起来，做成一个单独的组件，不跟底下的背景融合" →
-            不能用最透的 `.aster-card`（在花背景图上跟背景糊成一片）；
-          · "对话框好歹要跟玻璃组件统一吧……要是换白色字体，直接啥也看不清了" →
-            不能自造底色（我上一版拿 `--aster-bg` 自造了个实底，出了"浅底浅字"）；
-          · "也把它弄成玻璃那种呢，这样白色的看着不好看" →
-            `.glass-menu`（94% 不透明）在浅色主题下几乎就是**一块白板**，用户还是不满意。
-        所以取中间那档：**看得出背景在下面**（跟底部导航那条玻璃一致），
-        又有投影 + 边框把它跟背景分开；跟着主题走（深色主题深玻璃、浅色主题浅玻璃），
-        文字用主题的 `--aster-fg`，不会再出现"白字看不见"。
-      */}
-      {/* glass-float：**悬浮**在消息流上面的那一层（比 glass-panel 实，见 styles.css 注释）
-          ⭐ 用户 m02163 第 3/4 条 + m02254「然后选B」：形状改**细长**（卡片 p-1.5、输入框 min-h-9、
-          两边圆钮 size-9，整块矮约 20px：125px → 101px），玻璃改成 **B 档：82% + 模糊 48px**（见 .glass-float）。
-          侧边留白 8px（浮层外壳）+ 6px（这里）= 14px —— 用户要"别贴着侧边栏、也别太局促"。 */}
-      {/* 液态（用户本轮）：外壳换成图一那套零模糊玻璃 —— `.lq-composer` 在
-          `src/liquid/styles/glass.css` 里，只给液态用；纯色仍走 `.glass-float`
-          （虹彩 72% + 模糊 48px），两档各长各的，同一个组件同一套功能。 */}
-      <div
-        ref={cardRef}
-        className={cn(
-          "k-chat-composer rounded-3xl border border-line p-1.5 shadow-lg",
-          solidPaper ? "glass-float paper-env" : "lq-composer",
-        )}
-      >
+      <div ref={cardRef} className="k-chat-composer">
         {/*
           「{aiName} 现在知道」那行**已经挪到顶部栏**了（chat-view 的 header）。
           用户："不要放在对话框占地方，这样显得界面更宽阔一点"。
@@ -1106,20 +1080,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
           className="min-h-9 w-full resize-none bg-transparent px-3 py-2 text-[16px] text-fg outline-none placeholder:text-subtle"
         />
         {queuedCount > 0 && <p className="px-3 text-[11px] text-subtle" role="status">已收下 {queuedCount} 条，合并后自动处理</p>}
-        {/* 底部控件行：间距从 gap-2(8px) 放到 gap-3(12px)、左右留白从 px-1 放到
-            px-2，四枚钮才各自站得住（用户 m04214 截图："语音和发送贴边了"）。
-            真正的元凶是邮戳章向外伸出 12px，已在 styles.css 的 .pm-postmark 收进票面。
-
-            液态（用户 m03685 / m03686 第 2 条）："把输入框，他们这几个图标就是稍微
-            紧凑一点，让那个模型选择那个框能稍微大一点，不然它太小的话，就是很多模型
-            名字很长，它显示不全" —— 所以液态下四颗圆钮 36→32、行间距 12→6、
-            左右留白 8→4（两侧同值，用户要求"保持个图形左右边距一样"），
-            省出来的宽度全给中间那颗模型胶囊。纯色一律不动。 */}
-        <div
-          className={
-            liquid ? "flex items-center gap-1.5 px-1 pb-1" : "flex items-center gap-3 px-2 pb-1"
-          }
-        >
+        <div className="flex items-center gap-1.5 px-1 pb-1">
           <div className="relative">
             <button
               type="button"
@@ -1129,12 +1090,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
                 setModelOpen(false);
                 setStickerOpen(false);
               }}
-              className={cn(
-                "flex items-center justify-center rounded-full bg-chip text-ink",
-                // 液态下一行五个控件要挤，圆钮 36→32（m03685）
-                liquid ? "size-8" : "size-9",
-                liquid && "lq-ctl",
-              )}
+              className="k-chat-ctl flex size-8 items-center justify-center rounded-full text-ink"
             >
               <Plus className="size-5" strokeWidth={1.75} />
             </button>
@@ -1193,15 +1149,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
                 setStickerOpen(false);
               }}
               aria-label={selection.plan ? "ChatGPT 计划模型" : "模型与推理等级"}
-              className={cn(
-                "flex w-full flex-col items-start justify-center gap-px rounded-2xl bg-chip text-left",
-                // 液态：高度跟旁边圆钮一起收到 32，左右内边距收窄，把宽度留给模型名
-                liquid ? "h-8 px-2.5" : "h-9 px-3",
-                // 纸世界修正：纯色下模型胶囊纸签化（轻纸底+墨细线+收窄一档）
-                solidPaper && "paper-model",
-                // 液态：跟 + 号那颗一起换玻璃（用户 m01114：输入框里这两颗还是实底）
-                liquid && "lq-ctl",
-              )}
+              className="k-chat-ctl flex h-8 w-full flex-col items-start justify-center gap-px rounded-2xl px-2.5 text-left"
             >
               <span className="flex w-full items-center gap-1">
                 <span className="truncate font-mono text-[10.5px] leading-none text-fg">
@@ -1436,19 +1384,11 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
               setModelOpen(false);
               setReasonOpen(false);
             }}
-            className={cn(
-              "flex shrink-0 items-center justify-center rounded-full",
-              liquid ? "size-8" : "size-9",
-              stickerOpen ? "bg-accent-soft text-accent" : "bg-chip text-accent",
-              /* m04566 第 2 条：＋、表情、语音、（模型胶囊）四颗要用**同一套**白磨砂，
-                 原来只有 ＋ 和模型挂 lq-ctl，表情/语音还是 bg-chip 实色 → 一排里两种白。 */
-              liquid && "lq-ctl",
-            )}
+            data-active={stickerOpen || undefined}
+            className="k-chat-ctl flex size-8 shrink-0 items-center justify-center rounded-full text-accent"
           >
             <Smile className="size-5" strokeWidth={1.7} />
           </button>
-          {/* 语音键（用户 m01399：从发送钮里拆出来，放在表情后面）：
-              按住录音、松手发语音；上滑取消。纯色下是一枚淡纸小方键 */}
           <button
             type="button"
             aria-label={recOn.current ? "松开发送语音" : "按住说话"}
@@ -1457,15 +1397,8 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
             onPointerMove={micMove}
             onPointerUp={micUp}
             onPointerCancel={() => void stopRec(false)}
-            className={cn(
-              "flex shrink-0 items-center justify-center rounded-full bg-chip text-ink",
-              liquid ? "size-8" : "size-9",
-              /* 同上：语音键也并进同一套白磨砂（m04566）。 */
-              liquid && "lq-ctl",
-              // 纸世界输入行修正：语音键独立（仅纯色上纸）
-              recMs !== null && "paper-voice-rec",
-              solidPaper && "paper-voice",
-            )}
+            data-active={recMs !== null || undefined}
+            className="k-chat-ctl flex size-8 shrink-0 items-center justify-center rounded-full text-ink"
           >
             {recMs !== null ? (
               <Square className="size-4 fill-current" />
@@ -1473,27 +1406,16 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
               <Mic className="size-5" strokeWidth={1.9} />
             )}
           </button>
-          {/* 发送=邮票（用户 m01399：只管发送，不再兼语音）：有字可点；没字压下去不动作 */}
           <button
             type="button"
             aria-label={streaming && (disabled || !value.trim() && !pending.length) ? "停止回复" : "发送"}
             onMouseDown={(e) => e.preventDefault()}
             disabled={!streaming && (disabled || !value.trim() && !pending.length)}
             onClick={() => { if (streaming && (disabled || !value.trim() && !pending.length)) onStop?.(); else submit(); }}
-            className={cn(
-              "flex items-center justify-center rounded-full bg-ink text-ink-fg disabled:opacity-50",
-              liquid ? "size-8" : "size-9",
-              // 纸世界 Step4：发送钮=邮票（虚线齿孔+陶色票面「寄」），仅纯色材质
-              solidPaper && "paper-stamp",
-            )}
+            className="flex size-8 items-center justify-center rounded-full bg-ink text-ink-fg disabled:opacity-50"
           >
-            {solidPaper && <span className="pm-postmark" aria-hidden />}
             {streaming && (disabled || !value.trim() && !pending.length) ? (
               <span className="size-3.5 rounded-sm bg-ink-fg" />
-            ) : solidPaper ? (
-              <span className="paper-stamp-glyph" aria-hidden>
-                寄
-              </span>
             ) : (
               <ArrowUp className="size-5" strokeWidth={2.2} />
             )}

@@ -537,159 +537,6 @@
   color: var(--aster-ink);
 }
 
-/* ==================== 纸世界 Step4：输入区 E 邮票 + E3 双章 ==================== */
-/* 输入外壳=信封：solid 底纸（.glass-float 的实底覆盖已打底）上摘渐变光泽、方角、墨线、衬线 */
-[data-material="solid"] .paper-env {
-  /* 用户 m01399：V 线与火漆章原来锚在外层悬浮层上、整条探出卡片上沿——
-     position:relative 把锚点收回到信封卡片本身 */
-  position: relative;
-  background-image: none;
-  border-radius: var(--k-chat-composer-radius, 4px);
-  border: var(--k-chat-composer-border, var(--k-border-w)) solid var(--k-chat-composer-line, color-mix(in srgb, var(--aster-ink) 26%, transparent));
-  box-shadow:
-    0 1px 2px color-mix(in srgb, var(--aster-ink) 5%, transparent),
-    0 8px 18px color-mix(in srgb, var(--aster-ink) 9%, transparent);
-  font-family: var(--font-serif);
-  color: var(--aster-ink);
-}
-/* 信封 V 形封口线（左上，ink 22% 淡线，文字层之下） */
-[data-material="solid"] .paper-env::before {
-  content: "";
-  position: absolute;
-  left: 6px;
-  top: 0;
-  width: 24px;
-  height: 16px;
-  background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 16"><path d="M1 1 L12 11 L23 1" fill="none" stroke="%231c1917" stroke-opacity="0.22" stroke-width="1"/></svg>')
-    no-repeat center / contain;
-  pointer-events: none;
-}
-/* E3 双章之一：火漆章盖在 V 尖上（13px 不规则圆 + 「栖」） */
-[data-material="solid"] .paper-env::after {
-  content: "栖";
-  position: absolute;
-  left: 18px;
-  top: 5px;
-  width: 13px;
-  height: 13px;
-  background: radial-gradient(circle at 36% 30%, #cf8a63, #b5673f 55%, #9c5531);
-  border-radius: 46% 54% 52% 48% / 55% 47% 53% 45%;
-  box-shadow:
-    inset 0 0 0 1.5px rgba(255, 240, 225, 0.45),
-    inset 0 -1.5px 2px rgba(90, 40, 15, 0.35),
-    0 1px 2px rgba(28, 25, 23, 0.22);
-  display: grid;
-  place-items: center;
-  font-family: var(--font-serif);
-  font-size: 6px;
-  line-height: 1;
-  color: #fdf0e3;
-  transform: rotate(-6deg);
-  z-index: 1;
-  pointer-events: none;
-}
-/* 输入正文：衬线族（字号行高 utility 不动，16px 保输入可读性） */
-[data-material="solid"] .paper-env textarea {
-  font-family: var(--font-serif);
-}
-/* 发送钮=邮票：白票面 + 虚线齿孔 + 微斜贴（44px 热区不变，纯视觉） */
-[data-material="solid"] .paper-stamp {
-  background: var(--aster-bg);
-  color: var(--aster-ink);
-  border: 1.5px dashed color-mix(in srgb, var(--aster-ink) 38%, transparent);
-  border-radius: 3px;
-  box-shadow:
-    0 2px 6px color-mix(in srgb, var(--aster-ink) 12%, transparent),
-    0 8px 16px color-mix(in srgb, var(--aster-ink) 10%, transparent);
-  transform: rotate(-2deg);
-  position: relative;
-}
-/* 陶色票面（虚线框内的色块） */
-[data-material="solid"] .paper-stamp::before {
-  content: "";
-  position: absolute;
-  inset: 3px;
-  background: var(--aster-accent);
-  border-radius: 1px;
-  pointer-events: none;
-}
-/* 「80分」面值角标（票面右下，陶底白字） */
-[data-material="solid"] .paper-stamp::after {
-  content: "80分";
-  position: absolute;
-  right: 4px;
-  bottom: 3px;
-  z-index: 1;
-  font-family: var(--font-mono);
-  font-size: 5px;
-  letter-spacing: 0.5px;
-  line-height: 1;
-  color: color-mix(in srgb, var(--aster-ink-fg) 80%, transparent);
-  pointer-events: none;
-}
-/* 票面主字「寄」（JSX solid 分支渲染，替代发送箭头） */
-[data-material="solid"] .paper-stamp .paper-stamp-glyph {
-  position: relative;
-  z-index: 1;
-  font-family: var(--font-serif);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--aster-ink-fg);
-}
-/* 票面上的一切图标/符号统一白显（麦克风、停止方块……）：墨色图标压在陶色票面上对比度不足，看不见 */
-[data-material="solid"] .paper-stamp > svg {
-  color: var(--aster-ink-fg);
-  position: relative;
-  z-index: 1;
-}
-/* 语音键独立（用户 m01399：语音/发送拆成两枚，语音键放在表情后面）：
-   淡纸小方键 + 墨色麦克风；按住录音时转陶色提示 */
-[data-material="solid"] .paper-voice {
-  background: color-mix(in srgb, var(--aster-ink) 4%, var(--aster-bg));
-  border: 1px solid color-mix(in srgb, var(--aster-ink) 22%, transparent);
-  border-radius: 8px;
-  color: color-mix(in srgb, var(--aster-ink) 68%, transparent);
-}
-[data-material="solid"] .paper-voice.paper-voice-rec {
-  background: color-mix(in srgb, var(--aster-accent) 16%, var(--aster-bg));
-  border-color: color-mix(in srgb, var(--aster-accent) 55%, transparent);
-  color: var(--aster-accent);
-}
-/* 空态邮票不可发：整枚浅一档（保留票面完整观感，不做成半透明"褪色"） */
-[data-material="solid"] .paper-stamp:disabled {
-  opacity: 0.82;
-}
-/* 模型选择胶囊：纯色下纸签化（轻纸底+墨细线），并收窄一档给输入行留白 */
-[data-material="solid"] .paper-env .paper-model {
-  max-width: 200px;
-  background: color-mix(in srgb, var(--aster-ink) 4%, var(--aster-bg));
-  border: 1px solid color-mix(in srgb, var(--aster-ink) 22%, transparent);
-  border-radius: 4px;
-}
-[data-material="solid"] .paper-env .paper-model > span:first-child > span:first-child {
-  color: color-mix(in srgb, var(--aster-ink) 72%, transparent);
-}
-[data-material="solid"] .paper-env .paper-model > span:first-child > svg {
-  color: color-mix(in srgb, var(--aster-ink) 40%, transparent);
-}
-[data-material="solid"] .paper-env .paper-model > span:last-child {
-  color: color-mix(in srgb, var(--aster-ink) 46%, transparent);
-}
-/* E3 双章之二：邮戳注销章，斜盖邮票左上（双圈 + 11·02 + QIDAO）；56px→34px 收进票面，别压到语音钮（m04214） */
-[data-material="solid"] .pm-postmark {
-  position: absolute;
-  top: 1px;
-  left: 1px;
-  width: 34px;
-  height: 34px;
-  transform: rotate(-11deg);
-  mix-blend-mode: multiply;
-  pointer-events: none;
-  background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><circle cx="30" cy="30" r="26" fill="none" stroke="%231c1917" stroke-opacity="0.5" stroke-width="1.6"/><circle cx="30" cy="30" r="21.5" fill="none" stroke="%231c1917" stroke-opacity="0.42" stroke-width="1.1" stroke-dasharray="1 3.5"/><text x="30" y="28" text-anchor="middle" font-family="monospace" font-size="10" fill="%231c1917" fill-opacity="0.55">11·02</text><text x="30" y="39" text-anchor="middle" font-family="monospace" font-size="6" letter-spacing="1.5" fill="%231c1917" fill-opacity="0.45">QIDAO</text></svg>')
-    no-repeat center / contain;
-}
-
 /* 正文字体族：在「我的 → 外观 → 字体」里切换（字体栈与来龙去脉见 src/styles/tokens.css 的 --k-stack-*）。 */
 :root[data-font="serif"] { --font-sans: var(--k-stack-serif); --font-serif: var(--k-stack-serif); }
 :root[data-font="kai"] { --font-sans: var(--k-stack-kai); --font-serif: var(--k-stack-kai); }
@@ -1204,40 +1051,11 @@ html[data-motion="off"] *::after {
   padding-bottom: calc(6rem + var(--aster-mini, 0rem) + var(--q-inset-bottom, env(safe-area-inset-bottom, 0px)));
 }
 
-/* ------------------------------------------------------------------
- * 对话页的输入框底部留白。
- *
- * 历史：原来只留 0.75rem（那时对话页没有底部导航）；后来导航挪到底部胶囊，
- * 这里加到 4.5rem（72px = 导航 61 + 呼吸缝 11），否则导航压住输入卡片 52px。
- *
- * 2026-11-18（S5）：底部导航两主题都退役了（纯色也走抽屉导航），
- * 那 4.5rem 的"给导航让位"已经没有对象 —— 收回到 0.5rem 的**贴底呼吸缝**。
- * 液态那份本来就有自己的覆盖（liquid/styles/glass.css 的 .lq-skin .pb-composer）。
- * ------------------------------------------------------------------ */
+/* 两种材质共用输入框安全区。键盘展开时由外壳让位，只留 4px，加外层的 2px。 */
 .pb-composer {
-  padding-bottom: calc(0.5rem + var(--aster-mini, 0rem) + var(--q-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  padding-bottom: calc(0.5rem + var(--aster-mini, 0rem) + max(var(--q-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
 }
 
-/* ------------------------------------------------------------------
- * **打字时**：输入框和键盘之间不留"给导航用的那 4.5rem"。
- *
- * 用户口径（2026-10，报过两次）：
- *   "导航栏不弹起，对话框弹起来就行了" / "他和导航栏做切割，不放在一起，
- *    导航栏打字可以不浮起来。"
- * 所以分工是：
- *   · **对话框**（输入面板）落到键盘上面 —— 由外壳的下内边距（键盘高度）实现；
- *   · **底部导航**打字时**不抬**（就在键盘后面，看不见就看不见，别跟着一起浮）；
- *   · 那 4.5rem 的"给导航的呼吸缝"在键盘弹起时就是**一块空底**，
- *     这里收掉它，输入框就贴着键盘上沿。
- *
- * `data-keyboard` 由 `lib/keyboard.ts` 挂（原生推的值和网页兜底算的值都会看）。
- *
- * ⚠️ 用户 m02163 第 2 条（"对话框和键盘底部空隙太大了，缩小一点"）：
- *   原来这里还加 `--q-inset-bottom`（系统手势条/导航条的高度）。可键盘弹起来时
- *   那条手势条**在键盘后面**，再加一遍就等于凭空多出 40~56px 的空隙。
- *   外壳的底边已经贴着键盘上沿，
- *   所以这里只留 **4px** 的细缝：输入框贴着键盘上沿。
- * ------------------------------------------------------------------ */
 html[data-keyboard="up"] .pb-composer {
   padding-bottom: 0.25rem;
 }
@@ -2140,7 +1958,8 @@ a:focus-visible,
 
 .qi {
   position: fixed;
-  inset: var(--q-viewport-top, 0px) 0 var(--q-ime-bottom, 0px);
+  inset: var(--q-viewport-top, 0px) 0 auto;
+  block-size: var(--q-viewport-height, 100%);
   z-index: 40;
   display: flex;
   flex-direction: column;

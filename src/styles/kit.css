@@ -818,10 +818,7 @@
   font-size: var(--k-t-1);
 }
 
-/* 气泡本体。它长什么样全由 tokens.css 的 --k-bubble-* 决定：
-   磨砂/液态 = 平面气泡（默认值），纯色 = 收敛浮签（modes/solid.css 换值）。
-   纸世界那三件事——微斜、大小角、衬线墨字、胶带——都在这里只写一遍。
-   胶带是伪元素：默认 0×0 全透明，等于不存在；不进 DOM、不挡点击、不动热区。 */
+/* 消息气泡共享外形，材质提供填充、边线和高光。 */
 .k-bubble {
   position: relative;
   max-inline-size: 100%;
@@ -838,7 +835,6 @@
   font-size: 1em;
   line-height: var(--k-bubble-lh);
   overflow-wrap: anywhere;
-  rotate: var(--k-bubble-tilt-ai);
   /* 玻璃厚度（液态给一圈透镜影，纯色给 none）—— 结构不变，只换槽位 */
   box-shadow: var(--k-bubble-shadow);
 }
@@ -846,7 +842,7 @@
 /* 气泡顶上那团静止的光斑。纯色下 --k-bubble-glow-o 是 0，等于不存在；
    液态下 0.72 的静态白光 —— 不跟指针、不随按下变化（用户第 1 点删掉的是点击高光）。 */
 .k-bubble::after {
-  content: "";
+  content: var(--k-bubble-glow-content);
   position: absolute;
   inset: 0;
   border-radius: inherit;
@@ -860,6 +856,7 @@
   border-style: dashed;
   background: transparent;
   box-shadow: none;
+  --k-bubble-glow-content: none;
   --k-bubble-glow-o: 0;
   --k-chat-bubble-refraction: initial;
   --k-chat-bubble-filter: none;
@@ -872,31 +869,6 @@
   border-radius: var(--k-chat-bubble-radius, var(--k-bubble-radius-me));
   background: var(--k-bubble-me-bg);
   color: var(--k-bubble-me-fg);
-  rotate: var(--k-bubble-tilt-me);
-}
-
-.k-bubble::before {
-  content: "";
-  position: absolute;
-  inset-block-start: calc(-1 * (var(--k-bubble-tape-h) / 2));
-  inline-size: var(--k-bubble-tape-w);
-  block-size: var(--k-bubble-tape-h);
-  box-shadow: 0 var(--k-border-w) calc(var(--k-border-w) * 2) var(--k-bubble-tape-shadow);
-  pointer-events: none;
-}
-
-.k-msg[data-role="ai"] .k-bubble::before,
-.k-bubble[data-role="ai"]::before {
-  inset-inline-start: 20px;
-  background: var(--k-bubble-tape-ai);
-  rotate: -2deg;
-}
-
-.k-msg[data-role="me"] .k-bubble::before,
-.k-bubble[data-role="me"]::before {
-  inset-inline-end: 20px;
-  background: var(--k-bubble-tape-me);
-  rotate: 1.5deg;
 }
 
 /* 气泡里的段落与列表：把浏览器默认外边距收干净，段落间距由变量给 */
@@ -978,10 +950,45 @@
   background: var(--k-surface);
 }
 
-.k-chat-composer.lq-composer {
-  --k-chat-composer-backdrop: var(--k-chat-composer-refraction, ) var(--k-chat-composer-filter, var(--k-chat-composer-liquid-filter));
+.k-chat-composer {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-s-1);
+  padding: var(--k-chat-composer-pad);
+  border: var(--k-chat-composer-border, var(--k-border-w)) solid var(--k-chat-composer-line, var(--k-chat-composer-line-default));
+  border-radius: var(--k-chat-composer-radius, var(--k-chat-composer-default-radius));
+  background: var(--k-chat-composer-bg);
+  box-shadow: var(--k-chat-composer-shadow);
+  --k-chat-composer-backdrop: var(--k-chat-composer-refraction, ) var(--k-chat-composer-filter, var(--k-chat-composer-default-filter));
   -webkit-backdrop-filter: var(--k-chat-composer-backdrop);
   backdrop-filter: var(--k-chat-composer-backdrop);
+}
+
+.k-chat-composer::before {
+  content: var(--k-chat-composer-glow-content);
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--k-chat-composer-glow);
+  opacity: calc(0.72 * var(--k-chat-composer-fill-glow, 1));
+}
+
+.k-chat-composer textarea {
+  overscroll-behavior: contain;
+}
+
+.k-chat-ctl {
+  border: var(--k-border-w) solid var(--k-chat-ctl-line);
+  background: var(--k-chat-ctl-bg);
+  box-shadow: var(--k-chat-ctl-shadow);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.k-chat-ctl[data-active="true"] {
+  background: var(--k-chip);
 }
 
 .k-chat-glass-filters {
@@ -1430,11 +1437,18 @@
 
 /* 外壳缩到键盘上沿，聊天页的顶栏和输入框留在各自边缘。 */
 .shell-ime-pad {
-  inset-block: var(--q-viewport-top, 0px) var(--q-ime-bottom, 0px);
+  inset-block-start: var(--q-viewport-top, 0px);
+  block-size: var(--q-viewport-height, 100%);
 }
 
-html[data-keyboard="up"] .k-chat-composer.lq-composer {
-  --k-chat-composer-liquid-filter: var(--k-chat-composer-zero-blur, none);
+.k-chat-view[data-glass-observing] .k-chat-scroll > ol > li[id^="msg-"]:not([data-glass-visible]) .k-bubble,
+.k-chat-view[data-glass-moving] .k-chat-scroll .k-bubble {
+  --k-chat-bubble-backdrop: none;
+}
+
+.k-chat-view[data-glass-moving] .k-chat-composer,
+html[data-keyboard="up"] .k-chat-view .k-chat-composer {
+  --k-chat-composer-backdrop: var(--k-chat-composer-quick-filter, var(--k-chat-composer-quick-default));
 }
 
 /* ══════════════════════════════════════════════════════════════════

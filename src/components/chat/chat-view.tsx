@@ -421,12 +421,14 @@ import type { Attachment, ChatMessage } from "@/lib/types";
 import { stripActionLines, useChatStream } from "@/lib/use-chat";
 import { useActivity } from "@/lib/use-activity";
 import { useStickToBottom } from "@/lib/use-stick-to-bottom";
+import { chatStyleValue } from "@/lib/chat-style";
 import { chatFontPx } from "@/lib/ux";
 import { cn, formatClock } from "@/lib/utils";
 import { isSolid, materialOf } from "@/lib/material";
 import { consumeDrawerRequest } from "@/lib/drawer-request";
 import { useDismissable } from "@/lib/dismiss-stack";
 import { useMessageWindow } from "@/components/chat/use-message-window";
+import { useChatGlass } from "@/components/chat/use-chat-glass";
 import { QuoteBar } from "@/components/chat/quote-bar";
 import { isVerbatimQuote, splitQuote } from "@/lib/quote";
 
@@ -629,6 +631,8 @@ export function ChatView() {
      上面那个 effect 只跟"消息/留白"走，而键盘变的是**可视区高度**、依赖不变，
      所以另起一个 hook 监听消息区高度。逻辑见 lib/use-stick-to-bottom.ts。 */
   useStickToBottom(scroller, stickBottom);
+  const bubbleGlass = settings.chatStyle?.bubble;
+  useChatGlass(scroller, liquid, Boolean(chatStyleValue(bubbleGlass, "blur") || chatStyleValue(bubbleGlass, "refraction")), empty);
 
   /** 翻上去超过一屏半就浮出「回到最新」 */
   const [showJump, setShowJump] = useState(false);
@@ -819,7 +823,7 @@ export function ChatView() {
   return (
     /* relative：悬浮的对话框（absolute）以这一块为参照 —— 见上面 composerWrap 那段注释 */
     <div
-      className={cn("relative flex h-full min-h-0 flex-1 flex-col", solidPaper && "solid-chat-paper")}
+      className={cn("k-chat-view relative flex h-full min-h-0 flex-1 flex-col", solidPaper && "solid-chat-paper")}
       /* 第 11 条：抽屉打开时聊天页斜插进去一点点（样式在 liquid/styles/glass.css，
          只认 .lq-skin 下的这个属性 —— 纯色下等于没有）。 */
       data-lq-fold={liquid && menu ? "true" : undefined}
@@ -1000,7 +1004,7 @@ export function ChatView() {
       {empty ? (
         /* 空态也铺滚动区（m01541）：螃蟹要舞台，否则 ChatCrab 不显示；开场见 empty-chat。 */
         <div className="relative min-h-0 flex-1">
-          <div ref={scroller} className="h-full overflow-y-auto overscroll-none">
+          <div ref={scroller} className="k-chat-scroll h-full overflow-y-auto overscroll-none">
             <EmptyChat greeting={hydrated ? greetingFor(settings.displayName) : "\u00A0"} incognito={Boolean(conv?.incognito)} />
           </div>
         </div>
@@ -1010,7 +1014,7 @@ export function ChatView() {
          * （= 输入框上方），而不是飘到输入框上面去压住它。
          */
         <div className="relative min-h-0 flex-1">
-          <div ref={scroller} className="h-full overflow-y-auto overscroll-none">
+          <div ref={scroller} className="k-chat-scroll h-full overflow-y-auto overscroll-none">
             {/*
               水平内边距必须跟输入框一致（16px，用户实测"气泡跟对话框错开"；
               历史：px-5 + max-w-[86%] 被嫌局促 → 宽度占满内容列，靠 mine 分左右）。
@@ -1786,11 +1790,7 @@ export function ChatView() {
         · 引用条跟着它一起浮（引用是"这一句要发给谁"的提示，跟输入框是一体）；
         · 高度用 ResizeObserver 量给消息列表当底部留白（见上面的 composerWrap）。
       */}
-      {/* 底部留白（用户 m03354 / m03679 第 1 条）：
-          原来是 `pb-2`（8px），加上 `.pb-composer` 自己的内边距，输入条离屏幕底总差一截，
-          用户三次说"下面还有一段距离没贴到底"。`.pb-composer` 已压到 0（见 glass.css），
-          这里再收到 `pb-0.5`（2px）—— 留 2px 是因为完全贴底时卡片圆角会跟屏幕圆角打架。 */}
-      <div className="lq-composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-30 px-2 pb-0.5">
+      <div className="k-chat-composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-30 px-2 pb-0.5">
         <div ref={composerWrap} className="pointer-events-auto">
           {/* 引用中的小条（长按气泡之后出现；点 × 取消） */}
           {quote && (

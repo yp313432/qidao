@@ -51,10 +51,6 @@ public class ShellBridgePlugin extends Plugin {
         try {
           Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
           pushInsets(bars.top, bars.bottom);
-          /**
-           * **键盘**（2026-10 新增，用户报的"打字时对话框被盖住、看不到打的字"）。
-           * 见下面 `pushImeInset` 的说明：edge-to-edge 之后这一步只能原生来做。
-           */
           pushImeInset(insets);
         } catch (Throwable ignored) {
           /* 推不过去最多是顶栏位置/键盘让位不完美，不该影响 App */
@@ -118,11 +114,16 @@ public class ShellBridgePlugin extends Plugin {
   /** 网页启动时会问一次（万一 load 时推得太早、文档还没准备好） */
   @PluginMethod
   public void getInsets(PluginCall call) {
+    getActivity().runOnUiThread(() -> resolveInsets(call));
+  }
+
+  private void resolveInsets(PluginCall call) {
     JSObject out = new JSObject();
     float density = 1f;
     int top = 0;
     int bottom = 0;
     int ime = 0;
+    int imeHeight = -1;
     try {
       density = getActivity().getResources().getDisplayMetrics().density;
       if (density <= 0) density = 1f;
@@ -134,6 +135,7 @@ public class ShellBridgePlugin extends Plugin {
           ViewCompat.getRootWindowInsets(getActivity().getWindow().getDecorView());
       if (insets != null && insets.isVisible(WindowInsetsCompat.Type.ime())) {
         ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+        imeHeight = keyboardHeightInWebView(ime);
       }
     } catch (Throwable ignored) {
       /** 兜底：问系统要状态栏高度（顶栏位置能对就行，绝不能让 App 崩） */
@@ -144,6 +146,7 @@ public class ShellBridgePlugin extends Plugin {
     out.put("top", Math.round(top / density));
     out.put("bottom", Math.round(bottom / density));
     out.put("ime", Math.round(ime / density));
+    if (imeHeight >= 0) out.put("imeHeight", Math.round(imeHeight / density));
     call.resolve(out);
   }
 
@@ -156,27 +159,24 @@ public class ShellBridgePlugin extends Plugin {
     evalCssVar("--q-inset-bottom", bottomPx);
   }
 
-  /**
-   * **③ 键盘高度推给网页**（2026-10 新增）。
-   *
-   * 用户原话："键盘打字的时候，对话框依旧不弹出，被掩盖住，看不到打的字。"
-   *
-   * ── 为什么必须在原生做（网页自己算不出来）─────────────────────────
-   *   为了"背景铺到状态栏/导航栏"，这里开了 edge-to-edge
-   *   （`setDecorFitsSystemWindows(window, false)`）。安卓官方口径：
-   *   这个模式下**系统不再按键盘顶小窗口**（`windowSoftInputMode="adjustResize"` 失效），
-   *   键盘是**盖**上来的，IME 内衬（`Type.ime()`）要由 App 自己处理。
-   *   网页那边 `visualViewport` 在这种模式下**也不会跟着变小** → 算出来永远是 0。
-   *   （参考：Android 官方《Understand window insets in WebView》）
-   *
-   * 口径：`--q-ime-bottom-native` = 键盘高度（dp）；没弹就是 0。
-   * 网页端在 keyboard.ts 合并可视视口和原生 IME 内衬。
-   */
+  /** 用包含 IME 区域的窗口边界，直接定位键盘上沿（相对于 WebView）。 */
+  private int keyboardHeightInWebView(int insetPx) {
+    if (insetPx <= 0 || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return -1;
+    View web = getBridge().getWebView();
+    if (web == null || !web.isLaidOut()) return -1;
+    int[] location = new int[2];
+    web.getLocationOnScreen(location);
+    int windowBottom = getActivity().getWindowManager().getCurrentWindowMetrics().getBounds().bottom;
+    return Math.max(0, windowBottom - insetPx - location[1]);
+  }
+
   private void pushImeInset(WindowInsetsCompat insets) {
     try {
       boolean shown = insets.isVisible(WindowInsetsCompat.Type.ime());
       int px = shown ? insets.getInsets(WindowInsetsCompat.Type.ime()).bottom : 0;
-      evalCssVar("--q-ime-bottom-native", px);
+      int height = keyboardHeightInWebView(px);
+      evalCss(cssAssignment("--q-ime-bottom-native", px)
+          + cssAssignment("--q-ime-height-native", height));
     } catch (Throwable ignored) {
       /* 见类注释：这一层失败绝不能让 App 崩 */
     }
@@ -184,16 +184,17 @@ public class ShellBridgePlugin extends Plugin {
 
   /** 把一个物理像素值按 dp 换算后写成网页上的 CSS 变量 */
   private void evalCssVar(String name, int px) {
+    evalCss(cssAssignment(name, px));
+  }
+
+  private String cssAssignment(String name, int px) {
+    float density = getActivity().getResources().getDisplayMetrics().density;
+    int value = px < 0 ? -1 : Math.round(px / (density > 0 ? density : 1f));
+    return "document.documentElement.style.setProperty('" + name + "','" + value + "px');";
+  }
+
+  private void evalCss(String js) {
     try {
-      float density = getActivity().getResources().getDisplayMetrics().density;
-      if (density <= 0) density = 1f;
-      int value = Math.max(0, Math.round(px / density));
-      final String js =
-          "document.documentElement.style.setProperty('"
-              + name
-              + "','"
-              + value
-              + "px');";
       View web = getBridge().getWebView();
       if (web == null) return;
       web.post(
