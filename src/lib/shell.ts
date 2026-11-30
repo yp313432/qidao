@@ -153,7 +153,7 @@ export async function initShell(): Promise<void> {
  *   所以输入框拿到焦点时，网页**自己再去问一遍**（`getInsets()` 直接读
  *   `getRootWindowInsets()`，读的是当前真值），连问几次把键盘动画盖过去。
  *
- * 非原生（浏览器）下是空操作：那边有 `--q-ime-bottom-web` 兜底。
+ * 非原生（浏览器）下是空操作，由 keyboard.ts 读取可视视口。
  */
 export async function pullInsets(): Promise<void> {
   if (!isNative()) return;

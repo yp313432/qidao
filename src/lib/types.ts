@@ -475,6 +475,10 @@ export type CustomPlugin = {
   createdAt: number;
 };
 
+export type ChatSurface = "bubble" | "composer";
+export type ChatSurfaceStyle = Partial<Record<"radius" | "border" | "blur" | "fill" | "refraction", number>>;
+export type ChatStyle = Partial<Record<ChatSurface, ChatSurfaceStyle>>;
+
 export type Settings = {
 
   displayName: string;
@@ -512,6 +516,7 @@ export type Settings = {
    * `--q-tint-1..3` 三个 CSS 变量 —— 换主题/换背景时它会跟着用户挑的色走。
    */
   composerTint?: string[];
+  chatStyle?: ChatStyle;
   textTone: TextTone;
   textColor: string;
   /**

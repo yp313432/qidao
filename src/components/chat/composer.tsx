@@ -538,11 +538,8 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
       <div
         ref={cardRef}
         className={cn(
-          "rounded-3xl border border-line p-1.5 shadow-lg",
-          /* m02543 第 4 条：输入条也用长按菜单那档磨砂 —— `backdrop-blur-xl`（24px）
-             跟 `.lq-dialog` 弹层同一个厚度。blur 只能写在这里（guard 不让 liquid CSS
-             出现 backdrop-filter），膜本身仍是 `.lq-composer` 的白膜。 */
-          solidPaper ? "glass-float paper-env" : "lq-composer backdrop-blur-xl",
+          "k-chat-composer rounded-3xl border border-line p-1.5 shadow-lg",
+          solidPaper ? "glass-float paper-env" : "lq-composer",
         )}
       >
         {/*

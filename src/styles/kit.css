@@ -826,9 +826,12 @@
   position: relative;
   max-inline-size: 100%;
   padding: var(--k-bubble-pad);
-  border: var(--k-border-w) solid var(--k-bubble-line);
-  border-radius: var(--k-bubble-radius-ai);
+  border: var(--k-chat-bubble-border, var(--k-border-w)) solid var(--k-chat-bubble-line, var(--k-bubble-line));
+  border-radius: var(--k-chat-bubble-radius, var(--k-bubble-radius-ai));
   background: var(--k-bubble-ai-bg);
+  --k-chat-bubble-backdrop: var(--k-chat-bubble-refraction, ) var(--k-chat-bubble-filter, var(--k-chat-bubble-zero-blur, none));
+  -webkit-backdrop-filter: var(--k-chat-bubble-backdrop);
+  backdrop-filter: var(--k-chat-bubble-backdrop);
   color: var(--k-bubble-ai-fg);
   font-family: var(--k-bubble-font);
   /* 字号故意不给：聊天气泡要跟着"设置里的字号"走，由 o 上的 fontSize 继承下来 */
@@ -849,7 +852,7 @@
   border-radius: inherit;
   pointer-events: none;
   background: var(--k-bubble-glow);
-  opacity: var(--k-bubble-glow-o);
+  opacity: calc(var(--k-bubble-glow-o) * var(--k-chat-bubble-fill-glow, 1));
 }
 
 /* 占位气泡（"正在写回复…"）：只留虚线与淡字，不铺纸、不投影 */
@@ -858,13 +861,15 @@
   background: transparent;
   box-shadow: none;
   --k-bubble-glow-o: 0;
+  --k-chat-bubble-refraction: initial;
+  --k-chat-bubble-filter: none;
   color: var(--k-muted);
 }
 
 /* "我"那一侧的气泡：挂在 .k-msg 里的走前者，独立一整个的（语音条）自己带 data-role 走后者 */
 .k-msg[data-role="me"] .k-bubble,
 .k-bubble[data-role="me"] {
-  border-radius: var(--k-bubble-radius-me);
+  border-radius: var(--k-chat-bubble-radius, var(--k-bubble-radius-me));
   background: var(--k-bubble-me-bg);
   color: var(--k-bubble-me-fg);
   rotate: var(--k-bubble-tilt-me);
@@ -971,6 +976,41 @@
   padding: var(--k-s-2) var(--k-page-x) calc(var(--k-s-2) + var(--k-safe-b));
   border-block-start: var(--k-border-w) solid var(--k-line-soft);
   background: var(--k-surface);
+}
+
+.k-chat-composer.lq-composer {
+  --k-chat-composer-backdrop: var(--k-chat-composer-refraction, ) var(--k-chat-composer-filter, var(--k-chat-composer-liquid-filter));
+  -webkit-backdrop-filter: var(--k-chat-composer-backdrop);
+  backdrop-filter: var(--k-chat-composer-backdrop);
+}
+
+.k-chat-glass-filters {
+  position: absolute;
+  pointer-events: none;
+}
+
+.k-chat-style-preview {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: var(--k-s-4);
+  padding: var(--k-s-5);
+  border-radius: var(--k-card-radius);
+  background: linear-gradient(135deg, var(--k-bg), var(--k-chip));
+}
+
+.k-chat-style-preview__image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.k-chat-style-preview .k-chat-style-preview__composer {
+  min-height: var(--k-tap);
+  margin: 0;
+  padding: var(--k-s-4) var(--k-s-5);
 }
 
 /* ── 选择块：材质 / 纸色 / 字号 / 星球色 / 配色预设 ──────────────
@@ -1388,41 +1428,13 @@
   }
 }
 
-/* ══════════════════════════════════════════════════════════════════
-   外壳的键盘让位（2026-11 实机修复：输入框悬在屏幕 5/6 处、下面一片空白）
-   ══════════════════════════════════════════════════════════════════
-   以前这段是 app-shell 上的**内联 style**：
-     padding-bottom: max(--q-ime-bottom-native, --q-ime-bottom-web)
-   内联样式没有任何 CSS 能压过它 —— 而安卓上键盘 insets 回调偶尔不来/来晚，
-   变量就残留一次键盘高度，外壳从此永久缩着一条，输入框再也回不到屏幕底。
-
-   现在改成类名承载，并加一条"没在打字就按回 0"：
-     · `data-keyboard` 由 lib/keyboard.ts 维护（有输入焦点 + 键盘高 = up）
-     · 只要不是 up，外壳的下内边距就是 0 —— 不依赖那两个变量有没有归零
-   纯色/液态共用（液态原来也吃同一条内联 style，只是它没有底部导航，看起来更明显）。
-   ══════════════════════════════════════════════════════════════════ */
+/* 外壳缩到键盘上沿，聊天页的顶栏和输入框留在各自边缘。 */
 .shell-ime-pad {
-  padding-bottom: max(var(--q-ime-bottom-native, 0px), var(--q-ime-bottom-web, 0px));
+  inset-block: var(--q-viewport-top, 0px) var(--q-ime-bottom, 0px);
 }
 
-html:not([data-keyboard="up"]) .shell-ime-pad {
-  padding-bottom: 0;
-}
-
-/* ══════════════════════════════════════════════════════════════════
-   弹键盘时摘掉输入条的实时模糊（2026-11 性能排查，业内通行做法）
-   ══════════════════════════════════════════════════════════════════
-   液态输入条挂着 `backdrop-blur-xl`（24px）。这个 App 的键盘是"盖"上来的，
-   输入条会在 200–300ms 的 IME 动画里每帧上下移动 —— 移动中的 backdrop-filter
-   每一帧都要把背后重拍一遍、再做高斯模糊，是弹/收键盘掉帧的主要来源之一。
-
-   实机上键盘会挡掉下半屏，输入条本身还有 `.lq-composer` 的 78%→54% 白膜 +
-   顶部光斑，摘掉这层 24px 模糊肉眼几乎看不出；键盘一收（`data-keyboard` 不是 up）
-   立刻恢复，静止时的观感和现在完全一致。
-   ══════════════════════════════════════════════════════════════════ */
-html[data-keyboard="up"] .lq-skin .lq-composer {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+html[data-keyboard="up"] .k-chat-composer.lq-composer {
+  --k-chat-composer-liquid-filter: var(--k-chat-composer-zero-blur, none);
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -1601,126 +1613,161 @@ html[data-keyboard="up"] .lq-skin .lq-composer {
   border-top: 1px dashed var(--k-line-soft);
 }
 .k-source-deck-trigger {
-  padding: var(--k-s-3) var(--k-s-1);
+  min-height: var(--k-tap);
+  padding-inline: var(--k-s-3);
   color: var(--k-muted);
   font-size: var(--k-t-2);
 }
 
-.k-source-deck-scrim {
+.k-source-deck-scrim,
+.k-source-deck {
   position: fixed;
+  animation: k-source-deck-in var(--k-d-2) var(--k-e-out) both;
+}
+
+.k-source-deck-scrim {
   inset: 0;
   z-index: var(--k-z-copy-scrim);
-  background: color-mix(in oklab, var(--k-fg) 26%, transparent);
+  background: var(--k-source-deck-scrim);
 }
 
 .k-source-deck {
-  position: fixed;
   z-index: var(--k-z-copy-sheet);
   inset: 50% auto auto 50%;
   translate: -50% -50%;
+  width: min(100%, var(--k-source-deck-width));
   color: var(--k-fg);
   outline: none;
 }
 
-.k-source-deck__stack {
-  --k-source-deck-depth: 0;
-  position: relative;
-  isolation: isolate;
-  width: calc(var(--k-source-card-w) + var(--k-source-deck-depth) * (var(--k-source-card-step) + var(--k-s-2)));
-  height: var(--k-source-card-h);
+@keyframes k-source-deck-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-.k-source-deck__stack[data-count="2"] { --k-source-deck-depth: 1; }
-.k-source-deck__stack[data-count="3"] { --k-source-deck-depth: 2; }
-.k-source-deck__stack[data-count="4"] { --k-source-deck-depth: 3; }
+.k-source-deck__title,
+.k-source-deck__pages {
+  width: max-content;
+  max-width: 100%;
+  margin-inline: auto;
+  border-radius: var(--k-source-deck-card-radius);
+  background: var(--k-source-deck-card-fill);
+  pointer-events: auto;
+}
+
+.k-source-deck__title {
+  padding: var(--k-s-3) var(--k-s-5);
+  font-size: var(--k-t-4);
+  font-weight: 600;
+  outline: none;
+}
+
+.k-source-deck__track {
+  position: relative;
+  display: flex;
+  gap: var(--k-s-3);
+  padding: var(--k-s-4) var(--k-source-deck-peek);
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--k-source-deck-peek);
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+.k-source-deck__track::-webkit-scrollbar {
+  display: none;
+}
 
 .k-source-deck__card {
-  --k-source-card-depth: 0;
-  position: absolute;
-  inset: 0 auto auto 0;
-  z-index: calc(4 - var(--k-source-card-depth));
+  position: relative;
+  flex: 0 0 100%;
   display: flex;
   flex-direction: column;
-  width: var(--k-source-card-w);
-  height: var(--k-source-card-h);
-  translate: calc(var(--k-source-card-depth) * var(--k-source-card-step)) calc(var(--k-source-card-depth) * var(--k-s-2) * -1);
-  rotate: calc(var(--k-source-card-depth) * var(--k-source-card-turn));
-  border: var(--k-border-w) solid var(--k-source-card-rim);
-  border-radius: var(--k-s-4);
-  background: var(--k-source-card-inactive);
+  min-width: 0;
+  height: var(--k-source-deck-card-height);
+  overflow: hidden;
+  border: var(--k-border-w) solid var(--k-source-deck-card-line);
+  border-radius: var(--k-source-deck-card-radius);
+  background: var(--k-source-deck-card-fill);
   box-shadow: var(--k-card-shadow);
-  transition: translate var(--k-d-3) var(--k-ease-move), rotate var(--k-d-3) var(--k-ease-move);
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  transition: opacity var(--k-d-2) var(--k-e-out), scale var(--k-d-2) var(--k-e-out);
 }
 
-.k-source-deck__card[data-depth="0"] {
-  background:
-    radial-gradient(120% 58% at 8% 124%, transparent 69%, var(--k-source-card-rim) 70%, transparent 71%),
-    radial-gradient(110% 60% at 106% 126%, transparent 71%, var(--k-source-card-rim) 72%, transparent 73%),
-    var(--k-source-card-active);
+.k-source-deck__card[data-active="false"] {
+  opacity: 0.72;
+  scale: 1 0.94;
 }
-.k-source-deck__card[data-depth="1"] { --k-source-card-depth: 1; }
-.k-source-deck__card[data-depth="2"] { --k-source-card-depth: 2; }
-.k-source-deck__card[data-depth="3"] { --k-source-card-depth: 3; }
-.k-source-deck__card[data-leaving="true"] { animation: k-source-card-under var(--k-d-2) var(--k-ease-move) both; }
 
-@keyframes k-source-card-under {
-  to { transform: translateX(var(--k-source-card-out)) rotate(-5deg); opacity: 0; }
+.k-source-deck__peek {
+  position: absolute;
+  inset: 0;
+  width: 100%;
 }
 
 .k-source-deck__label {
   flex: none;
-  align-self: end;
-  width: var(--k-source-card-tab);
-  min-height: var(--k-source-card-tab);
-  padding: var(--k-s-2);
-  overflow-wrap: anywhere;
-  font-size: var(--k-t-2);
-  text-align: center;
+  padding: var(--k-s-5) var(--k-s-6) var(--k-s-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--k-muted);
-}
-
-.k-source-deck__label[aria-pressed="true"] {
-  color: var(--k-fg);
+  font-size: var(--k-t-3);
   font-weight: 600;
 }
 
 .k-source-deck__excerpt {
   flex: 1;
   min-height: 0;
-  margin: var(--k-s-2) var(--k-s-4) var(--k-s-4);
-  padding: var(--k-s-1);
-  overflow: auto;
-  overscroll-behavior: contain;
+  padding: 0 var(--k-s-6) var(--k-s-6);
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
   overflow-wrap: anywhere;
-  font-size: var(--k-t-3);
-  line-height: 1.6;
+  white-space: pre-wrap;
+  font-size: var(--k-t-4);
+  line-height: var(--k-lh-2);
+}
+
+.k-source-deck__excerpt:focus-visible {
+  outline: var(--k-border-w) solid var(--k-accent);
+  outline-offset: calc(-1 * var(--k-border-w));
 }
 
 .k-source-deck__excerpt blockquote {
-  margin: var(--k-s-4) 0 0;
+  margin-block-start: var(--k-s-4);
   padding-inline-start: var(--k-s-3);
   border-inline-start: var(--k-border-w) solid var(--k-accent);
   color: var(--k-muted);
 }
 
-.k-source-deck__close {
-  position: absolute;
-  inset: auto auto calc(100% + var(--k-s-2)) 0;
-}
-
 .k-source-deck__pages {
-  position: absolute;
-  inset: calc(100% + var(--k-s-4)) 0 auto;
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: var(--k-s-4);
-  font-size: var(--k-t-2);
+  padding-inline: var(--k-s-2);
+  font-size: var(--k-t-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.k-source-deck__pages > button {
+  min-width: var(--k-tap);
+  min-height: var(--k-tap);
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+html[data-motion="off"] .k-source-deck__track {
+  scroll-behavior: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .k-source-deck__card { transition: none; }
-  .k-source-deck__card[data-leaving="true"] { animation-duration: 1ms; }
+  html:not([data-motion="on"]) .k-source-deck__track {
+    scroll-behavior: auto;
+  }
 }
 
 .k-health-dashboard {

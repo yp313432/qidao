@@ -114,13 +114,7 @@ export function AppShell() {
    */
   useEffect(() => {
     void initShell();
-    /**
-     * **键盘**：网页这一份兜底（`--q-ime-bottom-web`）。
-     *
-     * 主路径其实是**原生**推的 `--q-ime-bottom-native`（安卓 edge-to-edge 之后
-     * `adjustResize` 失效、可视视口也不变小，网页自己算不出来 —— 真机验证过）。
-     * 这里这份是给浏览器 / iOS 用的，两边取 `max`，互不覆盖。
-     */
+    // 用原生 IME 或浏览器可视视口更新 App 外壳的边界。
     const stopKeyboard = installKeyboardInset();
     /**
      * **崩溃面包屑**（2026-10，见 `lib/breadcrumbs.ts`）。
@@ -230,35 +224,12 @@ export function AppShell() {
   if (!hydrated) return <div className="boot-veil" aria-hidden />;
 
   return (
-    // h-dvh + overflow-hidden 是关键：以前写的是 min-h-dvh，容器会随内容长高，
-    // 于是整个「窗口」在滚 —— 页面里那些 overflow-y-auto 全是摆设，
-    // 长对话打开时停在最旧的一条，输入框在几千像素以外。
-    //
-    // ⚠️ **外壳这里不再加安全区内边距**（2026-11 用户："只有聊天界面有延伸，别的页
-    // 还是能看到电量 —— 逻辑要统一"）：
-    // 外壳一让位，页面**自己的背景**就被挤到那条下面去了，所以插件页/五子棋会露出
-    // 一条"底"。现在口径统一成：
-    //   · 页面背景**铺满**（外壳不给内边距，谁的背景都能铺到最上面）
-    //   · **每一页自己的顶栏**吃 `--q-inset-top`（见各 header 的 `pt-[max(...)]`）
     <div
       className={cn(
-        "relative z-10 mx-auto flex h-dvh w-full max-w-lg flex-col overflow-hidden text-fg",
-        /* 键盘让位（见下面注释）。**2026-11 实机修复**：原来这里是内联 style，
-           内联样式压过一切 CSS —— 只要 `--q-ime-bottom-native` 残留一次（安卓 insets
-           回调丢失时就会），外壳就永久缩着一条键盘高，输入框悬在屏幕 5/6 处、
-           下面一大片空白。改成类名承载后，CSS 能在 `data-keyboard != up` 时把它按回 0
-           （见 kit.css 的 `.shell-ime-pad`），变量残留也顶不住。 */
-        "shell-ime-pad",
+        "shell-ime-pad fixed inset-x-0 z-10 mx-auto flex w-full max-w-lg flex-col overflow-hidden text-fg",
         liquidSkin && "lq-skin",
       )}
-      /* 只在"这一页真的有回对话钮"时置位 —— 标题让位的 padding 挂在它上面 */
       data-lq-back={lqBackPage ? "true" : undefined}
-      /**
-       * 键盘让位：`max(原生推的, 网页兜底算的)`。
-       * 外壳整体缩一条键盘高的下内边距 → 页面里的输入框被顶到键盘上面；
-       * 底部导航是 fixed，所以它自己那一处也要跟着抬（见下面 nav 的 bottom）。
-       * 没有键盘时两个变量都是 0px，等于什么都没变。
-       */
     >
       {/* 液态：二级页也要有那层会漂的底光。首页由 `LiquidShell` 自己铺，别铺两遍 */}
       {liquidSkin && pathname !== "/" ? <div className="lq-canvas" aria-hidden /> : null}

@@ -544,8 +544,8 @@
      position:relative 把锚点收回到信封卡片本身 */
   position: relative;
   background-image: none;
-  border-radius: 4px;
-  border-color: color-mix(in srgb, var(--aster-ink) 26%, transparent);
+  border-radius: var(--k-chat-composer-radius, 4px);
+  border: var(--k-chat-composer-border, var(--k-border-w)) solid var(--k-chat-composer-line, color-mix(in srgb, var(--aster-ink) 26%, transparent));
   box-shadow:
     0 1px 2px color-mix(in srgb, var(--aster-ink) 5%, transparent),
     0 8px 18px color-mix(in srgb, var(--aster-ink) 9%, transparent);
@@ -1235,7 +1235,7 @@ html[data-motion="off"] *::after {
  * ⚠️ 用户 m02163 第 2 条（"对话框和键盘底部空隙太大了，缩小一点"）：
  *   原来这里还加 `--q-inset-bottom`（系统手势条/导航条的高度）。可键盘弹起来时
  *   那条手势条**在键盘后面**，再加一遍就等于凭空多出 40~56px 的空隙。
- *   键盘高度已经由外壳的内边距让出来了（见 app-shell 的 paddingBottom），
+ *   外壳的底边已经贴着键盘上沿，
  *   所以这里只留 **4px** 的细缝：输入框贴着键盘上沿。
  * ------------------------------------------------------------------ */
 html[data-keyboard="up"] .pb-composer {
@@ -2140,21 +2140,12 @@ a:focus-visible,
 
 .qi {
   position: fixed;
-  inset: 0;
+  inset: var(--q-viewport-top, 0px) 0 var(--q-ime-bottom, 0px);
   z-index: 40;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   background: #2c2320;
-  /**
-   * 键盘弹起来时整页往上让。
-   *
-   * 用户 m02156 报的 bug2："五子棋打字对话框不顶起来，看不见字"——
-   * 根因是 `.qi` 是 `position:fixed;inset:0`，它是**自己**定位的，
-   * 不吃 app-shell 那层 `paddingBottom`（那是给 `<Outlet/>` 容器加的）。
-   * 所以这里必须自己吃一次键盘高度变量。
-   */
-  padding-bottom: max(var(--q-ime-bottom-native, 0px), var(--q-ime-bottom-web, 0px));
 }
 .qi-bg {
   position: absolute;

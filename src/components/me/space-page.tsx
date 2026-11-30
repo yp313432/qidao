@@ -19,10 +19,10 @@
 import { useState } from "react";
 import { Lock, SlidersHorizontal } from "lucide-react";
 import { KButton, KCard, KFold, KOpt, KOpts, KSlider } from "@/components/ui-kit";
-import { resolveAiName } from "@/lib/branding";
 import { materialOf } from "@/lib/material";
 import { useApp } from "@/lib/store";
 import { CHAT_FONT_SIZES } from "@/lib/ux";
+import { ChatStylePreview, ChatStyleSettings } from "./chat-style-settings";
 import { FONTS, TONES } from "./me-options";
 import { ImageRow } from "./me-widgets";
 
@@ -46,7 +46,7 @@ export function SpacePage() {
   const background = settings.background;
   /** 哪一组是展开的（null = 全收起，一屏能看完） */
   const [openFold, setOpenFold] = useState<
-    null | "material" | "bg" | "font" | "motion"
+    null | "material" | "chat-style" | "bg" | "font" | "motion"
   >(null);
   // 背景那几个滑杆默认锁住 —— 手机上滑页面太容易误改
   const [bgUnlocked, setBgUnlocked] = useState(false);
@@ -84,6 +84,15 @@ export function SpacePage() {
             </KOpt>
           ))}
         </KOpts>
+      </KFold>
+
+      <KFold
+        title="气泡设置"
+        meta="消息气泡与对话框"
+        open={openFold === "chat-style"}
+        onToggle={() => setOpenFold(openFold === "chat-style" ? null : "chat-style")}
+      >
+        <ChatStyleSettings />
       </KFold>
 
       <KFold
@@ -253,7 +262,7 @@ export function SpacePage() {
       </KFold>
 
       {/* 效果预览：不用跳去聊天页就能看气泡长什么样 */}
-      <KCard>
+      {openFold !== "chat-style" && <KCard>
         <div className="k-card__head">
           <span className="k-row__body">
             <span className="k-row__title">效果预览</span>
@@ -261,17 +270,9 @@ export function SpacePage() {
           </span>
         </div>
         <div className="k-card__body">
-          <div className="k-msg" data-role="me">
-            <div className="k-bubble">那你以后说话短点</div>
-          </div>
-          <div className="k-msg" data-role="ai">
-            <div className="k-bubble">好，从这条开始。</div>
-          </div>
-          <div className="k-input k-hstack">
-            <span className="k-hint">和{resolveAiName(settings.aiName)}聊聊…</span>
-          </div>
+          <ChatStylePreview settings={settings} />
         </div>
-      </KCard>
+      </KCard>}
     </div>
   );
 }

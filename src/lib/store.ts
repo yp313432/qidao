@@ -98,6 +98,7 @@ import type {
 } from "./types";
 import { uid } from "./utils";
 import { materialOf, normalizeMaterial } from "./material";
+import { applyChatStyle } from "./chat-style";
 import { BOARD as GOBANG_BOARD, boardFull, emptyBoard, idx, inb, lineOfFive } from "./gobang";
 
 const defaultSettings: Settings = {
@@ -2164,6 +2165,7 @@ export function applyAppearance(settings: Settings) {
   root.dataset.font = settings.font ?? "system";
   // 动画开关：auto 时由 CSS 里的 prefers-reduced-motion 决定，on/off 由这里强制定
   root.dataset.motion = settings.motion ?? "auto";
+  applyChatStyle(root, settings.chatStyle, material);
 
   /**
    * 行星/星环的颜色 —— 跟文字色**独立**。

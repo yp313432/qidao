@@ -4,6 +4,7 @@ import android.Manifest;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -46,6 +47,7 @@ public class MainActivity extends BridgeActivity {
      */
     if (getBridge() != null && getBridge().getWebView() != null) {
       getBridge().getWebView().setBackgroundColor(0xFFF6F3EE);
+      getBridge().getWebView().setOverScrollMode(View.OVER_SCROLL_NEVER);
     }
 
     /**

@@ -627,7 +627,7 @@ export function ChatView() {
 
   /* 键盘弹起/收起时重新贴底（用户 m03679 第 2 条："气泡的字会被对话框挡住"）。
      上面那个 effect 只跟"消息/留白"走，而键盘变的是**可视区高度**、依赖不变，
-     所以另起一个 hook 盯 `visualViewport` / `data-keyboard`。逻辑见 lib/use-stick-to-bottom.ts。 */
+     所以另起一个 hook 监听消息区高度。逻辑见 lib/use-stick-to-bottom.ts。 */
   useStickToBottom(scroller, stickBottom);
 
   /** 翻上去超过一屏半就浮出「回到最新」 */
@@ -1000,7 +1000,7 @@ export function ChatView() {
       {empty ? (
         /* 空态也铺滚动区（m01541）：螃蟹要舞台，否则 ChatCrab 不显示；开场见 empty-chat。 */
         <div className="relative min-h-0 flex-1">
-          <div ref={scroller} className="h-full overflow-y-auto">
+          <div ref={scroller} className="h-full overflow-y-auto overscroll-none">
             <EmptyChat greeting={hydrated ? greetingFor(settings.displayName) : "\u00A0"} incognito={Boolean(conv?.incognito)} />
           </div>
         </div>
@@ -1010,7 +1010,7 @@ export function ChatView() {
          * （= 输入框上方），而不是飘到输入框上面去压住它。
          */
         <div className="relative min-h-0 flex-1">
-          <div ref={scroller} className="h-full overflow-y-auto">
+          <div ref={scroller} className="h-full overflow-y-auto overscroll-none">
             {/*
               水平内边距必须跟输入框一致（16px，用户实测"气泡跟对话框错开"；
               历史：px-5 + max-w-[86%] 被嫌局促 → 宽度占满内容列，靠 mine 分左右）。

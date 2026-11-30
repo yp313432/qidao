@@ -6,6 +6,12 @@
   模式之间不互通的只有"皮肤"（见 src/styles/modes/）。
 */
 
+html:has(.shell-ime-pad),
+html:has(.shell-ime-pad) body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .k-page {
   display: flex;
   flex-direction: column;

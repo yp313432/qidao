@@ -40,23 +40,25 @@
   --k-press-shift: 0px;
 
   /* ── 聊天气泡：用户定的「图一设置页那套」玻璃（本轮视觉基准，以后统一走它）──
-     膜：158° 白渐变 40% → 15% → 9% → 30%，描边 1px 白 34%；零模糊，
+     默认白膜：158° 白渐变 40% → 15% → 9% → 30%，描边 1px 白 34%；零模糊，
      厚度全靠四边内圈的透镜亮边（同 .lq-glass 与上面的 --k-card-shadow）。
      形状（用户第 1 点）：左上直角、其余三角圆 —— "我"侧镜像成右上直角。 */
+  --k-bubble-fill: var(--k-chat-bubble-fill, 25%);
+  --k-bubble-fill-contrast: var(--k-chat-bubble-fill-contrast, 1);
   --k-bubble-ai-bg: linear-gradient(
     158deg,
-    color-mix(in oklab, #ffffff 40%, transparent) 0%,
-    color-mix(in oklab, #ffffff 15%, transparent) 34%,
-    color-mix(in oklab, #ffffff 9%, transparent) 62%,
-    color-mix(in oklab, #ffffff 30%, transparent) 100%
+    color-mix(in oklab, white calc(var(--k-bubble-fill) + 15% * var(--k-bubble-fill-contrast)), transparent) 0%,
+    color-mix(in oklab, white calc(var(--k-bubble-fill) - 10% * var(--k-bubble-fill-contrast)), transparent) 34%,
+    color-mix(in oklab, white calc(var(--k-bubble-fill) - 16% * var(--k-bubble-fill-contrast)), transparent) 62%,
+    color-mix(in oklab, white calc(var(--k-bubble-fill) + 5% * var(--k-bubble-fill-contrast)), transparent) 100%
   );
   --k-bubble-me-bg: var(--k-bubble-ai-bg);
   --k-bubble-line: color-mix(in oklab, #ffffff 34%, transparent);
   --k-bubble-radius-ai: 2px 22px 22px 22px;
   --k-bubble-radius-me: 22px 2px 22px 22px;
   --k-bubble-shadow:
-    inset 0 1px 0 color-mix(in oklab, #ffffff 98%, transparent),
-    inset 0 -1px 0 color-mix(in oklab, #ffffff 34%, transparent),
+    inset 0 min(1px, var(--k-chat-bubble-border, 1px)) 0 color-mix(in oklab, #ffffff 98%, transparent),
+    inset 0 calc(-1 * min(1px, var(--k-chat-bubble-border, 1px))) 0 color-mix(in oklab, #ffffff 34%, transparent),
     inset 0 9px 16px -12px color-mix(in oklab, #ffffff 95%, transparent),
     inset 0 -12px 18px -14px color-mix(in oklab, #ffffff 70%, transparent),
     inset 2px 0 10px -8px color-mix(in oklab, #ffffff 55%, transparent),

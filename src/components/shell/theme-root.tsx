@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect } from "react";
+import { ChatGlassFilters } from "@/components/shared/chat-glass-filters";
 import { applyAppearance, applyTheme, useApp } from "@/lib/store";
 
 export function ThemeRoot({ children }: { children: React.ReactNode }) {
@@ -37,5 +38,10 @@ export function ThemeRoot({ children }: { children: React.ReactNode }) {
     if (days > 0) useApp.getState().pruneThinking(days);
   }, [hydrated]);
 
-  return <>{children}</>;
+  return (
+    <>
+      <ChatGlassFilters />
+      {children}
+    </>
+  );
 }

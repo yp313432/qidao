@@ -179,6 +179,8 @@
   /* 气泡顶上那团静态光斑（不跟手指、不随按下变 —— 纯色里给 transparent 等于不存在） */
   --k-bubble-glow: transparent;
   --k-bubble-glow-o: 0;
+  --k-chat-white-edge: color-mix(in oklab, white 56%, transparent);
+  --k-chat-composer-liquid-filter: blur(24px);
 
   /* 展开区里的滚动上限：响应体 / 长正文。
      写死高度会让不同字号的模式互相看着别扭，所以收成槽位统一给。 */
@@ -221,15 +223,13 @@
 
 
 :root {
-  --k-source-card-w: min(45vw, 11.5rem);
-  --k-source-card-h: min(38dvh, 17rem);
-  --k-source-card-step: min(9.5vw, 2.3rem);
-  --k-source-card-turn: 4deg;
-  --k-source-card-tab: 2.75rem;
-  --k-source-card-out: -2rem;
-  --k-source-card-active: color-mix(in oklab, var(--k-bg) 74%, var(--k-surface));
-  --k-source-card-inactive: color-mix(in oklab, var(--k-bg) 86%, var(--k-accent));
-  --k-source-card-rim: color-mix(in oklab, var(--k-surface) 75%, var(--k-line-soft));
+  --k-source-deck-width: 32rem;
+  --k-source-deck-peek: clamp(20px, 7vw, 36px);
+  --k-source-deck-card-height: min(52dvh, 24rem);
+  --k-source-deck-card-radius: 20px;
+  --k-source-deck-scrim: color-mix(in oklab, var(--k-ink) 36%, transparent);
+  --k-source-deck-card-fill: linear-gradient(var(--aster-menu, transparent), var(--aster-menu, transparent)), var(--k-bg);
+  --k-source-deck-card-line: color-mix(in oklab, var(--k-fg) 12%, transparent);
 }
 
 :root {

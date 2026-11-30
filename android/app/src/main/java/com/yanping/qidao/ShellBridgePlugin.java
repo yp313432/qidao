@@ -170,8 +170,7 @@ public class ShellBridgePlugin extends Plugin {
    *   （参考：Android 官方《Understand window insets in WebView》）
    *
    * 口径：`--q-ime-bottom-native` = 键盘高度（dp）；没弹就是 0。
-   * 网页自己那个兜底变量叫 `--q-ime-bottom-web`（给浏览器 / iOS 用），
-   * 消费点是 `max(两者)` —— 谁有值就用谁，两边不会互相盖。
+   * 网页端在 keyboard.ts 合并可视视口和原生 IME 内衬。
    */
   private void pushImeInset(WindowInsetsCompat insets) {
     try {
