@@ -55,7 +55,7 @@ export function MusicListView() {
           <Link
             to="/play/add"
             aria-label="添加音乐"
-            className="flex size-11 items-center justify-center text-accent"
+            className="k-add-action"
           >
             <Plus className="size-6" strokeWidth={2} />
           </Link>

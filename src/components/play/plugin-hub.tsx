@@ -42,7 +42,13 @@ export function PluginHub() {
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto pb-above-nav", solidPaper && "paper-directory plugin-paper")}>
-      <PageHeader title="插件" description="网页应用与内置扩展" />
+      <PageHeader
+        title="插件"
+        description="网页应用与内置扩展"
+        right={<Link to="/play/plugins/edit" search={{}} className="k-add-action" aria-label="添加插件">
+          <Plus strokeWidth={1.7} aria-hidden="true" />
+        </Link>}
+      />
 
       <div className="px-4">
         <ul className={solidPaper ? "plugin-paper-list" : "space-y-2.5"}>
@@ -115,26 +121,6 @@ export function PluginHub() {
             );
           })}
         </ul>
-
-        {/*
-          「添加插件」——用户的诉求就是"点进去写上地址和名字"：
-          所以这里只留一个入口，表单在下一页（跟工具区的编辑器同一个套路）。
-        */}
-        <Link
-          to="/play/plugins/edit"
-          search={{}}
-          className={cn("mt-3 flex items-center gap-3 rounded-3xl border border-dashed border-line px-4 py-3.5 text-muted", solidPaper && "plugin-paper-add")}
-        >
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-line bg-chip">
-            <Plus className="size-[1.15rem]" strokeWidth={1.7} aria-hidden="true" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-serif text-[15px]">添加插件</span>
-            <span className="mt-1 block text-[11px] leading-4 text-subtle">
-              填个名字 + 地址就行
-            </span>
-          </span>
-        </Link>
 
         <p className="mt-4 px-1 text-[11px] leading-4 text-subtle">
           普通网站默认独立打开，不要求网站允许嵌入。嵌入模式适合明确支持它的小应用。

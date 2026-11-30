@@ -235,7 +235,7 @@ export function DateTimeField({
   const [draft, setDraft] = useState(value);
   /* 纸世界 Step3 补：纯色材质下弹层全面纸化（用户 m00405），液态走自己的分支 */
   const solidPaper = useApp((s) => isSolid(s.settings));
-  /* 第 12 条：液态下弹层套 lq-dialog（更厚白膜 + 透镜边），模糊交给 backdrop-blur */
+  /* 液态弹层使用共享材质。 */
   const liquid = useApp((s) => materialOf(s.settings) === "liquid");
   const openIt = () => {
     setDraft(value);
@@ -266,7 +266,7 @@ export function DateTimeField({
               className={cn(
                 "w-full max-w-sm rounded-3xl border border-line bg-bg p-4 shadow-xl",
                 solidPaper && "paper-card",
-                liquid && "lq-dialog backdrop-blur-xl",
+                liquid && "lq-dialog",
               )}
               onClick={(e) => e.stopPropagation()}
             >

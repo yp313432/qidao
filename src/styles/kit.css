@@ -819,6 +819,7 @@
 }
 
 /* 消息气泡共享外形，材质提供填充、边线和高光。 */
+/* 先模糊完整背景，再做边缘位移，避免大半径从裁切后的 SVG 结果取样。 */
 .k-bubble {
   position: relative;
   max-inline-size: 100%;
@@ -826,7 +827,7 @@
   border: var(--k-chat-bubble-border, var(--k-border-w)) solid var(--k-chat-bubble-line, var(--k-bubble-line));
   border-radius: var(--k-chat-bubble-radius, var(--k-bubble-radius-ai));
   background: var(--k-bubble-ai-bg);
-  --k-chat-bubble-backdrop: var(--k-chat-bubble-refraction, ) var(--k-chat-bubble-filter, var(--k-chat-bubble-zero-blur, none));
+  --k-chat-bubble-backdrop: var(--k-chat-bubble-filter, var(--k-chat-bubble-zero-blur, none)) var(--k-chat-bubble-refraction, );
   -webkit-backdrop-filter: var(--k-chat-bubble-backdrop);
   backdrop-filter: var(--k-chat-bubble-backdrop);
   color: var(--k-bubble-ai-fg);
@@ -961,7 +962,7 @@
   border-radius: var(--k-chat-composer-radius, var(--k-chat-composer-default-radius));
   background: var(--k-chat-composer-bg);
   box-shadow: var(--k-chat-composer-shadow);
-  --k-chat-composer-backdrop: var(--k-chat-composer-refraction, ) var(--k-chat-composer-filter, var(--k-chat-composer-default-filter));
+  --k-chat-composer-backdrop: var(--k-chat-composer-filter, var(--k-chat-composer-default-filter)) var(--k-chat-composer-refraction, );
   -webkit-backdrop-filter: var(--k-chat-composer-backdrop);
   backdrop-filter: var(--k-chat-composer-backdrop);
 }
@@ -1921,4 +1922,39 @@ html[data-motion="off"] .k-source-deck__track {
 
 @media (prefers-reduced-motion: reduce) {
   .k-health-pulse__track { animation: none; }
+}
+
+
+/* 液态弹层的菜单与底部面板共用采样强度。 */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .lq-dialog.lq-dialog,
+  .lq-skin :is(.glass-menu, .sticker-sheet),
+  .lq-sheet-scope.lq-sheet {
+    --k-liquid-overlay-fill: color-mix(in srgb, var(--aster-menu, var(--aster-bg)) 72%, transparent);
+    -webkit-backdrop-filter: blur(32px);
+    backdrop-filter: blur(32px);
+  }
+}
+
+.k-add-action {
+  display: inline-grid;
+  flex: none;
+  inline-size: var(--k-tap);
+  block-size: var(--k-tap);
+  place-items: center;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+
+.k-add-action > svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+.k-add-action--composer {
+  inline-size: 32px;
+  block-size: 32px;
 }

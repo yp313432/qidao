@@ -1563,7 +1563,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
                     className={cn(
                       "aster-pop relative flex max-h-[70vh] w-full max-w-sm flex-col overflow-hidden rounded-[var(--k-card-radius)] border border-line px-4 pb-4 pt-3 shadow-[0_20px_60px_rgba(30,20,12,.35)]",
                       solidPaper && "paper-card",
-                      materialOf(settings) === "liquid" && "lq-dialog backdrop-blur-xl",
+                      materialOf(settings) === "liquid" && "lq-dialog",
                     )}
                     onClick={(e) => e.stopPropagation()}
                   >

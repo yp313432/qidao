@@ -18,11 +18,12 @@
 
 import { useState } from "react";
 import { Lock, SlidersHorizontal } from "lucide-react";
-import { KButton, KCard, KFold, KOpt, KOpts, KSlider } from "@/components/ui-kit";
+import { KButton, KFold, KOpt, KOpts, KSlider } from "@/components/ui-kit";
 import { materialOf } from "@/lib/material";
 import { useApp } from "@/lib/store";
 import { CHAT_FONT_SIZES } from "@/lib/ux";
-import { ChatStylePreview, ChatStyleSettings } from "./chat-style-settings";
+import { ChatStyleSettings } from "./chat-style-settings";
+import { AnimationSettings } from "./splash-settings";
 import { FONTS, TONES } from "./me-options";
 import { ImageRow } from "./me-widgets";
 
@@ -240,39 +241,8 @@ export function SpacePage() {
         open={openFold === "motion"}
         onToggle={() => setOpenFold(openFold === "motion" ? null : "motion")}
       >
-        <div className="k-tabs">
-          {(
-            [
-              ["auto", "跟随系统"],
-              ["on", "始终开启"],
-              ["off", "关闭"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className="k-tab"
-              data-active={settings.motion === id ? "true" : undefined}
-              onClick={() => patch({ motion: id })}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <AnimationSettings />
       </KFold>
-
-      {/* 效果预览：不用跳去聊天页就能看气泡长什么样 */}
-      {openFold !== "chat-style" && <KCard>
-        <div className="k-card__head">
-          <span className="k-row__body">
-            <span className="k-row__title">效果预览</span>
-            <span className="k-row__meta">改上面任何一项，这块跟着变</span>
-          </span>
-        </div>
-        <div className="k-card__body">
-          <ChatStylePreview settings={settings} />
-        </div>
-      </KCard>}
     </div>
   );
 }

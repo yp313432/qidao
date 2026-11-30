@@ -54,7 +54,7 @@ export function TasksView() {
             type="button"
             onClick={() => setAdding((v) => !v)}
             aria-label="加一个"
-            className="mr-1 flex size-11 items-center justify-center rounded-full"
+            className="k-add-action"
           >
             <Plus className={cn("size-5 transition-transform", adding && "rotate-45")} strokeWidth={1.7} />
           </button>

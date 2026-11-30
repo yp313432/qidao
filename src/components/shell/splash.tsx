@@ -54,7 +54,7 @@ export function Splash() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const dustRef = useRef<SVGGElement | null>(null);
 
-  const motion = useApp(s => s.settings.motion);
+  const motion = useApp(s => s.settings.splashMotion ?? "auto");
   const mode = useRef(motion);
   const gate = useRef<ReturnType<typeof createSplashGate> | null>(null);
   const previousFocus = useRef<HTMLElement | null>(null);

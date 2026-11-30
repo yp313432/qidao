@@ -1,3 +1,4 @@
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
@@ -111,8 +112,8 @@ export function ToolsView() {
           <div className="k-list">
             <div className="k-sect">
               <p className="k-sect__title">文档 · {docs.length} 篇</p>
-              <Link to="/tools/docs" className="k-sect__act">
-                ＋ 新建
+              <Link to="/tools/docs" className="k-add-action" aria-label="新建文档">
+                <Plus aria-hidden="true" />
               </Link>
             </div>
             {docs.length === 0 && (

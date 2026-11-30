@@ -79,8 +79,7 @@ export function ActionGate() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current, critical, mode]);
 
-  /* 第 12 条：液态下弹层套 lq-dialog（更厚白膜 + 透镜边 + 更深遮罩），模糊交给 backdrop-blur。
-     hook 必须写在下面那几处提前 return 之前，所以放这里。 */
+  /* 提前返回前读取当前弹层材质。 */
   const liquid = useApp((s) => materialOf(s.settings) === "liquid");
 
   /*
@@ -120,7 +119,7 @@ export function ActionGate() {
       <div
         className={cn(
           "glass-menu relative z-10 w-full max-w-sm max-h-[85dvh] overflow-y-auto rounded-3xl px-5 py-5",
-          liquid && "lq-dialog backdrop-blur-xl",
+          liquid && "lq-dialog",
           critical && "ring-2 ring-warn/50",
         )}
         data-contrast

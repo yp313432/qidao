@@ -202,7 +202,7 @@ export function ThinkingSheet({
           "relative flex max-h-[78vh] flex-col rounded-t-3xl border-t border-line bg-bg pb-[env(safe-area-inset-bottom)]",
           /* 纸世界 Step3 补：实底纸+墨顶线+纸影+衬线 */
           solidPaper && "paper-sheet",
-          liquid && "lq-dialog lq-dialog--sheet backdrop-blur-2xl",
+          liquid && "lq-dialog lq-dialog--sheet",
         )}
         data-contrast={liquid ? undefined : true}
         style={{

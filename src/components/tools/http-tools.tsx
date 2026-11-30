@@ -103,8 +103,8 @@ export function HttpTools() {
     <div className="k-list">
       <div className="k-sect">
         <p className="k-sect__title">HTTP · {tools.length} 个</p>
-        <Link to="/tools/http" search={{}} className="k-sect__act">
-          ＋ 新建
+        <Link to="/tools/http" search={{}} className="k-add-action" aria-label="新建 HTTP 工具">
+          <Plus aria-hidden="true" />
         </Link>
       </div>
 
@@ -207,10 +207,6 @@ export function HttpTools() {
       </div>
 
       <div className="k-acts">
-        <Link to="/tools/http" search={{}} className="k-btn k-btn--dashed k-btn--block k-grow">
-          <Plus aria-hidden="true" />
-          新建
-        </Link>
         {/* 一键加示例：给"不知道该填什么"的人一个起点，按名字去重 */}
         <KButton variant="dashed" onClick={addExamples}>
           <Sparkles aria-hidden="true" />

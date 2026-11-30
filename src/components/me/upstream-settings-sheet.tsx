@@ -1,6 +1,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { useApp } from "@/lib/store";
+import { materialOf } from "@/lib/material";
+import { cn } from "@/lib/utils";
 import { pushDismiss } from "@/lib/dismiss-stack";
 
 export function UpstreamSettingsSheet({
@@ -14,6 +17,7 @@ export function UpstreamSettingsSheet({
   onClose: () => void;
   footer?: ReactNode;
 }) {
+  const liquid = useApp((state) => materialOf(state.settings) === "liquid");
   const sheet = useRef<HTMLElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -40,7 +44,7 @@ export function UpstreamSettingsSheet({
         type="button"
         aria-label="关闭弹层"
         onClick={onClose}
-        className="absolute inset-0 bg-black/45"
+        className={cn("absolute inset-0", liquid ? "lq-dialog-scrim" : "bg-black/45")}
       />
       <section
         ref={sheet}
@@ -48,7 +52,10 @@ export function UpstreamSettingsSheet({
         aria-modal="true"
         role="dialog"
         aria-label={title}
-        className="relative flex max-h-[93%] w-full max-w-lg flex-col rounded-t-3xl border border-line bg-surface text-fg outline-none"
+        className={cn(
+          "relative flex max-h-[93%] w-full max-w-lg flex-col rounded-t-3xl border border-line bg-surface text-fg outline-none",
+          liquid && "lq-dialog lq-dialog--sheet",
+        )}
       >
         <header className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2">
           <h2 className="text-sm font-semibold">{title}</h2>

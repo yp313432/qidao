@@ -78,7 +78,7 @@ export function PageHeader({
 
   return (
     <header className={liquid ? "lq-head px-4" : "inset-top-50 px-2 pb-1"}>
-      <div className={liquid ? "flex items-center gap-3" : "flex items-center gap-1"}>
+      <div className={liquid ? "flex w-full items-center gap-3" : "flex w-full items-center gap-1"}>
         {/*
           用户 m01915/m01967："这俩都是一样的东西，不要出现两种情况。"
           用户 m02943 第 6 条："不要那个圆圈套一个大鱼号……统一成纯 < 折角箭头 + 标题。"
@@ -102,7 +102,7 @@ export function PageHeader({
           <ChevronLeft className={liquid ? undefined : "size-6"} strokeWidth={liquid ? 1.5 : 1.6} />
         </Link>
         <h1 className="min-w-0 flex-1 truncate font-serif text-lg font-medium">{title}</h1>
-        {right}
+        {right != null && <div className="ml-auto flex shrink-0 items-center">{right}</div>}
       </div>
       {description && <p className="pb-1 text-[11px] leading-4 text-subtle">{description}</p>}
     </header>

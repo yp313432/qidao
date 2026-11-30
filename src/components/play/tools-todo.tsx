@@ -47,7 +47,7 @@ export function ToolsTodo() {
             type="button"
             aria-label="加一件"
             onClick={add}
-            className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-ink text-ink-fg"
+            className="k-add-action"
           >
             <Plus className="size-4" />
           </button>

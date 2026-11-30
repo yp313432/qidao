@@ -94,7 +94,7 @@ export function PromptDialog({
         className={cn(
           "relative w-full max-w-sm overflow-hidden rounded-3xl border border-line shadow-[0_20px_60px_rgba(30,20,12,.35)]",
           solidPaper && "paper-card",
-          liquid && "lq-dialog backdrop-blur-xl",
+          liquid && "lq-dialog",
         )}
       >
         <div className="px-4 pt-4">

@@ -177,10 +177,10 @@ export function ToolsDays() {
               <button
                 type="button"
                 onClick={() => setAdding(true)}
-                className="mt-2.5 flex items-center gap-1 rounded-full bg-chip px-3 py-1.5 text-[11px] font-medium"
+                className="k-add-action ml-auto"
+                aria-label="记一个在这天"
               >
-                <Plus className="size-3" />
-                记一个在这天
+                <Plus aria-hidden="true" />
               </button>
             </div>
           )}

@@ -145,7 +145,7 @@ export function UpstreamSitePicker({
           {group === "custom" && (
             <button
               type="button"
-              className="k-btn"
+              className="k-add-action"
               aria-label="添加站点"
               onClick={() => setAdding(true)}
             >

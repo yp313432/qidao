@@ -686,6 +686,7 @@ export type Settings = {
    * 系统开了「减弱动态效果」时，浏览器会把所有动画压成 0.01ms —— 那就是"看不到动态"。
    */
   motion: "auto" | "on" | "off";
+  splashMotion?: Settings["motion"];
   /**
    * 对话正文字号。
    *

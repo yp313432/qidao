@@ -1090,7 +1090,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
                 setModelOpen(false);
                 setStickerOpen(false);
               }}
-              className="k-chat-ctl flex size-8 items-center justify-center rounded-full text-ink"
+              className="k-add-action k-add-action--composer"
             >
               <Plus className="size-5" strokeWidth={1.75} />
             </button>
@@ -1099,8 +1099,6 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
                 className={cn(
                   "glass-menu absolute bottom-13 left-0 z-20 w-44 overflow-hidden rounded-2xl border border-line py-1",
                   solidPaper && "paper-card",
-                  /* m02543：点「+」弹出的面板，跟长按菜单同一个磨砂厚度。 */
-                  liquid && "backdrop-blur-xl",
                 )}
               >
                 <FileButton
@@ -1171,8 +1169,6 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
                 className={cn(
                   "glass-menu absolute bottom-13 left-0 z-20 w-full overflow-hidden rounded-2xl border border-line py-1",
                   solidPaper && "paper-card",
-                  /* m02543：模型/推理两层浮层跟长按菜单同一个磨砂厚度。 */
-                  liquid && "backdrop-blur-xl",
                 )}
               >
                 <button
@@ -1234,9 +1230,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
                     className={cn(
                       "aster-pop relative flex max-h-[70vh] w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-line shadow-[0_20px_60px_rgba(30,20,12,.35)]",
                       solidPaper && "paper-card",
-                      /* m02543：模型选择跟长按菜单统一到 24px（原来 backdrop-blur-2xl=40px
-                         比它厚一档，用户看出来"不是同一套"）。 */
-                      liquid && "lq-dialog backdrop-blur-xl",
+                      liquid && "lq-dialog",
                     )}
                     data-contrast=""
                   >
@@ -1344,8 +1338,6 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
                 className={cn(
                   "glass-menu absolute bottom-13 left-0 z-20 w-full overflow-hidden rounded-2xl border border-line py-1",
                   solidPaper && "paper-card",
-                  /* m02543：模型/推理两层浮层跟长按菜单同一个磨砂厚度。 */
-                  liquid && "backdrop-blur-xl",
                 )}
               >
                 {MODELS.map((m) => (

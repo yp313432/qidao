@@ -51,7 +51,7 @@ export function MemoryLibrary() {
   const togglePinMemory = useApp((s) => s.togglePinMemory);
   /* 纸世界 Step3 补：纯色材质下弹层全面纸化（用户 m00405），液态走自己的分支 */
   const solidPaper = useApp((s) => isSolid(s.settings));
-  /* 第 12 条：液态下弹层套 lq-dialog（更厚白膜 + 透镜边），模糊交给 backdrop-blur */
+  /* 液态弹层使用共享材质。 */
   const liquid = useApp((s) => materialOf(s.settings) === "liquid");
 
   const [query, setQuery] = useState("");
@@ -149,7 +149,7 @@ export function MemoryLibrary() {
               type="button"
               onClick={() => setAdding((v) => !v)}
               aria-label="加一条"
-              className="mr-1 flex size-11 items-center justify-center rounded-full"
+              className="k-add-action"
             >
               <Plus
                 className={cn("size-5 transition-transform", adding && "rotate-45")}
@@ -383,7 +383,7 @@ export function MemoryLibrary() {
           <div
             className={cn(
               "relative z-10 max-h-[82%] overflow-y-auto rounded-t-3xl px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]",
-              liquid ? "lq-dialog lq-dialog--sheet backdrop-blur-xl" : "glass-panel",
+              liquid ? "lq-dialog lq-dialog--sheet" : "glass-panel",
               solidPaper && "paper-sheet",
             )}
             data-contrast

@@ -169,8 +169,9 @@ export function WorldbookView() {
         right={
           <span className="mr-1 flex items-center gap-2">
             <span className="k-stat">开着 {onCount}</span>
-            <KButton
-              variant="icon"
+            <button
+              type="button"
+              className="k-add-action"
               aria-label={adding ? "收起" : "加一条"}
               onClick={() => setAdding((v) => !v)}
             >
@@ -178,7 +179,7 @@ export function WorldbookView() {
                 className={cn("transition-transform", adding && "rotate-45")}
                 strokeWidth={1.7}
               />
-            </KButton>
+            </button>
           </span>
         }
       />

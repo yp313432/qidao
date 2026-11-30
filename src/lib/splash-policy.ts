@@ -11,7 +11,7 @@ export function lastSplashAt(): number | null {
 export function splashAllowed(mode?: string): boolean {
   if (typeof window === 'undefined') return false;
   const system = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  return splashMotionEnabled(mode ?? document.documentElement.dataset.motion, system);
+  return splashMotionEnabled(mode ?? document.documentElement.dataset.splashMotion, system);
 }
 /** Startup compatibility entry; resume decisions use the lifecycle gate. */
 export function shouldPlaySplash(now = Date.now()): boolean {

@@ -1535,7 +1535,7 @@ export function ChatView() {
                                   "glass-menu w-full max-w-[16rem] rounded-3xl border border-line p-2 shadow-xl",
                                   /* 纸世界 Step3 补：长按菜单换纸卡壳（用户点名适配） */
                                   solidPaper && "paper-card",
-                                  liquid && "lq-dialog backdrop-blur-xl",
+                                  liquid && "lq-dialog",
                                 )}
                                 data-contrast=""
                                 onClick={(e) => e.stopPropagation()}
@@ -1688,7 +1688,7 @@ export function ChatView() {
                 "glass-menu w-full max-w-[16rem] overflow-hidden rounded-3xl border border-line p-1.5 text-[13px] shadow-xl",
                 /* 纸世界 Step3 补：纯色材质下弹层全面纸化（用户 m00405） */
                 solidPaper && "paper-card",
-                liquid && "lq-dialog backdrop-blur-xl",
+                liquid && "lq-dialog",
               )}
               data-contrast=""
               onClick={(e) => e.stopPropagation()}
@@ -1743,7 +1743,7 @@ export function ChatView() {
                 "glass-menu w-full max-w-sm rounded-3xl border border-line p-4 shadow-xl",
                 /* 纸世界 Step3 补：纯色材质下弹层全面纸化（用户 m00405） */
                 solidPaper && "paper-card",
-                liquid && "lq-dialog backdrop-blur-xl",
+                liquid && "lq-dialog",
               )}
               data-contrast=""
               onClick={(e) => e.stopPropagation()}
@@ -1919,7 +1919,7 @@ function VoiceBubble({
   convId?: string;
   msgId?: string;
 }) {
-  /* 第 12 条：语音菜单也是弹层，液态下套 lq-dialog（模糊交给 backdrop-blur） */
+  /* 语音菜单使用共享弹层材质。 */
   const liquid = useApp((s) => materialOf(s.settings) === "liquid");
   const ref = useRef<HTMLAudioElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -2150,7 +2150,7 @@ function VoiceBubble({
                      不必再用 JS 判断材质 —— .paper-card 的规则全都挂在
                      [data-material="solid"] 下，非纯色时它就是个空类名。 */
                   "paper-card",
-                  liquid && "lq-dialog backdrop-blur-xl",
+                  liquid && "lq-dialog",
                 )}
                 data-contrast=""
                 style={{

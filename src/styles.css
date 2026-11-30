@@ -600,18 +600,18 @@
      off         → 不管系统怎么说，都关掉
    用 :not([data-motion="on"]) 而不是加 !important 去盖，规则更干净。 */
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="on"]) *,
-  html:not([data-motion="on"]) *::before,
-  html:not([data-motion="on"]) *::after {
+  html:not([data-motion="on"]) :not(.k-splash, .k-splash *),
+  html:not([data-motion="on"]) :not(.k-splash, .k-splash *)::before,
+  html:not([data-motion="on"]) :not(.k-splash, .k-splash *)::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
 
-html[data-motion="off"] *,
-html[data-motion="off"] *::before,
-html[data-motion="off"] *::after {
+html[data-motion="off"] :not(.k-splash, .k-splash *),
+html[data-motion="off"] :not(.k-splash, .k-splash *)::before,
+html[data-motion="off"] :not(.k-splash, .k-splash *)::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;

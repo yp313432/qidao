@@ -1194,7 +1194,8 @@
 /* 页头带：固定 64 高（不含顶部安全区），箭头和标题都在带内垂直居中 */
 .lq-skin .lq-head {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
   flex: none;
   height: calc(64px + var(--q-inset-top, env(safe-area-inset-top, 0px)));
   padding-top: var(--q-inset-top, env(safe-area-inset-top, 0px));
@@ -1353,18 +1354,8 @@
   /* 右侧上下 16dp 圆角、左侧贴边直角 —— 抄 Operit 的 drawerShape
      （PhoneLayout.kt:147-153，topEnd/bottomEnd = 16dp、start 全 0）。 */
   border-radius: 0 16px 16px 0;
-  /* ⚠️ 材质定稿（用户 m01709 + m01744 两次强调）：
-     "侧边栏展开一整块是玻璃的。里面的功能小组件可以加点磨砂。"
-     → 面板 = **一整块玻璃**：42% 纸色（保底，磨砂丢了也看得清）+ 细白边 + 顶部内高光 + 落影；
-     → 「磨砂」这一层由 chat-drawer.tsx 的 backdrop-blur-2xl 给
-       （样式守卫禁止 liquid CSS 出现 backdrop-filter 字样，所以真模糊只能写在 TSX 上）；
-     → 小组件（功能条/会话条）只铺半透明白，看起来就是浮在玻璃上的一块块磨砂玻璃。
-     历史：m01391 骂过"白膜"（158deg 白色渐变、整块发白糊住底层）—— 所以这里只用单色，
-     不再铺任何白色渐变膜。 */
-  /* m01761 用户第三次强调：“展开的那一整块面板是透明玻璃的。里面的小组件可以加点磨砂。”
-     → 面板只铺 18% 白（真正透底，能看见背景）；磨砂 = backdrop-blur-2xl（TSX）。
-       小组件反而要更实一点，文字才清楚。 */
-  background-color: color-mix(in oklab, var(--aster-surface) 18%, transparent);
+  background-color: var(--k-liquid-overlay-fill, var(--aster-menu, var(--aster-bg)));
+  color: var(--aster-user-fg, var(--aster-fg));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.9),
     0 1px 2px rgba(30, 22, 14, 0.06),
@@ -1411,33 +1402,15 @@
   height: 46px;
   border-radius: 13px;
   border-color: rgba(30, 22, 14, 0.1);
-  background: linear-gradient(
-    158deg,
-    rgba(255, 255, 255, 0.38) 0%,
-    rgba(255, 255, 255, 0.14) 34%,
-    rgba(255, 255, 255, 0.08) 62%,
-    rgba(255, 255, 255, 0.26) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.3),
-    0 4px 12px rgba(30, 22, 14, 0.06);
+  background: color-mix(in oklab, currentColor 6%, transparent);
+  box-shadow: none;
 }
 
 .lq-sheet-scope .lq-conv[data-active="true"] {
   /* 选中 = 同一形状，只把白膜拉亮一档、边亮一点（不换色、不加黑底）。 */
   border-color: rgba(255, 255, 255, 0.46);
-  background: linear-gradient(
-    158deg,
-    rgba(255, 255, 255, 0.56) 0%,
-    rgba(255, 255, 255, 0.3) 34%,
-    rgba(255, 255, 255, 0.2) 62%,
-    rgba(255, 255, 255, 0.4) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.4),
-    0 6px 18px rgba(30, 22, 14, 0.08);
+  background: color-mix(in oklab, currentColor 12%, transparent);
+  box-shadow: none;
 }
 
 /* m02943 第 4 条：抽屉里两组都做成「小字标题 + 列表」。
@@ -1513,17 +1486,8 @@
      看的就是这个：同一个列表，上面圆、下面方。 */
   border-radius: 13px;
   /* v4 定稿的玻璃条（m00460"欧克，可以"）：13px 圆角 + 158deg 白膜 + 五层内影。 */
-  background: linear-gradient(
-    158deg,
-    rgba(255, 255, 255, 0.38) 0%,
-    rgba(255, 255, 255, 0.14) 34%,
-    rgba(255, 255, 255, 0.08) 62%,
-    rgba(255, 255, 255, 0.26) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.3),
-    0 4px 12px rgba(30, 22, 14, 0.06);
+  background: color-mix(in oklab, currentColor 6%, transparent);
+  box-shadow: none;
   font-size: 14px;
   text-align: left;
   -webkit-tap-highlight-color: transparent;
@@ -1572,18 +1536,6 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.lq-sheet-scope .lq-new {
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  background: linear-gradient(
-    158deg,
-    rgba(255, 255, 255, 0.42) 0%,
-    rgba(255, 255, 255, 0.22) 60%,
-    rgba(255, 255, 255, 0.34) 100%
-  );
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
-  -webkit-tap-highlight-color: transparent;
-}
-
 /* 第 11 条：抽屉正常展开，聊天页斜插进去一点点（14px + 一条斜缝）。
    只在液态且抽屉打开时生效（chat-view 根节点 data-lq-fold）。
    动画用短一点的 ease-out：原来 0.5s 的弹簧曲线在 WebView 上会过冲、来回抖。 */
@@ -1628,93 +1580,36 @@
   align-items: center;
 }
 
-/* ── 第 12 条：弹层玻璃 ──────────────────────────────────────────────
-   用户 m00728："弹层也改成玻璃的，但是，要能看清可以加磨砂"。
-   弹层是这套液态里**唯一允许真模糊**的地方 —— 但模糊由 TSX 上的
-   Tailwind 工具类（backdrop-blur-*）提供，这里不写 backdrop-filter：
-   样式守卫禁止 liquid CSS 出现该属性，也给「液态零模糊」留一条明确边界
-   （玻璃件不模糊，弹层为了可读性才模糊）。
-
-   面板：比卡片更厚的白膜（.62 起） + 更亮的透镜边 + 更大的落影；
-   遮罩：比抽屉更深（rgba(30,22,14,.42)），把底层压下去，不跟弹层糊成一片。
-*/
-/* 弹层都 createPortal 到 document.body，**不在 .lq-skin 里** —— 所以不能用
-   `.lq-skin .lq-dialog` 那种前缀（写了等于永不命中，弹层还是黑的，用户 m01062 报的就是这个）。
-   改用重复类名把特异性抬到 0,2,0，压过面板上原有的单类工具类（rounded-3xl / shadow-xl / bg-bg）。 */
-.lq-dialog.lq-dialog {
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  border-radius: 26px;
-  /* 用户 m04638（原话）："看一下你的长按气泡弹层，还有对话列表的那三个点……那个弹层它也是。
-     你把这些都统一是输入框的那个磨砂就行了，不要弄太白了。"
-     所以这里从 0.84 那一档**降回输入条卡片（.k-chat-composer）那一档**：
-     0.78 / 0.6 / 0.54 / 0.7，跟输入框完全同一套白膜，全 App 只有一种磨砂。 */
-  background: linear-gradient(
-    158deg,
-    rgba(255, 255, 255, 0.78) 0%,
-    rgba(255, 255, 255, 0.6) 34%,
-    rgba(255, 255, 255, 0.54) 62%,
-    rgba(255, 255, 255, 0.7) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.5),
-    inset 0 9px 16px -12px rgba(255, 255, 255, 1),
-    inset 0 -12px 18px -14px rgba(255, 255, 255, 0.8),
-    inset 2px 0 10px -8px rgba(255, 255, 255, 0.65),
-    inset -2px 0 10px -8px rgba(255, 255, 255, 0.65),
-    0 2px 6px rgba(30, 22, 14, 0.1),
-    0 24px 64px rgba(30, 22, 14, 0.24);
+/* 弹层可以 portal 到 body。背景色跟随字色对应的 --aster-menu。 */
+.lq-dialog.lq-dialog,
+.lq-skin :is(.glass-menu, .sticker-sheet) {
+  border-color: color-mix(in oklab, var(--aster-fg) 22%, transparent);
+  background: var(--k-liquid-overlay-fill, var(--aster-menu, var(--aster-bg)));
+  color: var(--aster-user-fg, var(--aster-fg));
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.24);
 }
 
-/* 底部抽屉式的弹层（思考链这种从下往上滑的）只圆上面两角 */
+.lq-dialog.lq-dialog {
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 26px;
+}
+
 .lq-dialog--sheet.lq-dialog--sheet {
   border-radius: 26px 26px 0 0;
   border-bottom: 0;
 }
 
-/* 需要阅读正文的弹层用随字色变化的对比底。透镜描边照旧，预览区再垫一层。 */
-.lq-dialog.lq-dialog--reading[data-contrast] {
-  background-color: var(--aster-menu);
-  background-image: linear-gradient(158deg, var(--aster-sheen), transparent 42%);
-}
-
 .lq-dialog--reading .k-copy-sheet__preview {
-  background-color: var(--aster-menu);
+  background-color: color-mix(in oklab, var(--aster-menu) 35%, transparent);
 }
 
 .lq-dialog-scrim.lq-dialog-scrim {
-  background: rgba(30, 22, 14, 0.42);
+  background: rgba(0, 0, 0, 0.29);
 }
 
-/* 横条类的弹层（横幅通知 / 轻提示）：比弹窗矮，圆角跟列表行一个尺寸 */
 .lq-dialog--bar.lq-dialog--bar {
   border-radius: 22px;
-}
-
-/* 液态下所有浮层菜单（输入条那两层、消息菜单、会话菜单…）一律换玻璃白膜。
-   用 .lq-skin 前缀是因为这些菜单都渲染在页面里、不在 body 上（跟弹层不一样）。 */
-.lq-skin .glass-menu {
-  border-color: rgba(255, 255, 255, 0.5);
-  /* 菜单层压得平一点：0.62/0.42 的落差在窄条上也显出一道斜分界。
-     历史：m02943 提到 0.84，m03679 又提到 0.94（它们渲染在输入条卡片内部，
-     背后还隔着一层卡片白膜）。
-     用户 m04638 现在要求："你把这些都统一是输入框的那个磨砂就行了，不要弄太白了。"
-     → 统一回输入条卡片那一档 0.78/0.6/0.54/0.7，保险底一起降下来。 */
-  background-image: linear-gradient(
-    158deg,
-    rgba(255, 255, 255, 0.78) 0%,
-    rgba(255, 255, 255, 0.6) 40%,
-    rgba(255, 255, 255, 0.54) 70%,
-    rgba(255, 255, 255, 0.7) 100%
-  );
-  background-color: rgba(255, 255, 255, 0.72);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.5),
-    inset 0 9px 16px -12px rgba(255, 255, 255, 1),
-    inset 0 -12px 18px -14px rgba(255, 255, 255, 0.8),
-    0 2px 6px rgba(30, 22, 14, 0.1),
-    0 18px 44px rgba(30, 22, 14, 0.18);
 }
 
 /* 临时诊断条（`.lq-probe`）已经按用户 m04638 的要求**整块删掉**：

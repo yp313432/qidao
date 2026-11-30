@@ -12,17 +12,17 @@ import { useApp } from "@/lib/store";
 import type { ChatSurface, ChatSurfaceStyle, Settings } from "@/lib/types";
 import { CHAT_FONT_SIZES } from "@/lib/ux";
 
-export function ChatStylePreview({
+function ChatStylePreview({
   settings,
   surface,
 }: {
   settings: Settings;
-  surface?: ChatSurface;
+  surface: ChatSurface;
 }) {
   const liquid = materialOf(settings) === "liquid";
   const fontSize = CHAT_FONT_SIZES.find((size) => size.id === settings.chatFontSize)?.px;
   const wallpaper = liquid
-    ? settings.background.image || (surface ? "/garden/pond-b.jpg" : "")
+    ? settings.background.image || "/garden/pond-b.jpg"
     : "";
 
   return (

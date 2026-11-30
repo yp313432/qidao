@@ -1,4 +1,3 @@
-import { SplashSettings } from "./splash-settings";
 import { PageHeader } from "@/components/shared/page-header";
 import { useActivity } from "@/lib/use-activity";
 import { useScrollMemory } from "@/lib/ux";
@@ -26,7 +25,7 @@ export function MePage({ tab, title, subtitle }: { tab: MeTab; title: string; su
           「从对话往后 push 出来的二级页直接贴到两侧，跟外观那种离边有距离的不一致」）。
           内层页面自己别再套 `k-page`，否则会双份 16px。 */}
       <div className="k-page shrink-0">
-        {tab === "about" ? <div className="k-list"><SplashSettings /><MeSections tab={tab} /></div> : <MeSections tab={tab} />}
+        <MeSections tab={tab} />
       </div>
 
     </div>

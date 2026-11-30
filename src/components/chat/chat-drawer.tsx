@@ -141,10 +141,7 @@ export function ChatDrawer({
         className={cn(
           "relative z-10 flex h-full w-[84%] max-w-sm flex-col inset-top-75",
           liquid
-            ? /* 用户 m01709："就是一整块是玻璃的…那里面可以加一点磨砂，以防止看不清。"
-                 磨砂必须写在 TSX 的 Tailwind 类上 —— 样式守卫禁止 liquid CSS 出现
-                 backdrop-filter 字样，所以真模糊只能从这里给。 */
-              "lq-sheet-scope lq-sheet backdrop-blur-2xl"
+            ? "lq-sheet-scope lq-sheet"
             : cn(
                 "glass-panel",
                 solidPaper && "paper-drawer",
@@ -292,10 +289,7 @@ export function ChatDrawer({
           <button
             type="button"
             aria-label="新建对话"
-            className={cn(
-              "flex size-11 shrink-0 items-center justify-center rounded-full",
-              liquid ? "lq-new" : "bg-chip text-fg",
-            )}
+            className="k-add-action"
             onClick={() => {
               useApp.getState().newChat();
               onClose();

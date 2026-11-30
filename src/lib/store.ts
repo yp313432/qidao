@@ -173,6 +173,7 @@ const defaultSettings: Settings = {
   /** 朋友圈封面（仿微信那种整块背景图）；空 = 还没设过 */
   momentsCover: "",
   motion: "auto",
+  splashMotion: "auto",
   chatFontSize: "normal",
   maxTokens: 0,
   voiceReplies: false,
@@ -2032,6 +2033,7 @@ export const useApp = create<AppState>()(
           settings: {
             ...current.settings,
             ...savedSettings,
+            splashMotion: savedSettings.splashMotion ?? savedSettings.motion ?? "auto",
             material: normalizeMaterial(saved.settings?.material),
           },
         };
@@ -2165,6 +2167,7 @@ export function applyAppearance(settings: Settings) {
   root.dataset.font = settings.font ?? "system";
   // 动画开关：auto 时由 CSS 里的 prefers-reduced-motion 决定，on/off 由这里强制定
   root.dataset.motion = settings.motion ?? "auto";
+  root.dataset.splashMotion = settings.splashMotion ?? "auto";
   applyChatStyle(root, settings.chatStyle, material);
 
   /**

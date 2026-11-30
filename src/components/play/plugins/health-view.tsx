@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { useDismissable } from "@/lib/dismiss-stack";
 import { HEALTH_TOOLS, heartPointGroups, loadHealthDashboard, loadWorkouts, type HealthDashboard, type Workout } from "@/lib/health-data";
 import { callTool } from "@/lib/mcp";
+import { materialOf } from "@/lib/material";
 import { useApp } from "@/lib/store";
 import type { McpServer } from "@/lib/types";
 
@@ -94,6 +95,7 @@ function HealthDetail({ detail, data, source, onClose }: {
 }) {
   const [workouts, setWorkouts] = useState<Workout[]>();
   const [error, setError] = useState(false);
+  const liquid = useApp((state) => materialOf(state.settings) === "liquid");
   useDismissable(true, onClose);
   const { id, url } = source;
   const to = data.today;
@@ -109,8 +111,8 @@ function HealthDetail({ detail, data, source, onClose }: {
 
   return <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
     <Dialog.Portal>
-      <Dialog.Overlay className="k-copy-scrim" />
-      <Dialog.Content className="k-copy-sheet k-health-detail">
+      <Dialog.Overlay className={liquid ? "k-copy-scrim lq-dialog-scrim" : "k-copy-scrim"} />
+      <Dialog.Content className={liquid ? "k-copy-sheet k-health-detail lq-dialog lq-dialog--sheet" : "k-copy-sheet k-health-detail"}>
         <div className="k-health-row">
           <Dialog.Title>{detailNames[detail]}</Dialog.Title>
           <Dialog.Close className="k-btn k-btn--icon" aria-label="关闭详情"><X /></Dialog.Close>

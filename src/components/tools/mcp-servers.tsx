@@ -125,8 +125,8 @@ export function McpServers() {
       <McpConfigImport />
       <div className="k-sect">
         <p className="k-sect__title">MCP · {servers.length} 个</p>
-        <Link to="/tools/mcp" search={{}} className="k-sect__act">
-          ＋ 添加
+        <Link to="/tools/mcp" search={{}} className="k-add-action" aria-label="添加 MCP 服务器">
+          <Plus aria-hidden="true" />
         </Link>
       </div>
 
@@ -257,11 +257,6 @@ export function McpServers() {
           );
         })}
       </div>
-
-      <Link to="/tools/mcp" search={{}} className="k-btn k-btn--dashed k-btn--block">
-        <Plus aria-hidden="true" />
-        添加 MCP 服务器
-      </Link>
 
       <details className="k-note">
         <summary>说明 · 怎么填、怎么连</summary>
