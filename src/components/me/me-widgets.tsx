@@ -207,12 +207,14 @@ export function Row({
   hint,
   checked,
   onChange,
+  disabled,
 }: {
   label: string;
   /** 一句补充说明。留空就不渲染 —— 上市标准里"看一眼就懂"的行不该再挂解释。 */
   hint?: string;
   checked: boolean;
   onChange: (v: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="flex items-start justify-between gap-3">
@@ -220,7 +222,7 @@ export function Row({
         <p className="k-row__title">{label}</p>
         {hint ? <p className="k-row__meta">{hint}</p> : null}
       </div>
-      <KSwitch checked={checked} onChange={onChange} label={label} />
+      <KSwitch checked={checked} onChange={onChange} label={label} disabled={disabled} />
     </div>
   );
 }

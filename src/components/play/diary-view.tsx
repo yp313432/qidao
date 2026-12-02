@@ -1,3 +1,4 @@
+import { queueForegroundReaction } from "@/lib/awake";
 import { useState } from "react";
 import { useApp } from "@/lib/store";
 import { MOOD_TERMS, moodDisplay } from "@/lib/emotion-lexicon";
@@ -53,7 +54,8 @@ export function DiaryWall() {
   function publish() {
     const t = body.trim();
     if (!t) return;
-    useApp.getState().addDiary(mood, t);
+    const id = useApp.getState().addDiary(mood, t);
+    queueForegroundReaction({ kind: "diary", id });
     setBody("");
     setWriting(false);
   }

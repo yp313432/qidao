@@ -1,4 +1,4 @@
-import { usesChatGptPlan } from "./chatgpt-plan.ts";
+import { chatRequestUpstream, usesChatGptPlan } from "./chatgpt-plan.ts";
 import { chatError, formatChatError } from "@/lib/chat-errors";
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { ChatSendQueue, mergeUserMessages } from "@/lib/chat-send-queue";
@@ -54,6 +54,13 @@ import type { AppAction, Attachment, ChatMessage, ChatStep } from "@/lib/types";
 import { uid } from "@/lib/utils";
 import { resolveVoiceLang, speak } from "@/lib/voice";
 const sendQueue = new ChatSendQueue(() => pushToast("发送没能完成，消息已保留在会话中。"));
+
+export const subscribeChatQueue = sendQueue.subscribe;
+
+export function hasQueuedChatReply(): boolean {
+  const { running, pending } = sendQueue.getSnapshot();
+  return running || pending > 0;
+}
 
 /**
  * 把参数归一化成可比较的字符串（键排序、丢空值）。
@@ -651,7 +658,8 @@ export function useChatStream(opts: UseChatOpts = {}) {
        * 这一轮走哪条通道（见 `shouldUseNativeTools` 的说明）。
        * 只有**原生**那条路才把动作的定义当 `tools` 发出去。
        */
-      const chatGptPlan = usesChatGptPlan(settings);
+      const upstream = chatRequestUpstream(settings);
+      const chatGptPlan = upstream.chatGptPlanModel !== undefined;
       const native = !chatGptPlan && (forceProtocolRef.current
         ? forceProtocolRef.current === "native"
         : shouldUseNativeTools(settings));
@@ -734,10 +742,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
           quoteEnabled: settings.quoteEnabled !== false,
           emotionReporting: settings.emotionReporting,
           tools,
-          chatGptPlanModel: chatGptPlan ? settings.chatGptPlanModel ?? "" : undefined,
-          customBaseUrl: chatGptPlan ? undefined : settings.customBaseUrl || undefined,
-          customApiKey: chatGptPlan ? undefined : settings.customApiKey || undefined,
-          upstreamModel: chatGptPlan ? settings.chatGptPlanModel : settings.upstreamModel || undefined,
+          ...upstream,
           maxTokens: settings.maxTokens,
           /**
            * 三档强度要不要真发出去 —— **只认测出来的结论**。

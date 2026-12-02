@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { WORLD_TICK_MS, tickWorld } from "@/lib/world-clock";
 import { startAwakeLoop } from "@/lib/awake";
+import { registerBackgroundAutonomy } from "@/lib/background-autonomy";
+import { watchWakeForeground } from "@/lib/foreground-wake";
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { hasPageHeader, subscribePageHeader } from "@/lib/header-registry";
 import { ActionGate } from "@/components/shared/action-gate";
@@ -20,7 +22,6 @@ import { ReminderDaemon } from "@/components/daemons/reminder-daemon";
 import { AlarmOverlay } from "@/components/overlays/alarm-overlay";
 import { TaskDaemon } from "@/components/daemons/task-daemon";
 import { WakePlan } from "@/components/daemons/wake-plan";
-import { WakeDaemon } from "@/components/daemons/wake-daemon";
 import { UiEffects } from "@/components/shared/ui-effects";
 import { parentOf } from "@/lib/nav-tree";
 import { installKeyboardInset } from "@/lib/keyboard";
@@ -147,12 +148,9 @@ export function AppShell() {
     };
     beat();
     const id = window.setInterval(beat, WORLD_TICK_MS);
-    /**
-     * **前台醒着**（用户 m10218）：你人在 App 里的时候，他不必等系统闹钟 ——
-     * 每 4 分钟自己看一眼"有没有想做的事"，有料才发请求，一天最多主动说 8 条。
-     * 详见 `lib/awake.ts` 开头那段。
-     */
+    const stopWakeForeground = watchWakeForeground();
     const stopAwake = startAwakeLoop();
+    const stopBackgroundAutonomy = registerBackgroundAutonomy();
     /**
      * **切到小窗 / 别的应用时停掉重绘**（用户 m10324："其他应用挂小窗的时候，
      * 栖岛会一直闪屏，有白光和色块"）。
@@ -172,6 +170,8 @@ export function AppShell() {
     return () => {
       window.clearInterval(id);
       stopAwake();
+      stopWakeForeground();
+      stopBackgroundAutonomy();
       window.removeEventListener("focus", syncQuiet);
       window.removeEventListener("blur", syncQuiet);
       document.removeEventListener("visibilitychange", syncQuiet);
@@ -258,8 +258,6 @@ export function AppShell() {
       {/* 定时任务：到点让他自己开口（App 活着时；关掉时靠原生通知兜底） */}
       <TaskDaemon />
       <WakePlan />
-      {/* 「主动找你」：把人设/最近对话/规矩同步给 Worker，供后台唤醒时用（见 lib/wake-sync） */}
-      <WakeDaemon />
       {/* 闹钟到点：全屏响铃（只发通知的话人会睡过去） */}
       <AlarmOverlay />
       {/* AI 请求的任何操作都要从这里过一道（询问 / 允许 / 拒绝） */}

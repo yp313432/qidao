@@ -12,7 +12,7 @@ import { MeSections } from "./me-sections";
 /* ───────────────────────── 第二层：四组区块 ───────────────────────── */
 
 /** 第二层页面共用外壳：左上角返回 + 标题 + 可滚动内容区。 */
-export function MePage({ tab, title, subtitle }: { tab: MeTab; title: string; subtitle: string }) {
+export function MePage({ tab, title, subtitle }: { tab: MeTab; title: string; subtitle?: string }) {
   // 报给 AI「我在看什么」（跟其它二级页一样），纯 UI 迁移顺手补上
   useActivity(`在看${title}`);
   const scrollRef = useScrollMemory(`me-${tab}`);

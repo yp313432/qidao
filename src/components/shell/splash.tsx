@@ -14,7 +14,7 @@ import {
 } from "@/lib/splash-art";
 import { lastSplashAt, markSplashPlayed, splashAllowed, SPLASH_PREVIEW_EVENT } from "@/lib/splash-policy";
 import { createSplashGate, type SplashReason } from "@/lib/splash-gate";
-import { watchSplashActivity } from "@/lib/splash-lifecycle";
+import { watchAppActivity } from "@/lib/app-activity";
 import { useApp } from "@/lib/store";
 
 /*
@@ -73,7 +73,7 @@ export function Splash() {
       stop() { setPhase('idle'); },
     });
     gate.current = controller;
-    const stop = watchSplashActivity(controller.setActive);
+    const stop = watchAppActivity(controller.setActive);
     const preview = () => controller.preview();
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
     const motionChanged = () => { if (!splashAllowed(mode.current)) controller.cancel(); };

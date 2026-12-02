@@ -97,7 +97,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
       {
         to: "/notify",
         label: "主动与通知",
-        hint: "多久找你 · 半夜静音 · 写在日记里",
+        hint: "通知 · 前台主动回应 · 自主活动",
         icon: Bell,
       },
       { to: "/voice-settings", label: "语音", hint: "声音 · 语速 · 朗读 · 转文字", icon: Mic },

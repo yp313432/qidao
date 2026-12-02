@@ -32,14 +32,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
-    <!--
-      ——— 原生后台唤醒（2026-10）———
-      · FOREGROUND_SERVICE / FOREGROUND_SERVICE_DATA_SYNC：`WakeService` 要以前台服务身份
-        跑那次请求，安卓 14 起少了这两个权限 startForeground 直接抛 SecurityException
-      · RECEIVE_BOOT_COMPLETED：重启后把闹钟重新排上（系统重启会清掉所有 alarm）
-    -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- 重启后恢复用户设置的本地闹钟。 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!--
       往系统时钟里写闹钟需要的权限。
@@ -91,6 +84,8 @@
     <application
         android:networkSecurityConfig="@xml/network_security_config"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -136,33 +131,6 @@
                 <data android:scheme="qidao" android:host="oauth" />
             </intent-filter>
 
-            <!--
-              「点通知直达他说过的那句话」—— 后台那段 JS 弹的通知被点时走的就是这个 intent。
-
-              谁发的：`@capacitor/background-runner` 的 `Notifications.kt`，它建的点按 intent 是
-                  Intent(".NOTIFICATION_CLICKED").setPackage(包名)
-                  putExtra("actionTypeId" / "notificationId")
-              谁收：同一个插件的 `BackgroundRunnerPlugin.handleOnNewIntent()` —— 它把 App 拉到前台，
-                  再 `notifyListeners("backgroundRunnerNotificationReceived", …, true)`
-                  （true = **保留着**，所以 JS 那边注册得晚一点也照样收得到）。
-
-              ⚠️ 为什么必须在这里声明：那个 intent 只有 action + package、**没有 component**，
-              而 MainActivity 原来只有 MAIN/LAUNCHER 和 qidao:// 两个 filter —— 这个 action
-              一个 activity 都匹配不上，系统 startActivity 直接 ActivityNotFoundException，
-              **点通知根本唤不起 App**。加上之后两边都通：
-                · App 还活着 → onNewIntent
-                · App 被杀掉 → onCreate → BridgeActivity.load() 里那句
-                  `onNewIntent(getIntent())` 同样会通知到插件（读过源码，不是猜的）
-              于是前台总能收到事件，能"落进会话 + 滚到那一条"。
-
-              action 名以点开头是**原样的字符串**（manifest 只对 activity 名做包名展开），
-              这里必须跟插件里那一字不差。
-            -->
-            <intent-filter>
-                <action android:name=".NOTIFICATION_CLICKED" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-
         </activity>
 
         <!--
@@ -188,36 +156,15 @@
             </intent-filter>
         </service>
 
-        <!--
-          ───── 原生后台唤醒（这一批新加）─────
-
-          链路：AlarmManager 精确闹钟 → WakeReceiver → WakeService（前台服务，跑几秒）
-               → WakeEngine（问上游 / 记账 / 弹通知）→ 排下一次
-
-          为什么是前台服务：安卓 8 以后普通后台进程会被很快冻结，网络请求跑到一半就被掐；
-          前台服务保证这次请求跑完。跑完立刻 stopSelf，通知栏只留一条"在想事情"的低优先级提示。
-
-          ⚠️ `foregroundServiceType="dataSync"` 必须写，并且要配下面的权限：
-            · FOREGROUND_SERVICE
-            · FOREGROUND_SERVICE_DATA_SYNC
-          少了任何一个，安卓 14 上 startForeground 会直接抛 SecurityException。
-        -->
-        <service
-            android:name=".WakeService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
-
-        <!-- 闹钟响 + 开机/升级后重排（RECEIVE_BOOT_COMPLETED 见上面权限） -->
-        <receiver
-            android:name=".WakeReceiver"
-            android:exported="false">
+        <receiver android:name=".WakeReceiver" android:exported="false">
             <intent-filter>
-                <action android:name="com.yanping.qidao.WAKE_TICK" />
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
+
+        <service android:name=".BackgroundAutonomyJob"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!--
           ───── 用户闹钟（2026-11 这一批）─────
@@ -225,15 +172,6 @@
           链路：AlarmManager.setAlarmClock → AlarmReceiver（到点）
                → AlarmActivity（全屏 + 铃声 + 震动 + 亮屏）→ 关掉 / 5 分钟后再响
 
-          为什么跟上面的 WakeReceiver（主动唤醒）分开：
-            两者语义不同。主动唤醒是"他自己想说句话"，低优先级、可以沉默；
-            用户闹钟是"人定的、必须把人叫醒"，要高优先级、要亮屏、要盖在锁屏上。
-            混在一个 receiver 里迟早互相干扰（WakeReceiver 里有一堆排下一次的逻辑）。
-
-          `android:showWhenLocked` / `turnScreenOn` 在这里也写一遍（Java 里也设了）：
-            Java 那侧是 API 27+ 的运行时 API，manifest 这两条对老版本生效。
-          `launchMode="singleInstance"`：连响两次不会叠出两个闹钟页。
-          `excludeFromRecents="true"`：别让它出现在多任务里（它不是 App 的一页）。
         -->
         <activity
             android:name=".AlarmActivity"

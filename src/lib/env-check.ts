@@ -295,7 +295,7 @@ export async function collectEnv(): Promise<EnvItem[]> {
     });
   }
 
-  /* ---------- 8. Service Worker / 离线 / 推送 ---------- */
+  /* ---------- 8. 网页本地通知 ---------- */
   const hasSW = hasWindow && "serviceWorker" in navigator;
   let swReady = false;
   try {
@@ -305,23 +305,10 @@ export async function collectEnv(): Promise<EnvItem[]> {
   }
   items.push({
     id: "sw",
-    label: "Service Worker（离线 / 后台）",
+    label: "Service Worker（网页通知）",
     status: IS_APP ? "ok" : !hasSW ? "no" : swReady ? "ok" : "warn",
-    detail: IS_APP ? "App 里不需要它（界面本来就是本地资源）" : !hasSW ? "这个外壳不支持" : swReady ? "已注册" : "接口可用但还没注册成功",
+    detail: IS_APP ? "App 使用安卓本地通知" : !hasSW ? "这个外壳不支持" : swReady ? "已注册" : "接口可用但还没注册成功",
     fix: IS_APP ? undefined : !hasSW ? HTTPS_HINT : undefined,
-  });
-
-  const hasPush = hasWindow && "PushManager" in window;
-  items.push({
-    id: "push",
-    label: "后台推送",
-    status: IS_APP ? "ok" : hasPush && secure ? "warn" : "no",
-    detail: IS_APP
-      ? "App 里不需要它（用安卓系统通知）"
-      : hasPush
-        ? "接口可用（还需要服务端推送通道；现在走的是本地提醒）"
-        : "这个外壳没有推送接口",
-    fix: IS_APP ? undefined : hasPush ? undefined : HTTPS_HINT,
   });
 
   /* ---------- 9. 存储 ---------- */

@@ -27,9 +27,7 @@ function alarmKey(r: { time: string; date?: string }): string {
 /**
  * 本地提醒守护。
  *
- * App 打开（或后台标签页还活着）时，到点就发一条**真的系统通知**。
- * 局限必须说清楚：App 被完全关掉它就停了 —— 那种情况需要 Web Push +
- * 服务端主动推，见「我的 → 通知」里的状态面板。
+ * 网页运行时发送到点的本地提醒。安卓闹钟由系统调度。
  */
 export function ReminderDaemon() {
   const settings = useApp((s) => s.settings);

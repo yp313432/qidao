@@ -1,3 +1,4 @@
+import { isSystemWake } from "@/lib/wake-schedule";
 import { useState } from "react";
 import { AlarmClock, Plus, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
@@ -19,7 +20,7 @@ import { cn } from "@/lib/utils";
 export function TasksView() {
   useActivity("在看定时任务");
   const scrollRef = useScrollMemory("tasks");
-  const tasks = useApp((s) => s.tasks);
+  const tasks = useApp((s) => s.tasks).filter((task) => !isSystemWake(task));
   const addTask = useApp((s) => s.addTask);
   const removeTask = useApp((s) => s.removeTask);
   const toggleTask = useApp((s) => s.toggleTask);

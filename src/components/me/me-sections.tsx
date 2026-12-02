@@ -1,3 +1,5 @@
+import { foregroundResponseOn } from "@/lib/foreground-response-settings";
+import { BackgroundAutonomySetting } from "./background-autonomy-setting";
 import { ModelUpstreamSettings } from "./model-upstream-settings";
 import { usesChatGptPlan } from "@/lib/chatgpt-plan";
 import { ChatDeliverySettings, ChatStickerSettings } from "./chat-delivery-settings";
@@ -14,23 +16,15 @@ import {
   localNotify,
   PERMISSION_LABEL,
   permissionStateAsync,
-  pushKeyConfigured,
-  registerServiceWorker,
   requestPermission,
-  secureContextOk,
-  subscribePush,
-  swRegistration,
-  type SwStatus,
 } from "@/lib/notify";
 import { refreshPlaceAndWeather } from "@/lib/where-am-i";
 import { IS_APP } from "@/lib/platform";
 import { failedProbeResult, probeToolCalling, type ToolProbeResult } from "@/lib/tool-probe";
 import { toolProtocolLabel } from "@/lib/tool-protocol";
-import { wakeSupported } from "@/lib/background-wake";
-import { pingWake, readWakeLog, resetWake } from "@/lib/wake-sync";
 import { speakTextAsync } from "@/lib/tts";
 import { useApp } from "@/lib/store";
-import { WAKE_LEVELS } from "@/lib/wake-schedule";
+import { freeActivityOn } from "@/lib/wake-schedule";
 import { cn } from "@/lib/utils";
 import { resolveAiName } from "@/lib/branding";
 import type { MeTab } from "./me-types";
@@ -131,40 +125,9 @@ export function MeSections({ tab }: { tab: MeTab }) {
 
   // 通知相关状态（都在 effect 里读，避免 SSR / 客户端不一致）
   const [perm, setPerm] = useState<NotificationPermission | "unsupported" | "loading">("loading");
-  const [secure, setSecure] = useState<boolean | null>(null);
-  const [sw, setSw] = useState<SwStatus | null>(null);
-  const [pushReady, setPushReady] = useState(false);
   const [toast, setToast] = useState("");
-  // 背景那几个滑杆默认锁住 —— 手机上滑页面太容易误改
-  // 「这把上游认不认原生 tools」—— 用户点一下，用他自己的地址 + key 直接问
   const [probeBusy, setProbeBusy] = useState(false);
   const [probeResult, setProbeResult] = useState<ToolProbeResult | null>(null);
-  /** 「他主动找你」的通道自检（见 lib/wake-sync）—— 安全：只 fetch Worker，不碰原生 */
-  const [wakePinging, setWakePinging] = useState(false);
-  const [wakePingMsg, setWakePingMsg] = useState("");
-  /**
-   * 「清空后台状态，重新来」（用户原话："你把他清空，重新来"）。
-   * `armed` = 二次确认（页面上没有现成的确认弹窗，就沿用"再点一下"的老办法，不新做一套 UI）。
-   */
-  const [wakeResetBusy, setWakeResetBusy] = useState(false);
-  const [wakeResetArmed, setWakeResetArmed] = useState(false);
-  const [wakeResetMsg, setWakeResetMsg] = useState("");
-  /** 后台最近几次醒来的记录（折叠的次要区域；null = 还没读过，[] = 有抽屉但没记录） */
-  const [wakeLogOpen, setWakeLogOpen] = useState(false);
-  const [wakeLogLines, setWakeLogLines] = useState<string[] | null | undefined>(undefined);
-  /** 主路（直接问你的 AI）配好了没 —— 缺哪样都不能问 */
-  const upstreamReady = () =>
-    Boolean(
-      (settings.customBaseUrl ?? "").trim() &&
-      (settings.customApiKey ?? "").trim() &&
-      (settings.upstreamModel ?? "").trim(),
-    );
-  /**
-   * 他是不是正处于"我说了我在忙"的状态（`busyUntil` 是时间戳，过期自然失效）。
-   * 这个判断只影响这一个块显示什么 —— 真正的"不打扰"是后台那段 JS 读抽屉里的
-   * `cfg_busy_until` 做的（见 `wake.js` 的三道闸门）。
-   */
-  const busy = (settings.busyUntil ?? 0) > Date.now();
 
   /**
    * 探测上游认不认原生 `tools`（function calling）。
@@ -199,85 +162,23 @@ export function MeSections({ tab }: { tab: MeTab }) {
     }
   }
 
-  /**
-   * **清空重来**（用户："你把他清空，重新来"）。
-   *
-   * 第一次点只是"装填"（把按钮变成"再点一下，确认清空"），第二次才真清 ——
-   * 页面上没有现成的确认弹窗，就沿用最小的二次点击，不为此新做一套 UI。
-   * 清空 → 立刻重新交一份配置（见 `lib/wake-sync.ts` 的 `resetWake`），
-   * 返回的话**原样显示**（网页版会说"这台上没有抽屉"，真机失败会说失败原因）。
-   */
-  async function doWakeReset() {
-    if (wakeResetBusy) return;
-    if (!wakeResetArmed) {
-      setWakeResetArmed(true);
-      setWakeResetMsg(
-        "再点一下确认：会清掉醒来次数、后台日志、上次说话时间、静音标记，还有交给后台的那份配置。",
-      );
-      return;
-    }
-    setWakeResetArmed(false);
-    setWakeResetBusy(true);
-    setWakeResetMsg("");
-    try {
-      const r = await resetWake();
-      setWakeResetMsg(`${r.ok ? "🟢" : "🔴"} ${r.message}`);
-      // 清完记录就没了 —— 正打开着的话跟着刷新一下，别显示上一轮的旧日志
-      if (wakeLogOpen) setWakeLogLines(await readWakeLog(16));
-    } catch (err) {
-      // 不吞错误：这是用户手机上唯一能自救的入口
-      setWakeResetMsg(`🔴 没跑起来：${(err as Error).message || "未知错误"}`);
-    } finally {
-      setWakeResetBusy(false);
-    }
-  }
-
-  /** 展开/收起「后台最近几次醒来」（只在展开时读一次抽屉） */
-  async function toggleWakeLog() {
-    const next = !wakeLogOpen;
-    setWakeLogOpen(next);
-    if (!next) return;
-    setWakeLogLines(undefined);
-    try {
-      setWakeLogLines(await readWakeLog(6));
-    } catch {
-      setWakeLogLines([]);
-    }
-  }
-
   useEffect(() => {
-    // App 里权限要去问安卓系统，所以是异步的（同步版只会给个占位值）
-    void permissionStateAsync().then(setPerm);
-    setSecure(secureContextOk());
-    void (async () => {
-      const reg = await swRegistration();
-      if (reg) setSw({ ok: true, message: "已注册（不缓存、不拦截请求）" });
-      setPushReady(await pushKeyConfigured());
-    })();
-  }, []);
-
-  function flash(msg: string) {
-    setToast(msg);
-    window.setTimeout(() => setToast(""), 5000);
-  }
+    if (tab !== "active") return;
+    const refresh = () => void permissionStateAsync().then(setPerm);
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [tab]);
 
   async function testNotify() {
-    if (!settings.notifications) patch({ notifications: true });
     const p = await requestPermission();
     setPerm(p);
     if (p !== "granted") {
-      flash(p === "denied" ? "系统权限被拒绝了，需要去浏览器设置里手动打开" : "没能拿到通知权限");
+      setToast("请在" + (IS_APP ? "系统" : "浏览器") + "设置中允许通知。");
       return;
     }
-    setSw(await registerServiceWorker());
-    const ok = await localNotify("Yisle", "这是一条测试通知 —— 收到了就说明本地通知这条链路通了。");
-    flash(ok ? "已发出，看一下通知栏" : "发不出去（可能被系统或浏览器限制）");
-  }
-
-  async function doSubscribe() {
-    const r = await subscribePush();
-    setPushReady(await pushKeyConfigured());
-    flash(r.message);
+    const ok = await localNotify("Yisle", "通知测试");
+    setToast(ok ? "测试通知已发送。" : "发送失败，请检查通知权限。");
   }
 
   /* ── 我的空间 ── */
@@ -586,376 +487,54 @@ export function MeSections({ tab }: { tab: MeTab }) {
       ),
     },
     notify: {
-      title: "通知",
-      value: "本地通知 · 测试通知",
+      title: "主动与通知",
+      value: "消息提醒与自主活动",
       order: 1,
       body: (
         <>
-          <Sub title="允许通知">
+          <Sub title="消息提醒">
             <Row
-              label="允许通知"
+              label="通知"
+              hint="控制消息横幅和系统通知。"
               checked={settings.notifications}
               onChange={(v) => {
                 patch({ notifications: v });
-                if (!v) return;
-                void (async () => {
-                  const p = await requestPermission();
-                  setPerm(p);
-                  setSw(await registerServiceWorker());
-                  setPushReady(await pushKeyConfigured());
-                })();
+                if (v) void requestPermission().then(setPerm);
               }}
             />
-
-            <div className="k-inset">
-              <p>
-                系统权限：
-                <span className={perm === "granted" ? "text-ok" : "text-warn"}>
-                  {perm === "loading" ? "读取中…" : (PERMISSION_LABEL[perm] ?? perm)}
-                </span>
-              </p>
-              <p>
-                HTTPS 环境：
-                <span className={secure ? "text-ok" : "text-warn"}>
-                  {secure === null ? "读取中…" : secure ? "满足" : "不满足（SW 与推送都用不了）"}
-                </span>
-              </p>
-              <p>
-                Service Worker：
-                <span className={sw?.ok ? "text-ok" : "text-warn"}>{sw?.message ?? "未注册"}</span>
-              </p>
-              <p>
-                后台推送：
-                <span className={IS_APP || pushReady ? "text-ok" : "text-warn"}>
-                  {IS_APP
-                    ? "App 里用安卓系统通知，不用它"
-                    : pushReady
-                      ? "服务端已配好，可订阅"
-                      : "服务端还没配 VAPID 密钥"}
-                </span>
-              </p>
-            </div>
-
-            <div className="k-hstack">
-              <KButton onClick={() => void testNotify()}>发一条测试通知</KButton>
-              <KButton onClick={() => void doSubscribe()}>订阅后台推送</KButton>
-            </div>
-            {toast && <p className="k-hint">{toast}</p>}
+            {settings.notifications && (
+              <div className="k-hstack">
+                <p className="k-hint">系统权限 · {perm === "loading" ? "读取中…" : PERMISSION_LABEL[perm]}</p>
+                <KButton onClick={() => void testNotify()}>测试通知</KButton>
+              </div>
+            )}
+            {settings.notifications && toast && <p className="k-hint" role="status">{toast}</p>}
           </Sub>
 
-          {/*
-          **「他主动找你」的说明卡**（2026-10 加）。
-          用户的诉求："定时任务还是只有点开 app 才可以发消息" / "不要再留网页的设计思路了"
-          —— 原来的定时任务靠页面里每 30 秒查一次，一关 App 就没了。
-          新的做法是交给安卓系统定时叫醒一段跑在网页外面的 JS（见 public/runners/wake.js）。
-
-          ⚠️ 这里**故意没有按钮** —— 曾经有个「现在试一次」，它调插件的 `dispatchEvent`，
-          而那个方法在安卓侧用 `runBlocking` 挡住**主线程**、再无限期等 JS 回调（没有超时）
-          → 主线程等 JS、JS 等主线程 → **死锁**。
-          用户真机实测：点一下之后"一直写着正在叫他"，**整个 App 卡住不动**。
-          那条路已经拿掉；要验"通道通不通"用下面的**通道自检**（它只是 fetch，安全）。
-
-          ⚠️ 两个排版坑都踩过（用户截图反馈"跟下面的按钮叠在一起了"）：
-            · 卡片原来只写了 `mt-2`、后面那排按钮只写了 `mb-2` → 上下间距**恰好 0**
-              （量过：卡片底边 1036、按钮顶边 1036）→ 看起来像叠在一起。现在给足 mb-4。
-            · JSX 里**不能写 `**粗体**`**（markdown 语法在网页里不渲染，会原样显示星号）
-              —— 用户截图里那句就带着两个星号。要强调就直接说，或用 <b>。
-        */}
-          <Sub title="让他主动找你">
-            {/*
-            **总开关**（用户原话："这个定时唤醒要做个开关，哪一天我不想他跑了，可以一键关闭"）。
-            关掉之后：Worker 一次 AI 都不问、不弹通知；后台那段 JS 还会把"静音"记下来，
-            接下来 4 小时连请求都不发（省电）。
-            唯一关不掉的是"系统每 1 小时来一次"这个节拍 —— 它写在打包配置里。
-          */}
+          <Sub title="自主行为">
             <Row
-              label="让他主动找我"
-              checked={settings.wakeEnabled ?? true}
-              onChange={(v) => patch({ wakeEnabled: v })}
+              label="前台主动回应"
+              hint="发布动态或保存日记后可回应，也可根据近期活动开口。"
+              checked={foregroundResponseOn(settings)}
+              onChange={(v) => patch({ foregroundResponseEnabled: v })}
             />
-
-            {!wakeSupported() && (
-              <p className="mt-1 text-[11px] leading-4 text-warn">（网页版没有后台任务）</p>
-            )}
-
-            {(settings.wakeEnabled ?? true) && (
-              <>
-                {/*
-            用户最后拍板的规矩（原话）：
-              "每隔一小时系统起程序，叫 ai 概率各一半，这次没叫就下次，
-               然后 ai 说话也是说不说各 50，这次没说下次必定说，
-               这样最少四小时也会说一次对吧"
-            → 两个 50%，各自"没中就下次必定" → 最坏 4 小时一定有一句。他算的是对的。
-          */}
-                {/*
-            通道状态。现在**主路是"直接问你的 AI"**（甲）：
-            后台那段 JS 醒来 → 从 App 交给它的抽屉里读配置 → 直接打你的上游（国内、不用梯、不用域名）。
-            Worker（乙）只是备路，只有配了地址才会用。
-          */}
-                <p className="mt-2 text-[11px] leading-4">
-                  通道：
-                  <span className={upstreamReady() ? "text-ok" : "text-warn"}>
-                    {upstreamReady()
-                      ? "直接问你的 AI（不用梯、不用域名）"
-                      : "还没配自定义上游（地址 / 密钥 / 模型）"}
-                  </span>
-                </p>
-
-                {/* 夜间不打扰 */}
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] text-muted">夜间不打扰</span>
-                  <select
-                    value={settings.wakeQuietStart ?? 1}
-                    onChange={(e) => patch({ wakeQuietStart: Number(e.target.value) })}
-                    className="k-input w-16"
-                    aria-label="夜间从不打扰开始的小时"
-                  >
-                    {Array.from({ length: 24 }, (_, h) => (
-                      <option key={h} value={h}>
-                        {h}:00
-                      </option>
-                    ))}
-                  </select>
-                  <span className="text-[11px] text-muted">→</span>
-                  <select
-                    value={settings.wakeQuietEnd ?? 8}
-                    onChange={(e) => patch({ wakeQuietEnd: Number(e.target.value) })}
-                    className="k-input w-16"
-                    aria-label="夜间不打扰结束的小时"
-                  >
-                    {Array.from({ length: 24 }, (_, h) => (
-                      <option key={h} value={h}>
-                        {h}:00
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/*
-            ── 主动说话的三个闸门（2026-11 用户要的）────────────────────
-            用户原话："设置一个回复的约定或按钮，我主动说忙，他自动调低，否则原来就行。"
-            ＋ "他自己情绪到了，也可以发吧……或者你给情绪那个加个按钮，只单独管情绪发消息这个。"
-            ＋ "降频那个不用"（所以**没有**"你不理他就自动降频"）。
-            默认值：最短 40 分钟、每天最多 8 条 —— 这两条是防骚扰的地板。
-          */}
-                <div className="k-inset">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="min-w-0 text-[12px] leading-5">
-                      {busy ? (
-                        <>
-                          <span className="text-warn">我现在忙</span>
-                          <br />
-                          <span className="text-subtle">
-                            他不会再主动说话，到{" "}
-                            {new Date(settings.busyUntil ?? 0).toLocaleTimeString("zh-CN", {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}{" "}
-                            自动恢复
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          我没在忙
-                          <br />
-                          <span className="text-subtle">他还是按下面那两条频率规矩来找你</span>
-                        </>
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        patch({ busyUntil: busy ? 0 : Date.now() + 2 * 60 * 60 * 1000 })
-                      }
-                      className="shrink-0 rounded-[var(--k-card-radius)] border border-line px-3 py-2 text-[12px]"
-                    >
-                      {busy ? "取消" : "我在忙（2 小时）"}
-                    </button>
-                  </div>
-                </div>
-
-                <Row
-                  label="心情可以单独让他开口"
-                  checked={settings.emotionSpeak !== false}
-                  onChange={(v) => patch({ emotionSpeak: v })}
-                />
-
-                <p className="k-row__title">最短间隔（两次主动说话之间）</p>
-                <KOpts cols="wrap">
-                  {[30, 40, 60, 90, 120].map((v) => (
-                    <KOpt
-                      key={v}
-                      active={(settings.wakeMinGapMin ?? 40) === v}
-                      onClick={() => patch({ wakeMinGapMin: v })}
-                    >
-                      {v} 分钟
-                    </KOpt>
-                  ))}
-                </KOpts>
-
-                <p className="k-row__title">每天最多主动说几条</p>
-                <KOpts cols="wrap">
-                  {[4, 6, 8, 12].map((v) => (
-                    <KOpt
-                      key={v}
-                      active={(settings.wakeDailyMax ?? 8) === v}
-                      onClick={() => patch({ wakeDailyMax: v })}
-                    >
-                      {v} 条
-                    </KOpt>
-                  ))}
-                </KOpts>
-
-                {/*
-            通道自检：安全，只是 fetch 一下 Worker。
-            ⚠️ 绝不调插件的 dispatchEvent（那个会让整个 App 卡死）。
-          */}
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={wakePinging}
-                    onClick={() => {
-                      setWakePinging(true);
-                      setWakePingMsg("");
-                      void pingWake()
-                        .then((r) => setWakePingMsg(`${r.ok ? "🟢" : "🔴"} ${r.message}`))
-                        .finally(() => setWakePinging(false));
-                    }}
-                    data-opt=""
-                    className="rounded-full px-4 py-2 text-[12px] font-medium disabled:opacity-40"
-                  >
-                    {wakePinging ? "正在试…" : "通道自检"}
-                  </button>
-                  {/*
-              「清空重来」（用户："你把他清空，重新来"）。
-              连点两下才真清（页面上没有现成的确认弹窗，就沿用"再点一次"的老办法）。
-              网页版没有抽屉 → lib 里会如实说"这台上没有抽屉"，不装成功。
-            */}
-                  <button
-                    type="button"
-                    disabled={wakeResetBusy}
-                    onClick={() => void doWakeReset()}
-                    data-opt=""
-                    className="rounded-full px-4 py-2 text-[12px] font-medium disabled:opacity-40"
-                  >
-                    {wakeResetBusy
-                      ? "正在清…"
-                      : wakeResetArmed
-                        ? "再点一下，确认清空"
-                        : "清空后台状态，重新来"}
-                  </button>
-                </div>
-                {wakePingMsg && (
-                  <p className="mt-1.5 text-[11px] leading-4 text-subtle">{wakePingMsg}</p>
-                )}
-                {wakeResetMsg && (
-                  <p className="mt-1.5 text-[11px] leading-4 text-subtle">{wakeResetMsg}</p>
-                )}
-
-                {/*
-            后台记录（只读、折叠的次要区域）—— 用户手机上这块原来是黑盒：
-            连续失败 90 次他也只能看到通知里那一句英文报错。这里直接把 `wake_log` 摊开，
-            里面就带着后台**自己诊断出来的结论**（后台没网 / 只有你的上游解析不出来 / 上游连不上）。
-            ⚠️ 抽屉读回来的 key 被原生打码成「已设置」；日志里也从不写 key。
-          */}
-                <button
-                  type="button"
-                  onClick={() => void toggleWakeLog()}
-                  aria-expanded={wakeLogOpen}
-                  className="mt-2 text-[11px] leading-4 text-subtle underline decoration-dotted underline-offset-2"
-                >
-                  {wakeLogOpen ? "收起后台记录" : "看后台记录（最近 16 条）"}
-                </button>
-                {wakeLogOpen && (
-                  <div className="k-inset k-inset--flat">
-                    {wakeLogLines === undefined ? (
-                      <p className="text-[11px] leading-4 text-subtle">正在读后台的记录…</p>
-                    ) : wakeLogLines && wakeLogLines.length > 0 ? (
-                      <>
-                        <p className="text-[11px] leading-4 text-subtle">
-                          后台最近 {wakeLogLines.length} 条记录（最近的在最上面）：
-                        </p>
-                        <ul className="mt-1 space-y-1">
-                          {wakeLogLines.map((line, i) => (
-                            <li key={i} className="text-[11px] leading-4 break-all text-muted">
-                              {line}
-                            </li>
-                          ))}
-                        </ul>
-                      </>
-                    ) : (
-                      <p className="text-[11px] leading-4 text-subtle">
-                        {wakeLogLines === null
-                          ? "后台还没有记录（这台上没有抽屉，网页版没有后台任务）。"
-                          : "后台还没有记录。"}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-          </Sub>
-
-          {/*
-        额度提醒（40 次 / 5 小时的窗口配额）**整套删掉了** —— 2026-11 用户定了产品边界：
-        其他用户一律自带自己的 key/地址（"不能把我的 Key 给他们"），「内置服务端 + 内置额度」
-        这条路不走。自己 key 花自己的钱、永不拦（`bumpQuota` 里早就是这个逻辑），这个开关和
-        服务端配额一起失去意义，留着只会是死开关。
-        字段 `quotaAlerts` / `quota` 仍留在 types 与 store 里：老档案里可能存过，删字段会让
-        迁移与恢复变复杂，留着无害。
-      */}
-          {/*
-          「日记提醒」原来是**提醒用户**写日记（弹一条"今天还没写日记"）——
-          2026-10 用户纠正："日记是让他写，不是提醒给我写。" 所以改成：
-          **他每天写一篇（到点还没写就唤醒他补）**，不再打扰用户。
-          （用户定的参数：保底时间晚上八点半；日记不弹通知。）
-        */}
-          <Sub title="日记">
+            <BackgroundAutonomySetting />
             <Row
-              label="日记（他每天写一篇）"
+              label="自由活动"
+              hint="App 打开时，他可以逛花园、发动态或写信。"
+              checked={freeActivityOn(settings)}
+              onChange={(v) => patch({ freeActivityEnabled: v })}
+            />
+            <Row
+              label="每日日记"
+              hint="每天 20:30 后，尚未写日记时可补写。"
               checked={settings.diaryReminders}
               onChange={(v) => patch({ diaryReminders: v })}
             />
+            <p className="k-hint">
+              {IS_APP ? "定时任务到点发本地提醒，点开后执行。" : "定时任务在页面打开时执行。"}
+            </p>
           </Sub>
-
-          {/*
-          **活跃度**（2026-10 用户定的"他自己的日子"第一批）。
-          用户原话："每天他不定时唤醒，做他自己想能做的……" —— 这一档决定他一天自己动几次。
-        */}
-          <Sub title="他自己的日子">
-            <Row
-              label="他自己的日子"
-              checked={settings.autonomyEnabled !== false}
-              onChange={(v) => patch({ autonomyEnabled: v })}
-            />
-
-            <Row
-              label="回响"
-              hint="你发动态、评论他或点赞之后，他过一会儿回你一条。"
-              checked={settings.echoEnabled !== false}
-              onChange={(v) => patch({ echoEnabled: v })}
-            />
-
-            <p className="k-row__title">他的活跃度（一天自己动几次）</p>
-            <KOpts cols={3}>
-              {WAKE_LEVELS.map((lv) => (
-                <KOpt
-                  key={lv.id}
-                  active={(settings.wakeLevel ?? "daily") === lv.id}
-                  onClick={() => patch({ wakeLevel: lv.id })}
-                >
-                  {lv.label}
-                </KOpt>
-              ))}
-            </KOpts>
-          </Sub>
-
-          {/*
-          「闹钟 / 提醒」的列表入口**已挪到「玩乐 → 小日子 → 闹钟」**
-          （用户："把闹钟和定时任务都挪到小日子这个组件里面呗，
-                 然后我的区里面就删掉就不用重复了"）。
-          这里只留上面那个"日记提醒时间"的开关 —— 它属于通知设置，不是闹钟。
-        */}
         </>
       ),
     },

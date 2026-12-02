@@ -1,7 +1,7 @@
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-/** Both sources must allow presentation; duplicate native/DOM events are harmless. */
-export function watchSplashActivity(onActive: (active: boolean) => void): () => void {
+/** Report whether both the native app and its page are in the foreground. */
+export function watchAppActivity(onActive: (active: boolean) => void): () => void {
   let disposed = false, native = !Capacitor.isNativePlatform(), revision = 0;
   let handle: { remove: () => Promise<void> } | undefined;
   const sync = () => { if (!disposed) onActive(native && !document.hidden); };

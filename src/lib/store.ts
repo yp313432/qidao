@@ -1,3 +1,4 @@
+import { isSystemWake } from "@/lib/wake-schedule";
 import { partsFor } from "@/lib/segment";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -139,13 +140,6 @@ const defaultSettings: Settings = {
   shiganUrl: "",
   // 自建插件（玩乐 → 插件）；内置的时感/记忆宇宙写在 lib/plugins.ts，不占这里
   customPlugins: [],
-  /*
-    「主动找你」的默认规矩（见 lib/wake-sync.ts）：
-      · 程度跟着"距上次说话多久"走：0~24 分 = 0 → 25~49 = 25 → 50~74 = 50
-        → 75~99 = 75 → ≥100 = **100 必定开口**；他开口之后从头计时
-      · 夜间 1:00–8:00 不打扰
-  */
-  // 总开关（用户要的"一键关闭"）：关掉后 Worker 直接回"别说话"，一次 AI 都不问
   wakeEnabled: true,
   wakeQuietStart: 1,
   wakeQuietEnd: 8,
@@ -200,9 +194,8 @@ const defaultSettings: Settings = {
   assistantAutoClean: true,
   /** 表情包入库自动去白底（用户要的是"表情包格式"，不是白底照片） */
   stickerRemoveWhite: true,
-  /** 主动说话：忙到什么时候（0 = 不忙）；情绪能不能单独触发；两个频率闸（默认 40 分钟 / 8 条） */
+  /** 前台主动回应的忙碌时段和频率限制。 */
   busyUntil: 0,
-  emotionSpeak: true,
   wakeMinGapMin: 40,
   wakeDailyMax: 8,
   defaultModel: "sonnet",
@@ -785,7 +778,7 @@ export type AppState = {
    * 下一轮主对话拼上下文时自然就带上了（`historyForApi` 读的就是这份 messages）。
    */
   appendGardenTalk: (turns: Array<{ role: "user" | "assistant"; content: string }>) => void;
-  addDiary: (mood: DiaryEntry["mood"], body: string, by?: "ai" | "me") => void;
+  addDiary: (mood: DiaryEntry["mood"], body: string, by?: "ai" | "me") => string;
   /** 改一条日记的正文（改与删的配套，见 `diary.update` 动作） */
   patchDiary: (id: string, patch: { body?: string; mood?: DiaryEntry["mood"] }) => void;
   deleteDiary: (id: string) => void;
@@ -804,6 +797,9 @@ export type AppState = {
  * 服务端渲染 11:21、客户端渲染 11:26，报 hydration mismatch。）
  */
 const SEED_AT = Date.parse("2026-10-01T09:00:00+08:00");
+
+const appPersistence = createQidaoPersistStorage<Partial<AppState>>();
+export const commitAppPersistence = appPersistence.commit;
 
 export const useApp = create<AppState>()(
   persist(
@@ -1307,20 +1303,23 @@ export const useApp = create<AppState>()(
       setKeyboardUp: (v) => set((s) => (s.keyboardUp === v ? {} : { keyboardUp: v })),
       addTask: ({ prompt, time, at, notify }) => {
         const id = uid("task");
-        set((s) => ({
-          tasks: [
-            {
-              id,
-              prompt: prompt.trim(),
-              time: time?.trim() || undefined,
-              at,
-              enabled: true,
-              notify: notify ?? true,
-              createdAt: Date.now(),
-            },
-            ...s.tasks,
-          ].slice(0, 20),
-        }));
+        const task: ScheduledTask = {
+          id,
+          prompt: prompt.trim(),
+          time: time?.trim() || undefined,
+          at,
+          enabled: true,
+          notify: notify ?? true,
+          createdAt: Date.now(),
+        };
+        set((s) => {
+          let automatic = 0;
+          let manual = 0;
+          const tasks = [task, ...s.tasks].filter((entry) =>
+            isSystemWake(entry) ? ++automatic <= 20 : ++manual <= 20,
+          );
+          return { tasks };
+        });
         return id;
       },
       updateTask: (id, patch) =>
@@ -1742,10 +1741,13 @@ export const useApp = create<AppState>()(
           docs: [{ ...doc, id: uid("doc"), createdAt: Date.now() }, ...s.docs],
         })),
       deleteDoc: (id) => set((s) => ({ docs: s.docs.filter((d) => d.id !== id) })),
-      addDiary: (mood, body, by = "me") =>
+      addDiary: (mood, body, by = "me") => {
+        const id = uid("dy");
         set((s) => ({
-          diary: [{ id: uid("dy"), mood, body, createdAt: Date.now(), by }, ...s.diary],
-        })),
+          diary: [{ id, mood, body, createdAt: Date.now(), by }, ...s.diary],
+        }));
+        return id;
+      },
       patchDiary: (id, patch) =>
         set((s) => ({
           diary: s.diary.map((d) => (d.id === id ? { ...d, ...patch } : d)),
@@ -1939,7 +1941,7 @@ export const useApp = create<AppState>()(
        * 序列化、解析都省了，写库次数也从"每次变化"降到"每秒最多一次"。
        * 细节见 `idb-storage.ts` 的 `createQidaoPersistStorage`。
        */
-      storage: createQidaoPersistStorage<Partial<AppState>>(),
+      storage: appPersistence,
       // 老快照可能缺 font / textTone / textColor / background 等新字段，
       // 用默认值补齐，避免升级后读到 undefined。
       merge: (persisted, current) => {
@@ -2056,6 +2058,7 @@ export const useApp = create<AppState>()(
         gameStats: s.gameStats,
         gardenChess: s.gardenChess,
         gardenPond: s.gardenPond,
+        gardenWalk: s.gardenWalk,
         gardenTarot: s.gardenTarot,
         learnStats: s.learnStats,
         customWords: s.customWords,

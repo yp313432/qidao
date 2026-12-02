@@ -60,6 +60,27 @@ export function usesChatGptPlan(settings: Pick<Settings, "chatGptPlanEnabled">):
   return settings.chatGptPlanEnabled === true && chatGptPlanAvailable();
 }
 
+type UpstreamSettings = Pick<Settings,
+  "chatGptPlanEnabled" | "chatGptPlanModel" | "customBaseUrl" | "customApiKey" | "upstreamModel">;
+
+export function chatRequestUpstream(settings: UpstreamSettings) {
+  if (usesChatGptPlan(settings)) {
+    const model = settings.chatGptPlanModel ?? "";
+    return { chatGptPlanModel: model, upstreamModel: model };
+  }
+  return {
+    customBaseUrl: settings.customBaseUrl || undefined,
+    customApiKey: settings.customApiKey || undefined,
+    upstreamModel: settings.upstreamModel || undefined,
+  };
+}
+
+export function hasConfiguredChatUpstream(settings: UpstreamSettings): boolean {
+  const upstream = chatRequestUpstream(settings);
+  if (upstream.chatGptPlanModel !== undefined) return Boolean(upstream.chatGptPlanModel.trim());
+  return Boolean(upstream.customBaseUrl?.trim() && upstream.customApiKey?.trim() && upstream.upstreamModel?.trim());
+}
+
 type ModelSelectionSettings = Pick<Settings,
   "chatGptPlanEnabled" | "chatGptPlanModel" | "chatGptPlanModels" | "upstreamModel" | "upstreamModels">;
 

@@ -67,8 +67,8 @@ function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBReque
       new Promise<T>((resolve, reject) => {
         const t = db.transaction(STORE_NAME, mode);
         const req = fn(t.objectStore(STORE_NAME));
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error ?? new Error("IndexedDB 操作失败"));
+        t.oncomplete = () => resolve(req.result);
+        t.onabort = () => reject(t.error ?? req.error ?? new Error("IndexedDB 操作失败"));
       }),
   );
 }
@@ -184,7 +184,7 @@ async function readSnapshot(name: string): Promise<{ text: string | null; parsed
   }
 }
 
-export const idbStorage: StateStorage = {
+export const idbStorage = {
   getItem: async (name) => (await readSnapshot(name)).text,
 
   setItem: async (name, value) => {
@@ -196,11 +196,10 @@ export const idbStorage: StateStorage = {
     if (name === MAIN_KEY && storageMode() === "v2") {
       try {
         const { saveLegacyShaped } = await import("@/lib/data/adapter");
-        await saveLegacyShaped(value);
+        return (await saveLegacyShaped(value)).ok;
       } catch {
-        /* 新存储写失败：不悄悄落到 localStorage（那会跟新库分叉） */
+        return false;
       }
-      return;
     }
     /**
      * 这次启动没读到存档 → **绝不写入**。
@@ -208,7 +207,7 @@ export const idbStorage: StateStorage = {
      */
     if (name === MAIN_KEY && readFailedThisSession) {
       skippedWrites += 1;
-      return;
+      return false;
     }
     try {
       /** ① 覆盖主存档**之前**，先把"现在这份好的"存进备份格（节流） */
@@ -228,12 +227,17 @@ export const idbStorage: StateStorage = {
       }
       await tx("readwrite", (s) => s.put(value, name) as IDBRequest<IDBValidKey>);
       // 搬过去之后，把 localStorage 里那份**大块头**删掉，腾出额度
-      if (name === MAIN_KEY) globalThis.localStorage?.removeItem(name);
+      if (name === MAIN_KEY) {
+        try { globalThis.localStorage?.removeItem(name); } catch { /* 已写进 IndexedDB */ }
+      }
+      return true;
     } catch {
       try {
-        globalThis.localStorage?.setItem(name, value);
+        if (!globalThis.localStorage) return false;
+        globalThis.localStorage.setItem(name, value);
+        return true;
       } catch {
-        /* 两边都写不进去就只能这样了 */
+        return false;
       }
     }
   },
@@ -250,7 +254,7 @@ export const idbStorage: StateStorage = {
     }
     globalThis.localStorage?.removeItem(name);
   },
-};
+} satisfies StateStorage;
 
 /**
  * **给 zustand 用的存储层：对象进、对象出**（2026-10，真机"执行情绪动作卡死 6.8 秒"的修复）。
@@ -278,25 +282,25 @@ export const idbStorage: StateStorage = {
  */
 const PERSIST_COALESCE_MS = 1000;
 
-export function createQidaoPersistStorage<S = unknown>(): PersistStorage<S> {
+export function createQidaoPersistStorage<S = unknown>(): PersistStorage<S> & { commit: () => Promise<boolean> } {
   let pending: { name: string; value: StorageValue<S> } | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let writing = Promise.resolve(true);
 
-  const writeNow = async (name: string, value: StorageValue<S>): Promise<void> => {
+  const writeNow = async (name: string, value: StorageValue<S>): Promise<boolean> => {
     if (name === MAIN_KEY && storageMode() === "v2") {
       try {
         const { saveLegacyShapedObject } = await import("@/lib/data/adapter");
-        await saveLegacyShapedObject(value);
+        return (await saveLegacyShapedObject(value)).ok;
       } catch {
-        /* 新存储写失败：不悄悄落到 localStorage（那会跟新库分叉） */
+        return false;
       }
-      return;
     }
     /** 老路径（`aster-app` 一整块 JSON）还是要字符串 —— IDB 里那份本来就是 JSON 文本 */
     try {
-      await idbStorage.setItem(name, JSON.stringify(value));
+      return await idbStorage.setItem(name, JSON.stringify(value));
     } catch {
-      /* 见上面：两边都写不进去就只能这样了 */
+      return false;
     }
   };
 
@@ -304,16 +308,17 @@ export function createQidaoPersistStorage<S = unknown>(): PersistStorage<S> {
     timer = null;
     const p = pending;
     pending = null;
-    if (p) void writeNow(p.name, p.value);
+    if (p) writing = writing.then(() => writeNow(p.name, p.value));
   };
 
   /** 立刻落盘（退到后台 / 页面卸载时调；别让最后 1 秒的改动丢了） */
-  const commit = (): void => {
+  const commit = (): Promise<boolean> => {
     if (timer) {
       clearTimeout(timer);
       timer = null;
     }
     flush();
+    return writing;
   };
 
   if (typeof document !== "undefined") {
@@ -324,6 +329,7 @@ export function createQidaoPersistStorage<S = unknown>(): PersistStorage<S> {
   }
 
   return {
+    commit,
     getItem: async (name) => {
       /**
        * 直接用 `readSnapshot` 已经 parse 好的对象，不再 `JSON.parse(raw)` 第二遍。
@@ -343,6 +349,7 @@ export function createQidaoPersistStorage<S = unknown>(): PersistStorage<S> {
         clearTimeout(timer);
         timer = null;
       }
+      await writing;
       await idbStorage.removeItem(name);
     },
   };

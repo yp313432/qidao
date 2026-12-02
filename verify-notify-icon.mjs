@@ -8,7 +8,7 @@
  * 起因：荣耀/华为会把**自定义的小图标**单独画在通知右边，而别的 App（不自定义、
  * 走系统默认）右边什么都没有 —— 他要"跟其他通知一样"。
  *
- * 所以现在**两处发通知的地方都不许传 `smallIcon` / `largeIcon`**。
+ * 所以现在**本地通知不传 `smallIcon` / `largeIcon`**。
  *
  * ⚠️ 这条断言是"反向"的（别的脚本多是"必须有"，这里是"必须没有"）——
  * 因为**留着一个自定义图标，界面上就多一块不该有的东西**，而那种错不报错、不崩，
@@ -30,7 +30,6 @@ const REVERSE = process.env.QIDAO_MUTATE_REVERSE === "1";
 const ROOT = process.cwd();
 const RES = join(ROOT, "android", "app", "src", "main", "res");
 const NOTIFY_TS = join(ROOT, "src", "lib", "notify.ts");
-const WAKE_JS = join(ROOT, "public", "runners", "wake.js");
 
 /** 备用资源名（现在没被引用，但必须还画得出来、名字对得上） */
 const SMALL_ICON = "ic_stat_qidao";
@@ -124,26 +123,8 @@ function checkNotifyTs(src) {
   );
 }
 
-/* ── ③ 后台那条通知（另一个插件，容易漏） ── */
-function checkWakeJs(src) {
-  /**
-   * ⚠️ 先剔掉**注释行**：wake.js 里那句「要恢复自定义图标就在这里加 `smallIcon: …`」
-   * 是**故意留的说明**（免得下一个人翻半天不知道怎么改回来），不该算残留
-   * —— 同 `verify-ai-text-consistency.mjs` 的 `negatable` 口径。
-   */
-  const code = src
-    .split("\n")
-    .filter((line) => {
-      const t = line.trim();
-      return !(t.startsWith("*") || t.startsWith("//") || t.startsWith("/*"));
-    })
-    .join("\n");
-  check("wake.js 的 notify() 也**没有**传 smallIcon（口径一致）", !/smallIcon\s*:/.test(code));
-}
-
 checkResources();
 const notifySrc = existsSync(NOTIFY_TS) ? readFileSync(NOTIFY_TS, "utf8") : "";
-const wakeSrc = existsSync(WAKE_JS) ? readFileSync(WAKE_JS, "utf8") : "";
 
 if (REVERSE) {
   /* 反向验证：内存里造一条"又把自定义图标加回去了"，断言必须变红。
@@ -163,7 +144,6 @@ if (REVERSE) {
 }
 
 checkNotifyTs(notifySrc);
-checkWakeJs(wakeSrc);
 
 console.log("");
 console.log(`${failures === 0 ? "✅ 全过" : "❌ 有失败"}：${passed} 绿 / ${failures} 红`);

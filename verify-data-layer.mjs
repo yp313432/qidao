@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 验收：**数据层 PH2**（表结构 / 迁移守恒 / 失败语义 / 保留上限 / 唤醒配置一致）。
+ * 验收：**数据层 PH2**（表结构 / 迁移守恒 / 失败语义 / 保留上限）。
  *
  * 依据：`qidao-docs/UI统一规范.md` §12（数据统一规范）+ `数据架构-①设计.md`。
  * 用户原话："我们不能哪里出问题再补哪一块了，拆东补西，而是把整体搭建好了，变得统一有条理。"
@@ -45,13 +45,6 @@ const {
   trimActionLog,
   trimRequestLog,
 } = await import("./src/lib/data/retention.ts");
-const {
-  WAKE_META_KEYS,
-  checkWakeDrawer,
-  needsRepush,
-  wakeConfigPayload,
-} = await import("./src/lib/data/wake-config.ts");
-
 const REVERSE = process.env.QIDAO_MUTATE_REVERSE === "1";
 const ROOT = process.cwd();
 const src = (rel) => readFileSync(join(ROOT, rel), "utf8");
@@ -363,7 +356,8 @@ const idbSrc10 = src("src/lib/idb-storage.ts");
 const adapterSrc10 = src("src/lib/data/adapter.ts");
 check(
   "⑩ zustand 那条路**不再序列化再解析**（对象进对象出）",
-  storeSrc10.includes("storage: createQidaoPersistStorage") &&
+  /const appPersistence = createQidaoPersistStorage/.test(storeSrc10) &&
+    /storage:\s*appPersistence/.test(storeSrc10) &&
     !/storage:\s*createJSONStorage/.test(storeSrc10) &&
     adapterSrc10.includes("saveLegacyShapedObject") &&
     adapterSrc10.includes("async function writePlan"),
@@ -422,49 +416,6 @@ const stale = Array.from({ length: 50 }, () => ({ at: now - 25 * 3600 * 1000 }))
 check("③ 过一天的清掉（50 条陈旧 → 0）", trimActionLog(stale, now).length === 0);
 check("③ 写入时顺手清（push 之后仍然 ≤ 200）", pushActionLog(old, { at: now }, now).length === 200);
 check("③ 请求记录只按条数截", trimRequestLog(Array.from({ length: 900 }, (_, i) => ({ at: now - i })), now).length === 500);
-
-/* ═══════════════ ④ 唤醒上游一致（D8） ═══════════════ */
-const good = wakeConfigPayload({
-  baseUrl: "https://api.example.com/",
-  apiKey: "sk-abc",
-  model: "m1",
-  rest: { cfg_prompt_normal: "P", cfg_enabled: "1" },
-  now,
-});
-check("④ 配好上游 → 指纹非空", Boolean(good[WAKE_META_KEYS.fingerprint]));
-check("④ 配好上游 → enabled=1", good.cfg_enabled === "1");
-check("④ 推了「怎么问这家上游」（路径），不再由后台写死", good[WAKE_META_KEYS.chatPath] === "/chat/completions");
-check("④ 地址尾斜杠被归一（同一家不会算出两个指纹）", good.cfg_base_url === "https://api.example.com");
-check("④ 记录了同步时间", good[WAKE_META_KEYS.syncedAt] === String(now));
-
-const cleared = wakeConfigPayload({ baseUrl: "", apiKey: "", model: "", rest: { cfg_prompt_normal: "P", cfg_enabled: "1" } });
-check("④ **清空上游 → 也必须推**（W1 的修正）：地址空", cleared.cfg_base_url === "");
-check("④ 清空上游 → 密钥/模型也写成空（不留旧值）", cleared.cfg_api_key === "" && cleared.cfg_model === "");
-check("④ 清空上游 → 指纹清空", cleared[WAKE_META_KEYS.fingerprint] === "");
-check("④ 清空上游 → 顺手关掉唤醒（后台不会拿旧配置乱发）", cleared.cfg_enabled === "0");
-
-check("④ 自检：完整 + 有指纹 → 可以发", checkWakeDrawer(good).ok === true);
-check("④ 自检：关着 → 不说话", checkWakeDrawer({ ...good, cfg_enabled: "0" }).ok === false);
-check("④ 自检：没有指纹（旧版写的）→ 拒绝并提示同步", checkWakeDrawer({ ...good, [WAKE_META_KEYS.fingerprint]: "" }).ok === false);
-check("④ 自检：上游不全 → 拒绝", checkWakeDrawer({ ...good, cfg_api_key: "" }).ok === false);
-check("④ 自检：指纹跟配置对不上 → 拒绝", checkWakeDrawer({ ...good, [WAKE_META_KEYS.fingerprint]: "deadbeef" }).ok === false);
-check(
-  "④ 指纹只存哈希（抽屉里读不出密钥原文）",
-  !good[WAKE_META_KEYS.fingerprint].includes("sk-abc") && good[WAKE_META_KEYS.fingerprint].length === 8,
-);
-check(
-  "④ 换家（地址变）→ 前台知道要重推",
-  needsRepush(good, { baseUrl: "https://other.example.com", apiKey: "sk-abc", model: "m1" }) === true,
-);
-check(
-  "④ 没变 → 不用重推（不白写）",
-  needsRepush(good, { baseUrl: "https://api.example.com", apiKey: "sk-abc", model: "m1" }) === false,
-);
-check(
-  "④ 后台 runner 用的是同一套规则（读指纹 + 用抽屉里的路径，不写死）",
-  src("public/runners/wake.js").includes("cfg_fingerprint") &&
-    src("public/runners/wake.js").includes("cfg_chat_path"),
-);
 
 /* ═══════════════ ⑤ 失败语义（源码级硬约束） ═══════════════ */
 const db = src("src/lib/data/db.ts");
@@ -557,7 +508,7 @@ check(
 /* ═══════════════ ⑦ PH4：本地小键也只有一个门 ═══════════════ */
 check(
   "⑦ 守护进程不再直接摸 localStorage（改走 lib/data/local-kv）",
-  !src("src/components/reminder-daemon.tsx").includes("localStorage") && src("src/lib/data/local-kv.ts").includes("qidao:"),
+  !src("src/components/daemons/reminder-daemon.tsx").includes("localStorage") && src("src/lib/data/local-kv.ts").includes("qidao:"),
 );
 check(
   "⑦ 除了两类**记名的例外**，全项目不再有人直连 localStorage",

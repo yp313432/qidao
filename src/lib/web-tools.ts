@@ -1,5 +1,5 @@
 /**
- * 服务端"联网"工具 —— `/api/read`、`/api/search`、`/api/hot`、`/api/wake` 共用的东西。
+ * 服务端联网工具，由 `/api/read`、`/api/search` 与 `/api/hot` 使用。
  *
  * 为什么这些事要放到服务端（用户自己的 Cloudflare Worker）做：
  *   · 浏览器/WebView 有跨域限制，**任意网页都读不了**（实测 example.com、百度都一样：

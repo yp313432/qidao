@@ -66,7 +66,7 @@ import type { AppAction, FeatureId, McpOAuth, Memory, Moment, ScheduledTask, Set
  */
 const MOMENT_AI_COMMENT_LIMIT = 3;
 
-export type ActionContext = { navigate: (path: string) => void };
+export type ActionContext = { navigate: (path: string) => void; notifyMomentPost?: boolean };
 
 /** 播放器相关动作的公共前置检查。 */
 function player() {
@@ -647,7 +647,7 @@ const stamp = (t: number): string =>
       // ⚠️ 2026-10：不再传 mood（心情标签退役）；新动态只留正文
       useApp.getState().addMoment(text, "ai");
       /** 用户定的通知规则："评论、点赞、发动态弹，其他不弹" */
-      void notifyMoment("post", text);
+      if (ctx.notifyMomentPost !== false) void notifyMoment("post", text);
       return `已发一条动态（${text.slice(0, 16)}${text.length > 16 ? "…" : ""}）`;
     }
 

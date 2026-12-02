@@ -154,6 +154,7 @@ export type ChatRequest = {
   customApiKey?: string;
   /** 自定义上游的真实模型名（留空则用服务端配的） */
   upstreamModel?: string;
+  userGender?: "" | "女" | "男";
   name: string;
   /** AI 的名字（用户在设置里自填），用于服务端拼系统提示词 */
   aiName?: string;
@@ -249,6 +250,7 @@ async function streamDirect(
   signal?: AbortSignal,
   fetchImpl: typeof fetch = fetch,
 ): Promise<StreamOutcome> {
+  signal?.throwIfAborted();
   if (req.chatGptPlanModel !== undefined) {
     const messages = req.assembled ?? assembleMessages(req, req.messages) as ApiMessage[];
     await streamChatGptPlan(req.chatGptPlanModel, messages, onDelta, signal);
@@ -344,6 +346,7 @@ async function streamDirect(
      * 能逐字的上游（DeepSeek 官方等）根本走不到这里；网页版没有 CapacitorHttp，
      * 也不会走。所以这个分支只在「App + 浏览器层被拦」时生效。
      */
+    signal?.throwIfAborted();
     if (isNativeApp() && looksLikeNetworkBlock(err)) {
       const nat = await nativeHttp({
         url: `${base}/chat/completions`,
@@ -351,6 +354,7 @@ async function streamDirect(
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
         data: { ...payload, stream: false, stream_options: undefined },
       });
+      signal?.throwIfAborted();
       if (nat) {
         const raw = typeof nat.data === "string" ? nat.data : JSON.stringify(nat.data ?? {});
         if (nat.status < 200 || nat.status >= 300) {

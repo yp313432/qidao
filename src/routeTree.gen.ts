@@ -37,7 +37,6 @@ import { Route as ApiLyricsRouteImport } from './routes/api/lyrics'
 import { Route as ApiModelsRouteImport } from './routes/api/models'
 import { Route as ApiReadRouteImport } from './routes/api/read'
 import { Route as ApiSearchRouteImport } from './routes/api/search'
-import { Route as ApiWakeRouteImport } from './routes/api/wake'
 import { Route as DesignKitRouteImport } from './routes/design.kit'
 import { Route as OauthCallbackRouteImport } from './routes/oauth/callback'
 import { Route as AppPlayAddRouteImport } from './routes/_app/play.add'
@@ -51,8 +50,6 @@ import { Route as AppToolsIndexRouteImport } from './routes/_app/tools/index'
 import { Route as AppToolsDocsRouteImport } from './routes/_app/tools/docs'
 import { Route as AppToolsHttpRouteImport } from './routes/_app/tools/http'
 import { Route as AppToolsMcpRouteImport } from './routes/_app/tools/mcp'
-import { Route as ApiPushKeyRouteImport } from './routes/api/push/key'
-import { Route as ApiPushSubscribeRouteImport } from './routes/api/push/subscribe'
 import { Route as DesignPreviewChatRouteImport } from './routes/design.preview.chat'
 import { Route as AppPlayGamesIndexRouteImport } from './routes/_app/play.games.index'
 import { Route as AppPlayGamesGobangRouteImport } from './routes/_app/play.games.gobang'
@@ -218,11 +215,6 @@ const ApiSearchRoute = ApiSearchRouteImport.update({
   path: '/api/search',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiWakeRoute = ApiWakeRouteImport.update({
-  id: '/api/wake',
-  path: '/api/wake',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const DesignKitRoute = DesignKitRouteImport.update({
   id: '/design/kit',
   path: '/design/kit',
@@ -287,16 +279,6 @@ const AppToolsMcpRoute = AppToolsMcpRouteImport.update({
   id: '/tools/mcp',
   path: '/tools/mcp',
   getParentRoute: () => AppRoute,
-} as any)
-const ApiPushKeyRoute = ApiPushKeyRouteImport.update({
-  id: '/api/push/key',
-  path: '/api/push/key',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiPushSubscribeRoute = ApiPushSubscribeRouteImport.update({
-  id: '/api/push/subscribe',
-  path: '/api/push/subscribe',
-  getParentRoute: () => rootRouteImport,
 } as any)
 const DesignPreviewChatRoute = DesignPreviewChatRouteImport.update({
   id: '/design/preview/chat',
@@ -452,7 +434,6 @@ export interface FileRoutesByFullPath {
   '/api/models': typeof ApiModelsRoute
   '/api/read': typeof ApiReadRoute
   '/api/search': typeof ApiSearchRoute
-  '/api/wake': typeof ApiWakeRoute
   '/design/kit': typeof DesignKitRoute
   '/oauth/callback': typeof OauthCallbackRoute
   '/play/add': typeof AppPlayAddRoute
@@ -465,8 +446,6 @@ export interface FileRoutesByFullPath {
   '/tools/docs': typeof AppToolsDocsRoute
   '/tools/http': typeof AppToolsHttpRoute
   '/tools/mcp': typeof AppToolsMcpRoute
-  '/api/push/key': typeof ApiPushKeyRoute
-  '/api/push/subscribe': typeof ApiPushSubscribeRoute
   '/design/preview/chat': typeof DesignPreviewChatRoute
   '/tools/': typeof AppToolsIndexRoute
   '/play/games/gobang': typeof AppPlayGamesGobangRoute
@@ -521,7 +500,6 @@ export interface FileRoutesByTo {
   '/api/models': typeof ApiModelsRoute
   '/api/read': typeof ApiReadRoute
   '/api/search': typeof ApiSearchRoute
-  '/api/wake': typeof ApiWakeRoute
   '/design/kit': typeof DesignKitRoute
   '/oauth/callback': typeof OauthCallbackRoute
   '/': typeof AppIndexRoute
@@ -535,8 +513,6 @@ export interface FileRoutesByTo {
   '/tools/docs': typeof AppToolsDocsRoute
   '/tools/http': typeof AppToolsHttpRoute
   '/tools/mcp': typeof AppToolsMcpRoute
-  '/api/push/key': typeof ApiPushKeyRoute
-  '/api/push/subscribe': typeof ApiPushSubscribeRoute
   '/design/preview/chat': typeof DesignPreviewChatRoute
   '/tools': typeof AppToolsIndexRoute
   '/play/games/gobang': typeof AppPlayGamesGobangRoute
@@ -593,7 +569,6 @@ export interface FileRoutesById {
   '/api/models': typeof ApiModelsRoute
   '/api/read': typeof ApiReadRoute
   '/api/search': typeof ApiSearchRoute
-  '/api/wake': typeof ApiWakeRoute
   '/design/kit': typeof DesignKitRoute
   '/oauth/callback': typeof OauthCallbackRoute
   '/_app/': typeof AppIndexRoute
@@ -607,8 +582,6 @@ export interface FileRoutesById {
   '/_app/tools/docs': typeof AppToolsDocsRoute
   '/_app/tools/http': typeof AppToolsHttpRoute
   '/_app/tools/mcp': typeof AppToolsMcpRoute
-  '/api/push/key': typeof ApiPushKeyRoute
-  '/api/push/subscribe': typeof ApiPushSubscribeRoute
   '/design/preview/chat': typeof DesignPreviewChatRoute
   '/_app/tools/': typeof AppToolsIndexRoute
   '/_app/play/games/gobang': typeof AppPlayGamesGobangRoute
@@ -666,7 +639,6 @@ export interface FileRouteTypes {
     | '/api/models'
     | '/api/read'
     | '/api/search'
-    | '/api/wake'
     | '/design/kit'
     | '/oauth/callback'
     | '/play/add'
@@ -679,8 +651,6 @@ export interface FileRouteTypes {
     | '/tools/docs'
     | '/tools/http'
     | '/tools/mcp'
-    | '/api/push/key'
-    | '/api/push/subscribe'
     | '/design/preview/chat'
     | '/tools/'
     | '/play/games/gobang'
@@ -735,7 +705,6 @@ export interface FileRouteTypes {
     | '/api/models'
     | '/api/read'
     | '/api/search'
-    | '/api/wake'
     | '/design/kit'
     | '/oauth/callback'
     | '/'
@@ -749,8 +718,6 @@ export interface FileRouteTypes {
     | '/tools/docs'
     | '/tools/http'
     | '/tools/mcp'
-    | '/api/push/key'
-    | '/api/push/subscribe'
     | '/design/preview/chat'
     | '/tools'
     | '/play/games/gobang'
@@ -806,7 +773,6 @@ export interface FileRouteTypes {
     | '/api/models'
     | '/api/read'
     | '/api/search'
-    | '/api/wake'
     | '/design/kit'
     | '/oauth/callback'
     | '/_app/'
@@ -820,8 +786,6 @@ export interface FileRouteTypes {
     | '/_app/tools/docs'
     | '/_app/tools/http'
     | '/_app/tools/mcp'
-    | '/api/push/key'
-    | '/api/push/subscribe'
     | '/design/preview/chat'
     | '/_app/tools/'
     | '/_app/play/games/gobang'
@@ -858,11 +822,8 @@ export interface RootRouteChildren {
   ApiModelsRoute: typeof ApiModelsRoute
   ApiReadRoute: typeof ApiReadRoute
   ApiSearchRoute: typeof ApiSearchRoute
-  ApiWakeRoute: typeof ApiWakeRoute
   DesignKitRoute: typeof DesignKitRoute
   OauthCallbackRoute: typeof OauthCallbackRoute
-  ApiPushKeyRoute: typeof ApiPushKeyRoute
-  ApiPushSubscribeRoute: typeof ApiPushSubscribeRoute
   DesignPreviewChatRoute: typeof DesignPreviewChatRoute
 }
 
@@ -1064,13 +1025,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSearchRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/wake': {
-      id: '/api/wake'
-      path: '/api/wake'
-      fullPath: '/api/wake'
-      preLoaderRoute: typeof ApiWakeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/design/kit': {
       id: '/design/kit'
       path: '/design/kit'
@@ -1161,20 +1115,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/tools/mcp'
       preLoaderRoute: typeof AppToolsMcpRouteImport
       parentRoute: typeof AppRoute
-    }
-    '/api/push/key': {
-      id: '/api/push/key'
-      path: '/api/push/key'
-      fullPath: '/api/push/key'
-      preLoaderRoute: typeof ApiPushKeyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/push/subscribe': {
-      id: '/api/push/subscribe'
-      path: '/api/push/subscribe'
-      fullPath: '/api/push/subscribe'
-      preLoaderRoute: typeof ApiPushSubscribeRouteImport
-      parentRoute: typeof rootRouteImport
     }
     '/design/preview/chat': {
       id: '/design/preview/chat'
@@ -1491,11 +1431,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiModelsRoute: ApiModelsRoute,
   ApiReadRoute: ApiReadRoute,
   ApiSearchRoute: ApiSearchRoute,
-  ApiWakeRoute: ApiWakeRoute,
   DesignKitRoute: DesignKitRoute,
   OauthCallbackRoute: OauthCallbackRoute,
-  ApiPushKeyRoute: ApiPushKeyRoute,
-  ApiPushSubscribeRoute: ApiPushSubscribeRoute,
   DesignPreviewChatRoute: DesignPreviewChatRoute,
 }
 export const routeTree = rootRouteImport

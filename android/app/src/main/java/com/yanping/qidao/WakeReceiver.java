@@ -1,37 +1,40 @@
 package com.yanping.qidao;
 
+import android.app.AlarmManager;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 
-/**
- * 闹钟响的那一刻（以及开机/升级 App 后重排）。
- *
- * 只做两件事：把前台服务拉起来（真正干活在 `WakeService`）、顺便把下一次排上。
- */
-public class WakeReceiver extends BroadcastReceiver {
+/** Removes the retired background AI state on upgrade, even before the UI opens. */
+public final class WakeReceiver extends BroadcastReceiver {
+  private static final String LEGACY_PREFS = "com.yanping.qidao.wake";
+  private static final String LEGACY_ACTION = "com.yanping.qidao.WAKE_TICK";
+  private static final int LEGACY_ALARM_ID = 7301;
 
   @Override
-  public void onReceive(Context ctx, Intent intent) {
-    String action = intent == null ? "" : String.valueOf(intent.getAction());
-    /* 开机 / 升级后闹钟会被系统清掉 —— 重排一次 */
-    if (Intent.ACTION_BOOT_COMPLETED.equals(action)
-        || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
-        || "android.intent.action.QUICKBOOT_POWERON".equals(action)) {
-      WakeAlarm.schedule(ctx);
-      return;
+  public void onReceive(Context context, Intent intent) {
+    if (intent != null && Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
+      clearLegacyWake(context);
     }
-    try {
-      Intent svc = new Intent(ctx, WakeService.class);
-      svc.setAction(WakeService.ACTION_TICK);
-      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-        ctx.startForegroundService(svc);
-      } else {
-        ctx.startService(svc);
-      }
-    } catch (Exception e) {
-      /* 系统不让起（被厂商拦）→ 至少把下一次排上，别让唤醒链断掉 */
-      WakeAlarm.schedule(ctx);
+  }
+
+  static void clearLegacyWake(Context context) {
+    Intent intent = new Intent(context, WakeReceiver.class).setAction(LEGACY_ACTION);
+    PendingIntent alarm = PendingIntent.getBroadcast(
+        context, LEGACY_ALARM_ID, intent, PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+    if (alarm != null) {
+      AlarmManager manager = context.getSystemService(AlarmManager.class);
+      if (manager != null) manager.cancel(alarm);
+      alarm.cancel();
+    }
+    context.deleteSharedPreferences(LEGACY_PREFS);
+    NotificationManager notifications = context.getSystemService(NotificationManager.class);
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notifications != null) {
+      notifications.deleteNotificationChannel("qidao_wake_busy");
+      notifications.deleteNotificationChannel("qidao_wake");
     }
   }
 }

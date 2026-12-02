@@ -103,28 +103,17 @@ verified `context.userId`** — never a client-sent id, never a demo/mock user.
 If `AGENTS.project.md` exists, it holds the user's project instructions. Follow
 it with the same priority as this file.
 
-### 栖岛：后台能做哪些动作 = 两份白名单，改一处必须改另一处
+### 栖岛：主动唤醒与本地提醒
 
-后台那段 JS（`public/runners/wake.js`）和前台落地（`src/lib/wake-sync.ts`）
-各有一份"允许执行的动作"白名单，靠手工对齐：
+普通聊天、主动唤醒和定时任务都由 `src/lib/chatgpt-plan.ts` 选择上游。
+自动生成须通过 `src/lib/foreground-wake.ts` 取得请求资格，普通对话优先。
+安卓后台仅调度 App 已有的 WebView，保存开关及上轮结果。上游配置、密钥和提示词仍由 App 自己管理。
+升级时 `WakeReceiver` 清除旧版后台配置并取消旧唤醒闹钟。
 
-1. `public/runners/wake.js` 的 `extractAction()` 里 `var allow = { … }`
-2. `src/lib/wake-sync.ts` 的 `PENDING_ACTION_WHITELIST`
-
-只改一边的表现是**静默失败**：他在后台想钓鱼，前台不认这个动作，于是什么都不发生
-（用户看到的只是"他说了一句，但鱼竿没动"）。改完跑 `node verify-life-session.mjs`，
-它会比对两边集合是否相等，并检查"一段生活"的跨帧续跑、世界心跳是否还挂着。
-
-**还有第三份**：`src/lib/awake.ts` 的 `AWAKE_KINDS` —— 前台"醒着"（用户人在 App 里）
-时他自己可以做的动作。三份的语义不同，但交集要心里有数：
-
-- 后台那份 = 用户**不在**时能做的（窄，且还要过权限闸门）
-- 前台落地那份 = 后台产物**认不认**（必须与后台逐字相等）
-- `AWAKE_KINDS` = 用户**在看**时能做的（比后台松一点，但绝不放 `ui.navigate` /
-  提醒 / 删除 —— 那些会当着用户的面把页面切走或弹窗）
-
-改 `AWAKE_KINDS` 后跑 `node verify-awake.mjs`（30 项：白名单边界、打盹与"有料才问"
-两道省钱闸门、说话必须走 `beginScheduledReply`+`finalizeAssistant`）。
+后台自主活动默认关闭，与前台主动回应独立。启用后由 Android JobScheduler 约每两小时尝试一次。关闭后撤销周期任务和进行中的轮次。
+首个有效轮次或上次有动作时，各以 50% 的概率选择有动作或无动作。上次成功醒来且选择无动作时，下个有效轮次必须选动作。
+执行器未运行或执行失败时保留上次结果，错过的轮次不在打开 App 时补做。有动作时可以逛花园、发动态或发消息。
+当前周期任务只能使用仍被安卓保留的 App 页面。进程被终止、App 被强行停止或页面无法运行时，本轮跳过。
 
 ### 栖岛：动作（AppAction）参数改动必须同步的地方
 

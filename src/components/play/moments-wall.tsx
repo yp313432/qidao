@@ -1,3 +1,4 @@
+import { queueForegroundReaction } from "@/lib/awake";
 import { useEffect, useRef, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronLeft, Heart, ImagePlus, Send } from "lucide-react";
@@ -253,7 +254,8 @@ function Composer() {
   function publish() {
     const t = text.trim();
     if (!t) return;
-    useApp.getState().addMoment(t, "me");
+    const id = useApp.getState().addMoment(t, "me");
+    if (id) queueForegroundReaction({ kind: "post", id });
     setText("");
     setOpen(false);
   }
@@ -334,7 +336,8 @@ function MomentPost({ moment }: { moment: Moment }) {
   function comment() {
     const t = text.trim();
     if (!t) return;
-    useApp.getState().addMomentComment(moment.id, "me", t);
+    const commentId = useApp.getState().addMomentComment(moment.id, "me", t);
+    if (commentId && !mine) queueForegroundReaction({ kind: "comment", id: moment.id, commentId });
     setText("");
   }
 
@@ -414,7 +417,10 @@ function MomentPost({ moment }: { moment: Moment }) {
           )}
           <button
             type="button"
-            onClick={() => useApp.getState().toggleMomentLike(moment.id, "me")}
+            onClick={() => {
+              const liked = useApp.getState().toggleMomentLike(moment.id, "me");
+              if (liked && !mine) queueForegroundReaction({ kind: "like", id: moment.id });
+            }}
             aria-label={likedByMe ? "取消赞" : "点赞"}
             aria-pressed={likedByMe}
             className="flex size-8 shrink-0 items-center justify-center rounded"

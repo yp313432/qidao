@@ -2,7 +2,7 @@
  * 通知能力层。
  *
  * **两种形态，两套路**：
- *   · 网页版：Notification 权限 + Service Worker + （可选）Web Push 订阅
+ *   · 网页版：Notification 权限 + Service Worker，用于显示本地通知
  *   · App（安卓）：走 **Capacitor 原生通知** —— 真实出现在系统通知栏、
  *     出现在系统设置的权限列表里，不需要 Service Worker，也不需要服务端 VAPID。
  *
@@ -405,75 +405,5 @@ export async function localNotify(title: string, body: string): Promise<boolean>
     return true;
   } catch {
     return false;
-  }
-}
-
-/* ----------------------------- Web Push 订阅 ----------------------------- */
-
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const raw = atob(base64);
-  const out = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i);
-  return out;
-}
-
-export type PushStatus = { ok: boolean; message: string };
-
-/** 查询服务端有没有配 VAPID 公钥（没配就没法订阅）。App 里没有这回事。 */
-export async function pushKeyConfigured(): Promise<boolean> {
-  if (IS_APP) return false;
-  try {
-    const res = await fetch("/api/push/key");
-    const text = await res.text();
-    try {
-      const json = JSON.parse(text) as { configured?: boolean };
-      return Boolean(json.configured);
-    } catch {
-      return false;
-    }
-  } catch {
-    return false;
-  }
-}
-
-export async function subscribePush(): Promise<PushStatus> {
-  if (IS_APP) {
-    return {
-      ok: false,
-      message: "App 里用安卓系统通知就够了，不需要后台推送订阅。",
-    };
-  }
-  if (!secureContextOk()) {
-    return { ok: false, message: "后台推送必须跑在 HTTPS 上（localhost 也行）。" };
-  }
-  if (typeof navigator === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
-    return { ok: false, message: "这个浏览器不支持推送订阅。" };
-  }
-  try {
-    const res = await fetch("/api/push/key");
-    const json = (await res.json()) as { key?: string; configured?: boolean };
-    if (!json.configured || !json.key) {
-      return {
-        ok: false,
-        message: "服务端还没配 VAPID 公钥（环境变量 VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY）。配好之后这里一键订阅。",
-      };
-    }
-    const reg = (await swRegistration()) ?? (await navigator.serviceWorker.register("/sw.js"));
-    await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(json.key) as unknown as BufferSource,
-    });
-    const saved = await fetch("/api/push/subscribe", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(sub.toJSON()),
-    });
-    const out = (await saved.json()) as { ok?: boolean; message?: string };
-    return { ok: Boolean(out.ok), message: out.message ?? "已提交订阅" };
-  } catch (err) {
-    return { ok: false, message: `订阅失败：${(err as Error).message}` };
   }
 }

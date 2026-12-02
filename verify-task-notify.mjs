@@ -24,7 +24,7 @@ function check(name, ok, detail = "") {
 }
 
 const notifySrc = readFileSync("src/lib/task-notify.ts", "utf8");
-const daemonSrc = readFileSync("src/components/task-daemon.tsx", "utf8");
+const daemonSrc = readFileSync("src/components/daemons/task-daemon.tsx", "utf8");
 const actionsSrc = readFileSync("src/lib/actions.ts", "utf8");
 
 console.log("一、排的规则");
@@ -40,8 +40,8 @@ check(
 
 console.log("二、文案不泄露任务原文");
 check("没有把 task.prompt 拼进通知", !/t\.prompt/.test(notifySrc));
-check("正文是中性提示", /他按时醒了，点开看看他想跟你说什么/.test(notifySrc));
-check("标题是 App 名", /title: "栖岛"/.test(notifySrc));
+check("正文是中性提示", /定时任务已到点，打开栖岛执行/.test(notifySrc));
+check("标题是 App 名", /title: "Yisle"/.test(notifySrc));
 
 console.log("三、幂等与撤销");
 check("用 localStorage 记已排 id", /qidao:task-notified/.test(notifySrc));
@@ -56,11 +56,11 @@ check("actions.ts 的 hashId 用同一套算法", Boolean(actHash));
 
 console.log("五、守护进程真的接上了");
 check("task-daemon 导入了 syncTaskNotifications", /import \{ syncTaskNotifications \} from "@\/lib\/task-notify"/.test(daemonSrc));
-check("挂载时先同步一次", /sync\(\);\s*\n\s*const unsub = useApp\.subscribe/.test(daemonSrc));
-check("任务变化会立刻重排（subscribe）", /useApp\.subscribe\(\(\) => sync\(\)\)/.test(daemonSrc));
-check("签名比对短路，避免每次 store 变动都重排", /if \(sig === lastSig\) return;/.test(daemonSrc));
-check("签名里含 enabled / time / at（改了时间会重排）", /t\.enabled \? 1 : 0/.test(daemonSrc) && /t\.time \?\? ""/.test(daemonSrc));
-check("tick 立即跑一次（点通知打开 App 就能补发）", /void tick\(\);\s*\n\s*const id = window\.setInterval/.test(daemonSrc));
+check("挂载时先同步一次", /sync\(\);\s*const unsubscribe = useApp\.subscribe\(sync\)/.test(daemonSrc));
+check("关闭通知后撤销任务提醒", /settings\.notifications[\s\S]*tasks\.filter/.test(daemonSrc));
+check("只把用户定时任务交给安卓", /task\.notify && !isSystemWake\(task\)/.test(daemonSrc));
+check("改时间会重排", /JSON\.stringify\(reminders\.map/.test(daemonSrc));
+check("回到前台立即查任务", /subscribeWakeForeground\(\(\) => void tick\(\)\)/.test(daemonSrc));
 
 console.log("");
 if (fails.length) {

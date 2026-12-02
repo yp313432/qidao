@@ -1,148 +1,48 @@
-/**
- * Native wake policy regression tests. Run with Node + Java 21 (no Android SDK).
- * Executes the production decision/tick preflight and AlarmManager scheduling code
- * on the JVM with in-memory Android boundaries; does not test device delivery.
- */
+/** Regression checks for removing the legacy Android AI worker and its local data. */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 
-const root = "android/app/src/main/java/com/yanping/qidao/";
-const read = (name) => readFileSync(root + name + ".java", "utf8");
-const stripImports = (s) => s.replace(/^package .*;\s*/m, "").replace(/^import .*;\s*/gm, "");
-const engine = read("WakeEngine");
-const tickStart = engine.indexOf("  static Outcome tick(Context ctx)");
-const tickEnd = engine.indexOf("    String prompt = buildSystemPrompt", tickStart);
-const headEnd = engine.indexOf("  private static String postChat");
-assert.ok(headEnd > 0 && tickStart > headEnd && tickEnd > tickStart);
-// Keep the actual production gate ordering; stop immediately before HTTP work.
-const enginePolicy = stripImports(engine.slice(0, headEnd)) +
-  engine.slice(tickStart, tickEnd) + '    return new Outcome("ready", false, false);\n  }\n}\n';
-const constants = [...read("WakePrefs").matchAll(/static final String \w+ = "[^"]*";/g)].map((m) => m[0]).join("\n");
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const native = "./android/app/src/main";
+const java = `${native}/java/com/yanping/qidao`;
+const manifest = read(`${native}/AndroidManifest.xml`);
+const cleanup = read(`${java}/WakeReceiver.java`);
 
-const harness = `
-import java.util.*;
-import java.text.SimpleDateFormat;
+assert.match(manifest, /\.WakeReceiver[\s\S]*?MY_PACKAGE_REPLACED/);
+assert.doesNotMatch(manifest, /\.WakeService|com\.yanping\.qidao\.WAKE_TICK/);
+assert.match(cleanup, /LEGACY_PREFS = "com\.yanping\.qidao\.wake"/);
+assert.match(cleanup, /LEGACY_ALARM_ID = 7301/);
+assert.match(cleanup, /FLAG_NO_CREATE/);
+assert.match(cleanup, /manager\.cancel\(alarm\)/);
+assert.match(cleanup, /deleteSharedPreferences\(LEGACY_PREFS\)/);
+assert.match(read(`${java}/MainActivity.java`), /WakeReceiver\.clearLegacyWake\(this\)/);
+assert.doesNotMatch(cleanup, /HttpURLConnection|startService|putString|getSharedPreferences/);
 
-class NativeWakeRegression {
-  static final Context ctx = new Context();
-  static void check(boolean ok, String name) {
-    if (!ok) throw new AssertionError(name);
-    System.out.println("PASS " + name);
-  }
-  static void config() {
-    WakePrefs.values.clear();
-    WakePrefs.put(ctx, WakePrefs.ENABLED, "1");
-    WakePrefs.put(ctx, WakePrefs.BASE_URL, "https://example.invalid/v1");
-    WakePrefs.put(ctx, WakePrefs.API_KEY, "test-key");
-    WakePrefs.put(ctx, WakePrefs.MODEL, "test-model");
-    WakePrefs.put(ctx, WakePrefs.QUIET_START, "0");
-    WakePrefs.put(ctx, WakePrefs.QUIET_END, "0");
-  }
-  public static void main(String[] args) {
-    config();
-    check("ready".equals(WakeEngine.tick(ctx).what), "first background wake reaches HTTP boundary");
-    check(WakePrefs.numLong(ctx, WakePrefs.LAST_WAKE_MS, 0) > 0, "wake timestamp is recorded");
-    check(WakeEngine.tick(ctx).what.contains("离上次太近"), "immediate second wake is throttled");
-    config();
-    WakePrefs.putLong(ctx, WakePrefs.LAST_WAKE_MS, System.currentTimeMillis() - 41 * 60000L);
-    check("ready".equals(WakeEngine.tick(ctx).what), "wake after minimum gap can generate");
-    config();
-    WakePrefs.putLong(ctx, WakePrefs.LAST_SPOKE_AT, System.currentTimeMillis());
-    check(WakeEngine.tick(ctx).what.contains("离上次太近"), "JS runner speech shares throttle");
-    config();
-    WakePrefs.putLong(ctx, WakePrefs.BUSY_UNTIL, System.currentTimeMillis() + 60000);
-    check(WakeEngine.tick(ctx).what.contains("他说自己在忙"), "busy policy still prevents requests");
-    config();
-    int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-    WakePrefs.put(ctx, WakePrefs.QUIET_START, String.valueOf(hour));
-    WakePrefs.put(ctx, WakePrefs.QUIET_END, String.valueOf((hour + 1) % 24));
-    check(WakeEngine.tick(ctx).what.contains("安静"), "quiet hours still prevent requests");
-    config();
-    WakePrefs.put(ctx, WakePrefs.SPOKE_DAY, WakeEngine.jsDayKey(new Date()));
-    WakePrefs.put(ctx, WakePrefs.SPOKE_DAY_COUNT, "8");
-    check(WakeEngine.tick(ctx).what.contains("今天说够"), "daily limit still prevents requests");
-    config();
-    WakePrefs.put(ctx, WakePrefs.ENABLED, "0");
-    check(WakeEngine.tick(ctx).what.contains("没打开"), "disabled wake does not request");
+assert.match(manifest, /android:fullBackupContent="@xml\/backup_rules"/);
+assert.match(manifest, /android:dataExtractionRules="@xml\/data_extraction_rules"/);
+const legacyFile = /domain="sharedpref" path="com\.yanping\.qidao\.wake\.xml"/g;
+assert.equal([...read(`${native}/res/xml/backup_rules.xml`).matchAll(legacyFile)].length, 1);
+assert.equal([...read(`${native}/res/xml/data_extraction_rules.xml`).matchAll(legacyFile)].length, 2);
 
-    config();
-    long earlier = System.currentTimeMillis() + 5 * 60000;
-    WakePrefs.putLong(ctx, WakePrefs.NEXT_AT_MS, earlier);
-    for (int n = 0; n < 20; n++) {
-      check(WakeAlarm.schedule(ctx) == earlier, "context sync preserves earlier alarm " + n);
-    }
-    check(ctx.alarm.at == earlier, "system alarm matches stored next wake");
-    WakePrefs.putLong(ctx, WakePrefs.NEXT_AT_MS, System.currentTimeMillis() - 1);
-    check(WakeAlarm.schedule(ctx) > System.currentTimeMillis(), "expired alarm advances");
-    WakePrefs.put(ctx, WakePrefs.MODEL, "");
-    check(WakeAlarm.schedule(ctx) == 0 && ctx.alarm.at == 0, "missing model cancels alarm");
-    config();
-    ctx.alarm.fail = true;
-    check(WakeAlarm.schedule(ctx) == 0 && WakePrefs.numLong(ctx, WakePrefs.NEXT_AT_MS, -1) == 0,
-        "failed schedule does not report a future alarm");
-  }
+for (const path of [`${java}/WakeEngine.java`, `${java}/WakeBridgePlugin.java`, "./public/runners/wake.js",
+  "./src/routes/api/wake.ts", "./src/routes/api/push/key.ts", "./src/routes/api/push/subscribe.ts"]) {
+  assert.equal(existsSync(new URL(path, import.meta.url)), false, path);
 }
+for (const path of ["./package.json", "./package-lock.json", "./capacitor.config.ts",
+  "./android/capacitor.settings.gradle", "./android/app/capacitor.build.gradle"]) {
+  assert.doesNotMatch(read(path), /BackgroundRunner|capacitor.background-runner/, path);
+}
+assert.match(manifest, /\.AlarmReceiver/);
+assert.doesNotMatch(read("./src/routeTree.gen.ts"), /\/api\/(?:wake|push\/)/);
+assert.match(read("./public/sw.js"), /addEventListener\("notificationclick"/);
 
-class TextUtils { static boolean isEmpty(String s) { return s == null || s.isEmpty(); } }
-class Context {
-  static final String ALARM_SERVICE = "alarm";
-  final AlarmManager alarm = new AlarmManager();
-  Object getSystemService(String service) { return alarm; }
-}
-class Intent {
-  Intent(Context c, Class<?> cls) {}
-  void setAction(String action) {}
-}
-class PendingIntent {
-  static final int FLAG_UPDATE_CURRENT = 1, FLAG_IMMUTABLE = 2;
-  static PendingIntent getBroadcast(Context c, int req, Intent i, int flags) { return new PendingIntent(); }
-}
-class Build {
-  static class VERSION { static final int SDK_INT = 36; }
-  static class VERSION_CODES { static final int M = 23, S = 31; }
-}
-class AlarmManager {
-  static final int RTC_WAKEUP = 0;
-  long at;
-  boolean fail;
-  boolean canScheduleExactAlarms() { return true; }
-  void setExactAndAllowWhileIdle(int type, long time, PendingIntent pi) {
-    if (fail) throw new SecurityException("test");
-    at = time;
-  }
-  void setAndAllowWhileIdle(int t, long at, PendingIntent pi) { setExactAndAllowWhileIdle(t, at, pi); }
-  void setExact(int t, long at, PendingIntent pi) { setExactAndAllowWhileIdle(t, at, pi); }
-  void cancel(PendingIntent pi) { at = 0; }
-}
-class WakeReceiver {}
-class WakePrefs {
-  ${constants}
-  static final Map<String, String> values = new HashMap<>();
-  static String str(Context ctx, String k) { return values.getOrDefault(k, ""); }
-  static void put(Context ctx, String k, String v) { values.put(k, v); }
-  static void putLong(Context ctx, String k, long v) { put(ctx, k, String.valueOf(v)); }
-  static long numLong(Context ctx, String k, long fallback) {
-    try { return Long.parseLong(str(ctx, k)); } catch (Exception e) { return fallback; }
-  }
-  static int num(Context ctx, String k, int fallback) { return (int) numLong(ctx, k, fallback); }
-}
-${enginePolicy}
-${stripImports(read("WakeAlarm"))}
-`;
+const background = read(`${java}/BackgroundAutonomyJob.java`);
+assert.match(manifest, /\.BackgroundAutonomyJob[\s\S]*?android\.permission\.BIND_JOB_SERVICE/);
+assert.match(background, /TimeUnit\.HOURS\.toMillis\(2\)/);
+assert.match(background, /getBoolean\("enabled", false\)/);
+assert.match(background, /scheduler\.cancel\(JOB_ID\);[\s\S]*?stopRunning\(\)/);
+assert.match(background, /if \(webView == null\) return false/);
+assert.match(background, /"idle"\.equals\(outcome\)[\s\S]*?putBoolean\("force_next", "idle"\.equals\(outcome\)\)/);
+assert.doesNotMatch(background, /https?:|customApiKey|startActivity/);
 
-const dir = mkdtempSync(join(tmpdir(), "qidao-native-wake-"));
-try {
-  const file = join(dir, "NativeWakeRegression.java");
-  writeFileSync(file, harness);
-  const status = await new Promise((resolve, reject) => {
-    const child = spawn("java", [file], { stdio: "inherit" });
-    child.on("error", reject);
-    child.on("close", resolve);
-  });
-  assert.equal(status, 0, "native wake regression checks failed");
-} finally {
-  rmSync(dir, { recursive: true, force: true });
-}
+console.log("Android backend cleanup, backup exclusion and local alarm contract verified.");

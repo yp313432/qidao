@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatGptPlanAvailable, chatGptPlanCatalogPatch, chatModelSelection, getChatGptPlan, readChatGptPlanStatus } from "./chatgpt-plan.ts";
+import { chatGptPlanAvailable, chatGptPlanCatalogPatch, chatModelSelection, chatRequestUpstream, getChatGptPlan, hasConfiguredChatUpstream, readChatGptPlanStatus } from "./chatgpt-plan.ts";
 
 test("the real Android Capacitor proxy stays synchronous and reads local sign-in status", async () => {
   const root = globalThis as typeof globalThis & Record<string, unknown>;
@@ -41,6 +41,16 @@ test("the real Android Capacitor proxy stays synchronous and reads local sign-in
       models: [{ id: "claude", label: "claude" }, { id: "other", label: "other" }],
     });
     assert.equal(chatGptPlanCatalogPatch(catalog, "unavailable").chatGptPlanModel, "gpt");
+
+    const withCustomKey = { ...patched, customBaseUrl: "https://example.test/v1", customApiKey: "test-key" };
+    assert.deepEqual(chatRequestUpstream(withCustomKey), {
+      chatGptPlanModel: "gpt-fast", upstreamModel: "gpt-fast",
+    });
+    assert.equal(hasConfiguredChatUpstream({ ...patched, customBaseUrl: "", customApiKey: "" }), true);
+    assert.equal(hasConfiguredChatUpstream({ ...withCustomKey, chatGptPlanModel: "" }), false);
+    assert.deepEqual(chatRequestUpstream({ ...withCustomKey, chatGptPlanEnabled: false }), {
+      customBaseUrl: "https://example.test/v1", customApiKey: "test-key", upstreamModel: "claude",
+    });
 
     freezeStatus = true;
     await assert.rejects(readChatGptPlanStatus(10), /读取本机 ChatGPT 授权超时/);
