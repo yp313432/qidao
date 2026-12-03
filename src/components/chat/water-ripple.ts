@@ -4,8 +4,6 @@ type Drop = {
   x: number;
   y: number;
   start: number;
-  trail: boolean;
-  duration: number;
   profile: Float32Array;
   light: Float32Array;
   angle: number;
@@ -19,8 +17,65 @@ type Drop = {
 
 type Point = { clientX: number; clientY: number };
 
-const maxRadius = 142;
+type Position = { x: number; y: number };
+
+type WakeSegment = {
+  from: Position;
+  to: Position;
+  start: number;
+  end: number;
+};
+
+type PreparedSegment = {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  inverseLengthSquared: number;
+  ageFrom: number;
+  ageTo: number;
+  radiusSquared: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+};
+
+type WaveSample = { shift: number; light: number };
+
+const tapDuration = 1.62;
+const wakeDuration = 1.48;
+const tapSpeed = 106;
+const wakeSpeed = 101;
+const crestCount = 7;
+const maxTapReach = Math.ceil(tapSpeed * tapDuration) + 15;
 const maxDrops = 4;
+const maxWakeSegments = 18;
+
+function sampleWave(
+  sample: WaveSample,
+  radius: number,
+  travel: number,
+  spacing: number,
+  halfWidth: number,
+  strength: number,
+) {
+  // The crests are narrower than their spacing, so only the nearest one can contribute.
+  const crest = Math.round((travel - radius) / spacing);
+  const front = travel - crest * spacing;
+  const band = (radius - front) / halfWidth;
+  if (crest < 0 || crest >= crestCount || front <= 0 || Math.abs(band) >= 1) {
+    sample.shift = 0;
+    sample.light = 0;
+    return;
+  }
+  const envelope = 1 - band * band;
+  const amplitude = (1 - crest * 0.09) * Math.min(1, front / 24) * strength;
+  const lightFace = Math.max(0, 1 - Math.abs(band - 0.31) / 0.53);
+  const shadowFace = Math.max(0, 1 - Math.abs(band + 0.37) / 0.58);
+  sample.shift = band * envelope * envelope * amplitude * 3.5;
+  sample.light = (lightFace ** 2 - shadowFace ** 2 * 0.68) * amplitude;
+}
 
 export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) {
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -30,11 +85,13 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
   artwork.src = "/decor/solid-chat-water.webp";
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const drops: Drop[] = [];
+  const wake: WakeSegment[] = [];
+  const sample: WaveSample = { shift: 0, light: 0 };
   let frame: ImageData | undefined;
   let background: Uint8ClampedArray | undefined;
   let animation = 0;
   let gesture:
-    | { id: number; x: number; y: number; at: number; from: Point; last: number; dragging: boolean }
+    | { id: number; origin: Point; at: number; from: Point; last: number; dragging: boolean }
     | undefined;
 
   function prepareFrame(width: number, height: number) {
@@ -60,59 +117,79 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
 
   function prepareWave(drop: Drop, now: number, scale: number, frame: ImageData) {
     const age = Math.max(0, (now - drop.start) / 1000);
-    const travel = age * (drop.trail ? 95 : 104);
-    const reach = Math.min(maxRadius, travel + 15);
-    const release = Math.min(1, (drop.duration - age) / 0.32) * Math.min(1, age / 0.085);
-    const rebound =
-      (drop.trail ? 4 : 7) * Math.sin(age * 16 + 0.55) * Math.exp(-6 * age) * release;
-    const spacing = drop.trail ? 15 : 18;
-    const halfWidth = drop.trail ? 5.5 : 6.5;
+    const travel = age * tapSpeed;
+    const reach = travel + 15;
+    const release = Math.min(1, (tapDuration - age) / 0.35) * Math.min(1, age / 0.085);
+    const rebound = 7 * Math.sin(age * 16 + 0.55) * Math.exp(-6 * age) * release;
 
-    // Leave clear water between the narrow crests, even as the waves overlap on a swipe.
     for (let radius = 0; radius <= Math.ceil(reach) + 1; radius++) {
       const centre = radius / 19;
       const press = rebound * centre * Math.exp(-centre * centre * 0.55);
-      let slope = 0;
-      let reflected = 0;
-      for (let crest = 0; crest < 5; crest++) {
-        const front = travel - crest * spacing;
-        if (front <= 0) break;
-        const band = (radius - front) / halfWidth;
-        if (Math.abs(band) >= 1) continue;
-        const envelope = 1 - band * band;
-        const strength = (1 - crest * 0.12) * Math.min(1, front / 24);
-        slope += band * envelope * envelope * strength * 3.5;
-        const lightFace = Math.max(0, 1 - Math.abs(band - 0.31) / 0.53);
-        const shadowFace = Math.max(0, 1 - Math.abs(band + 0.37) / 0.58);
-        reflected += (lightFace ** 2 - shadowFace ** 2 * 0.68) * strength;
-      }
-      const edge = Math.min(1, Math.max(0, (reach - radius) / 8));
-      const wave = edge * release * Math.min(1, radius / 22) * Math.exp(-0.35 * age);
-      drop.profile[radius] = (press * edge + slope * wave * (drop.trail ? 7 : 10)) * scale;
-      drop.light[radius] = reflected * wave * (drop.trail ? 0.2 : 0.27);
+      const edge = Math.max(0, Math.min(1, (reach - radius) / 8));
+      const strength = edge * release * Math.min(1, radius / 22) * Math.exp(-0.35 * age);
+      sampleWave(sample, radius, travel, 18, 6.5, strength);
+      drop.profile[radius] = (press * edge + sample.shift * 10) * scale;
+      drop.light[radius] = sample.light * 0.27;
     }
     drop.cx = drop.x * frame.width;
     drop.cy = drop.y * frame.height;
     drop.reach = reach;
-    drop.extent = (reach + 16) * scale;
+    drop.extent = (reach * 1.18 + 9) * scale;
     drop.extentSquared = drop.extent * drop.extent;
-    drop.tilt = Math.sin(age * 5 + drop.angle) * 3;
+    drop.tilt = Math.sin(age * 3 + drop.angle);
   }
 
-  function refract(scale: number, frame: ImageData, background: Uint8ClampedArray) {
-    const { width, height, data } = frame;
-    const left = Math.max(0, Math.floor(Math.min(...drops.map((drop) => drop.cx - drop.extent))));
-    const right = Math.min(
-      width - 1,
-      Math.ceil(Math.max(...drops.map((drop) => drop.cx + drop.extent))),
-    );
-    const top = Math.max(0, Math.floor(Math.min(...drops.map((drop) => drop.cy - drop.extent))));
-    const bottom = Math.min(
-      height - 1,
-      Math.ceil(Math.max(...drops.map((drop) => drop.cy + drop.extent))),
-    );
+  function prepareWake(now: number, scale: number, frame: ImageData): PreparedSegment[] {
+    return wake.map((segment) => {
+      const x = segment.from.x * frame.width;
+      const y = segment.from.y * frame.height;
+      const vx = segment.to.x * frame.width - x;
+      const vy = segment.to.y * frame.height - y;
+      const ageFrom = (now - segment.start) / 1000;
+      const margin = (Math.min(wakeDuration, ageFrom) * wakeSpeed + 22) * scale;
+      return {
+        x, y, vx, vy, ageFrom,
+        inverseLengthSquared: 1 / Math.max(0.001, vx * vx + vy * vy),
+        ageTo: (now - segment.end) / 1000,
+        radiusSquared: margin * margin,
+        left: x + Math.min(0, vx) - margin,
+        right: x + Math.max(0, vx) + margin,
+        top: y + Math.min(0, vy) - margin,
+        bottom: y + Math.max(0, vy) + margin,
+      };
+    });
+  }
 
+  function refract(
+    scale: number,
+    frame: ImageData,
+    background: Uint8ClampedArray,
+    segments: PreparedSegment[],
+  ) {
+    const { width, height, data } = frame;
+    const left = Math.max(0, Math.floor(Math.min(
+      ...drops.map((drop) => drop.cx - drop.extent),
+      ...segments.map((segment) => segment.left),
+    )));
+    const right = Math.min(width - 1, Math.ceil(Math.max(
+      ...drops.map((drop) => drop.cx + drop.extent),
+      ...segments.map((segment) => segment.right),
+    )));
+    const top = Math.max(0, Math.floor(Math.min(
+      ...drops.map((drop) => drop.cy - drop.extent),
+      ...segments.map((segment) => segment.top),
+    )));
+    const bottom = Math.min(height - 1, Math.ceil(Math.max(
+      ...drops.map((drop) => drop.cy + drop.extent),
+      ...segments.map((segment) => segment.bottom),
+    )));
+
+    const rowSegments: PreparedSegment[] = [];
     for (let y = top; y <= bottom; y++) {
+      rowSegments.length = 0;
+      for (const segment of segments) {
+        if (y >= segment.top && y <= segment.bottom) rowSegments.push(segment);
+      }
       for (let x = left; x <= right; x++) {
         let moveX = 0;
         let moveY = 0;
@@ -126,9 +203,12 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
           const nx = dx / Math.max(1, distance);
           const ny = dy / Math.max(1, distance);
           const radius = distance / scale;
-          const bend =
-            (4 * (nx * nx - ny * ny) + 5 * nx * ny + drop.tilt * ny) * Math.min(1, radius / 48);
-          const rad = Math.max(0, radius + bend);
+          // Vary the shape with angle and radius so the fronts don't share a circular outline.
+          const skew = nx * nx - ny * ny;
+          const lobe = (4 * nx * nx - 3) * nx;
+          const bend = radius * (0.07 * skew + 0.07 * lobe * drop.tilt - 0.10 * nx * ny)
+            + 5 * ny * Math.sin(radius * 0.055 + drop.angle);
+          const rad = Math.max(0, radius + bend * Math.min(1, radius / 36));
           if (rad >= drop.reach) continue;
           const index = Math.floor(rad);
           const mix = rad - index;
@@ -138,6 +218,47 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
           const sideways = shift * 0.21 * (nx - ny);
           moveX += nx * shift - ny * sideways;
           moveY += ny * shift + nx * sideways;
+        }
+
+        // Sample the closest point on the swipe itself. Adjacent segments share endpoint
+        // positions and times, so a straight swipe creates one wake that bends at turns.
+        let nearestSq = Infinity;
+        let dx = 0;
+        let dy = 0;
+        let age = 0;
+        for (const segment of rowSegments) {
+          if (x < segment.left || x > segment.right) continue;
+          const px = x - segment.x;
+          const py = y - segment.y;
+          const along = Math.min(1, Math.max(0,
+            (px * segment.vx + py * segment.vy) * segment.inverseLengthSquared,
+          ));
+          const offsetX = px - along * segment.vx;
+          const offsetY = py - along * segment.vy;
+          const distanceSq = offsetX * offsetX + offsetY * offsetY;
+          if (distanceSq >= nearestSq || distanceSq >= segment.radiusSquared) continue;
+          nearestSq = distanceSq;
+          dx = offsetX;
+          dy = offsetY;
+          age = segment.ageFrom + along * (segment.ageTo - segment.ageFrom);
+        }
+        if (age > 0 && age < wakeDuration && nearestSq > 0) {
+          const distance = Math.sqrt(nearestSq);
+          const radius = distance / scale;
+          const travel = age * wakeSpeed;
+          if (radius <= travel + 21) {
+            const anchorX = (x - dx) / scale;
+            const anchorY = (y - dy) / scale;
+            const warp = 8 * Math.sin(anchorX * 0.043 + anchorY * 0.032 + radius * 0.052)
+              + 4 * Math.sin(anchorY * 0.094 - anchorX * 0.039 - radius * 0.071)
+              + 4 * (dx - dy) / distance;
+            const rad = Math.max(0, radius + warp * Math.min(1, radius / 24));
+            const release = Math.min(1, (wakeDuration - age) / 0.30, age / 0.08);
+            sampleWave(sample, rad, travel, 16, 5.5, release * Math.min(1, radius / 18));
+            moveX += dx / distance * sample.shift * 7 * scale;
+            moveY += dy / distance * sample.shift * 7 * scale;
+            light += sample.light * 0.18 * (0.82 - dy / distance * 0.25);
+          }
         }
 
         const movement = Math.abs(moveX) + Math.abs(moveY);
@@ -170,10 +291,14 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
   function draw(now: number) {
     animation = 0;
     for (let index = drops.length - 1; index >= 0; index--) {
-      if (now - drops[index].start >= drops[index].duration * 1000) drops.splice(index, 1);
+      if (now - drops[index].start >= tapDuration * 1000) drops.splice(index, 1);
     }
-    if (!drops.length || document.hidden || !canvas.isConnected) {
+    for (let index = wake.length - 1; index >= 0; index--) {
+      if (now - wake[index].end >= wakeDuration * 1000) wake.splice(index, 1);
+    }
+    if ((!drops.length && !wake.length) || document.hidden || !canvas.isConnected) {
       drops.length = 0;
+      wake.length = 0;
       canvas.hidden = true;
       return;
     }
@@ -184,28 +309,41 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
     if (!frame || !background) return;
     frame.data.fill(0);
     for (const drop of drops) prepareWave(drop, now, scale, frame);
-    refract(scale, frame, background);
+    refract(scale, frame, background, prepareWake(now, scale, frame));
     context.putImageData(frame, 0, 0);
     animation = requestAnimationFrame(draw);
   }
 
-  function addRipple(point: Point, trail: boolean) {
-    if (!artwork.naturalWidth || document.hidden ||
-      !splashMotionEnabled(document.documentElement.dataset.motion, reducedMotion.matches)) return;
+  function canAnimate() {
+    return artwork.naturalWidth && !document.hidden &&
+      splashMotionEnabled(document.documentElement.dataset.motion, reducedMotion.matches);
+  }
+
+  function normalize(point: Point, bounds: DOMRect): Position {
+    return {
+      x: (point.clientX - bounds.left) / bounds.width,
+      y: (point.clientY - bounds.top) / bounds.height,
+    };
+  }
+
+  function show() {
+    canvas.hidden = false;
+    if (!animation) animation = requestAnimationFrame(draw);
+  }
+
+  function addRipple(point: Point) {
+    if (!canAnimate()) return;
     const bounds = host.getBoundingClientRect();
-    const x = (point.clientX - bounds.left) / bounds.width;
-    const y = (point.clientY - bounds.top) / bounds.height;
+    if (!bounds.width || !bounds.height) return;
+    const { x, y } = normalize(point, bounds);
     if (x < 0 || x > 1 || y < 0 || y > 1) return;
     if (drops.length === maxDrops) drops.shift();
-    const now = performance.now();
     drops.push({
       x,
       y,
-      start: now - 76,
-      trail,
-      duration: trail ? 1.06 : 1.22,
-      profile: new Float32Array(maxRadius + 2),
-      light: new Float32Array(maxRadius + 2),
+      start: performance.now() - 68,
+      profile: new Float32Array(maxTapReach + 2),
+      light: new Float32Array(maxTapReach + 2),
       angle: x * 9 + y * 4,
       cx: 0,
       cy: 0,
@@ -214,48 +352,45 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
       extentSquared: 0,
       tilt: 0,
     });
-    canvas.hidden = false;
-    if (!animation) animation = requestAnimationFrame(draw);
+    show();
   }
 
   function start(id: number, point: Point, at: number, target: EventTarget | null) {
-    if (
-      target instanceof Element &&
-      target.closest("button, input, textarea, a, [contenteditable]")
-    )
+    gesture = undefined;
+    if (target instanceof Element && target.closest("button, input, textarea, a, [contenteditable]"))
       return;
-    gesture = {
-      id,
-      x: point.clientX,
-      y: point.clientY,
-      at,
-      from: point,
-      last: at,
-      dragging: false,
-    };
+    gesture = { id, origin: point, at, from: point, last: performance.now() - 32, dragging: false };
   }
 
-  function move(id: number, point: Point, at: number) {
+  function move(id: number, point: Point, flush = false) {
     if (!gesture || gesture.id !== id) return;
-    if (!gesture.dragging && Math.hypot(point.clientX - gesture.x, point.clientY - gesture.y) <= 10)
-      return;
+    const distance = Math.hypot(point.clientX - gesture.from.clientX,
+      point.clientY - gesture.from.clientY);
+    if (distance < (gesture.dragging ? (flush ? 1 : 17) : 10)) return;
+    const wasDragging = gesture.dragging;
     gesture.dragging = true;
-    const distance = Math.hypot(
-      point.clientX - gesture.from.clientX,
-      point.clientY - gesture.from.clientY,
-    );
-    if (distance < 24 || (at - gesture.last < 115 && distance < 64)) return;
-    addRipple(point, true);
+    const now = performance.now() - 32;
+    if (wasDragging && !flush && now - gesture.last < 30 && distance < 36) return;
+    const from = gesture.from;
+    const start = wasDragging ? Math.max(gesture.last, now - 120) : now - Math.min(80, distance * 1.2);
     gesture.from = point;
-    gesture.last = at;
+    gesture.last = now;
+    if (!canAnimate()) return;
+    const bounds = host.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    if (wake.length === maxWakeSegments) wake.shift();
+    wake.push({ from: normalize(from, bounds), to: normalize(point, bounds), start, end: now });
+    show();
   }
 
   function finish(id: number, point: Point, at: number) {
     if (!gesture || gesture.id !== id) return;
-    if (gesture.dragging || Math.hypot(point.clientX - gesture.x, point.clientY - gesture.y) > 10) {
-      move(id, point, at);
+    const travel = Math.hypot(point.clientX - gesture.origin.clientX,
+      point.clientY - gesture.origin.clientY);
+    if (gesture.dragging || travel >= 10) {
+      move(id, point, true);
     } else if (at - gesture.at < 500) {
-      addRipple(point, false);
+      addRipple(point);
     }
     gesture = undefined;
   }
@@ -274,7 +409,7 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
   host.addEventListener(
     "pointermove",
     (event) => {
-      if (event.pointerType !== "touch") move(event.pointerId, event, event.timeStamp);
+      if (event.pointerType !== "touch") move(event.pointerId, event);
     },
     passive,
   );
@@ -309,7 +444,7 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
     "touchmove",
     (event) => {
       for (const point of Array.from(event.changedTouches))
-        move(point.identifier, point, event.timeStamp);
+        move(point.identifier, point);
     },
     passive,
   );
