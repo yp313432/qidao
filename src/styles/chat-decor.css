@@ -1,12 +1,69 @@
 /* 不进入布局的聊天页和抽屉背景。 */
-.solid-chat-paper,
 .paper-drawer {
   --chat-paper-ivory: color-mix(in oklab, var(--aster-bg) 25%, oklch(97% 0.019 68));
 }
 
+.solid-chat-paper,
+.solid-bubble-preview {
+  --k-water-paper: oklch(94% 0.017 358);
+  --k-water-silver: oklch(96% 0.008 356);
+  --k-water-rose: oklch(89% 0.04 352);
+  --k-bubble-me-bg: color-mix(in srgb, oklch(91% 0.035 353) var(--k-solid-bubble-opacity, 92%), transparent);
+  --k-bubble-ai-bg: color-mix(in srgb, oklch(97% 0.018 69) var(--k-solid-bubble-opacity, 92%), transparent);
+  background: var(--k-water-paper) url("/decor/solid-chat-water.webp") center / cover no-repeat;
+}
+
 .solid-chat-paper {
   --chat-topbar-background: transparent;
-  background: var(--chat-paper-ivory) url("/decor/solid-chat.webp") center / 100% 100% no-repeat;
+  isolation: isolate;
+}
+
+.solid-chat-paper .chat-topbar {
+  position: relative;
+  padding-bottom: var(--k-s-5);
+}
+
+.chat-waterline {
+  position: absolute;
+  inset-inline: var(--k-s-4);
+  bottom: var(--k-s-3);
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--k-water-silver) 17% 83%, transparent);
+}
+
+.chat-waterline i {
+  position: absolute;
+  top: 50%;
+  left: 29%;
+  width: 8px;
+  height: 11px;
+  transform: translate(-50%, -50%) rotate(27deg);
+  border-radius: 68% 42% 64% 66% / 76% 46% 66% 61%;
+  border: 1px solid var(--k-water-silver);
+  background: radial-gradient(ellipse at 33% 35%, var(--k-water-silver), transparent 51%), var(--k-water-rose);
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--aster-ink) 21%, transparent);
+}
+
+.chat-waterline i:nth-child(2) {
+  left: 50%;
+  width: 14px;
+  height: 18px;
+  transform: translate(-50%, -50%) rotate(42deg);
+}
+
+.chat-waterline i:last-child {
+  left: 71%;
+  transform: translate(-50%, -50%) rotate(56deg);
+}
+
+.solid-chat-ripple {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .paper-drawer {

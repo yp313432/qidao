@@ -99,7 +99,7 @@ import type {
 } from "./types";
 import { uid } from "./utils";
 import { materialOf, normalizeMaterial } from "./material";
-import { applyChatStyle } from "./chat-style";
+import { applyChatStyle, solidBubbleOpacity } from "./chat-style";
 import { BOARD as GOBANG_BOARD, boardFull, emptyBoard, idx, inb, lineOfFive } from "./gobang";
 
 const defaultSettings: Settings = {
@@ -2172,6 +2172,11 @@ export function applyAppearance(settings: Settings) {
   root.dataset.motion = settings.motion ?? "auto";
   root.dataset.splashMotion = settings.splashMotion ?? "auto";
   applyChatStyle(root, settings.chatStyle, material);
+  if (material === "solid") {
+    root.style.setProperty("--k-solid-bubble-opacity", `${solidBubbleOpacity(settings.solidBubbleOpacity)}%`);
+  } else {
+    root.style.removeProperty("--k-solid-bubble-opacity");
+  }
 
   /**
    * 行星/星环的颜色 —— 跟文字色**独立**。

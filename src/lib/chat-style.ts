@@ -1,5 +1,13 @@
 import type { ChatStyle, ChatSurface, ChatSurfaceStyle, MaterialId } from "./types";
 
+export const SOLID_BUBBLE_OPACITY = 92;
+
+export function solidBubbleOpacity(value: number | undefined): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.min(100, Math.max(0, value))
+    : SOLID_BUBBLE_OPACITY;
+}
+
 export const CHAT_STYLE_CONTROLS = [
   { key: "radius", label: "圆角半径", max: 40, step: 1, unit: "px", liquidOnly: false },
   { key: "border", label: "白边宽度", max: 5, step: 0.1, unit: "px", liquidOnly: false },

@@ -5,6 +5,7 @@ import {
   CHAT_STYLE_CONTROLS,
   CHAT_STYLE_DEFAULTS,
   chatStyleValue,
+  solidBubbleOpacity,
   supportsChatRefraction,
 } from "@/lib/chat-style";
 import { materialOf } from "@/lib/material";
@@ -26,7 +27,7 @@ function ChatStylePreview({
     : "";
 
   return (
-    <div className="k-chat-style-preview" style={{ fontSize }}>
+    <div className={liquid ? "k-chat-style-preview" : "k-chat-style-preview solid-bubble-preview"} style={{ fontSize }}>
       {wallpaper && <img className="k-chat-style-preview__image" src={wallpaper} alt="" />}
       {surface !== "composer" && (
         <>
@@ -53,6 +54,7 @@ export function ChatStyleSettings() {
   const style = settings.chatStyle?.[surface];
   const material = materialOf(settings);
   const liquid = material === "liquid";
+  const showOpacity = !liquid && surface === "bubble";
   const refractionSupported = liquid && supportsChatRefraction();
   const controls = CHAT_STYLE_CONTROLS.filter(({ liquidOnly }) => liquid || !liquidOnly);
   const defaults = CHAT_STYLE_DEFAULTS[material][surface];
@@ -66,6 +68,7 @@ export function ChatStyleSettings() {
     const next = { ...useApp.getState().settings.chatStyle?.[surface] };
     for (const { key } of controls) delete next[key];
     updateStyle(Object.keys(next).length ? next : undefined);
+    if (showOpacity) useApp.getState().patchSettings({ solidBubbleOpacity: undefined });
   }
 
   return (
@@ -87,6 +90,17 @@ export function ChatStyleSettings() {
         </KOpt>
       </KOpts>
       <ChatStylePreview settings={settings} surface={surface} />
+      {showOpacity && (
+        <KSlider
+          label="气泡不透明度"
+          value={solidBubbleOpacity(settings.solidBubbleOpacity)}
+          min={0}
+          max={100}
+          step={1}
+          unit="%"
+          onChange={(value) => useApp.getState().patchSettings({ solidBubbleOpacity: value })}
+        />
+      )}
       {controls.map(({ key, label, max, step, unit }) => (
         <KSlider
           key={key}
@@ -110,7 +124,8 @@ export function ChatStyleSettings() {
         </p>
       )}
       <KButton
-        disabled={!controls.some(({ key }) => style?.[key] !== undefined)}
+        disabled={!controls.some(({ key }) => style?.[key] !== undefined) &&
+          !(showOpacity && settings.solidBubbleOpacity !== undefined)}
         onClick={resetStyle}
       >
         恢复默认

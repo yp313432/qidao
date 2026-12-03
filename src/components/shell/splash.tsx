@@ -15,7 +15,9 @@ import {
 import { lastSplashAt, markSplashPlayed, splashAllowed, SPLASH_PREVIEW_EVENT } from "@/lib/splash-policy";
 import { createSplashGate, type SplashReason } from "@/lib/splash-gate";
 import { watchAppActivity } from "@/lib/app-activity";
+import { isSolid } from "@/lib/material";
 import { useApp } from "@/lib/store";
+import { HeartbeatArt } from "./heartbeat-art";
 
 /*
   开屏：一条线画出人形与花瓶 → 玫瑰绽放 → 墨迹散开 → 手写「waiting for you」。
@@ -55,6 +57,7 @@ export function Splash() {
   const dustRef = useRef<SVGGElement | null>(null);
 
   const motion = useApp(s => s.settings.splashMotion ?? "auto");
+  const heartbeat = useApp(s => isSolid(s.settings));
   const mode = useRef(motion);
   const gate = useRef<ReturnType<typeof createSplashGate> | null>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -93,6 +96,25 @@ export function Splash() {
     if (phase !== "run") return;
     const host = hostRef.current;
     if (!host) return;
+
+    if (heartbeat) {
+      host.querySelector("button")?.focus({ preventScroll: true });
+      let fade: number | undefined;
+      const firstFrame = requestAnimationFrame(() => {
+        if (document.hidden || !host.getBoundingClientRect().width || !gate.current?.presented()) {
+          gate.current?.cancel();
+          return;
+        }
+        fade = window.setTimeout(() => {
+          gate.current?.finish();
+          setPhase("out");
+        }, 2950);
+      });
+      return () => {
+        cancelAnimationFrame(firstFrame);
+        window.clearTimeout(fade);
+      };
+    }
 
     const q = <E extends Element>(sel: string) => host.querySelector<E>(sel);
     const inkStrokes = Array.from(host.querySelectorAll<SVGPathElement>("[data-ink='ink']"));
@@ -234,16 +256,16 @@ export function Splash() {
       window.clearTimeout(watchdog);
       dustLayer?.replaceChildren();
     };
-  }, [phase, run.id]);
+  }, [phase, run.id, heartbeat]);
 
   if (phase === "idle") return null;
 
   return (
-    <div key={run.id} className={phase === "out" ? "k-splash k-splash--out" : "k-splash"} ref={hostRef}
+    <div key={run.id} className={`k-splash${heartbeat ? " k-splash--heartbeat" : ""}${phase === "out" ? " k-splash--out" : ""}`} ref={hostRef}
       role="dialog" aria-modal="true" aria-label="Yisle 开屏动画" data-reason={run.reason}
       onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); skip(); } if (e.key === 'Tab') { e.preventDefault(); e.currentTarget.querySelector('button')?.focus(); } }}>
       <button type="button" className="k-splash__skip" onClick={skip} aria-label="跳过开屏动画">跳过</button>
-      <svg
+      {heartbeat ? <HeartbeatArt /> : <svg
         className="k-splash__art"
         viewBox={`0 0 ${ART_W} ${ART_H}`}
         role="presentation"
@@ -326,7 +348,7 @@ export function Splash() {
             <path fill="currentColor" fillRule="evenodd" d={word.d} />
           </g>
         ))}
-      </svg>
+      </svg>}
     </div>
   );
 }

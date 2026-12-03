@@ -422,6 +422,7 @@ import { stripActionLines, useChatStream } from "@/lib/use-chat";
 import { useActivity } from "@/lib/use-activity";
 import { useStickToBottom } from "@/lib/use-stick-to-bottom";
 import { chatStyleValue } from "@/lib/chat-style";
+import { SolidChatRipple } from "./solid-chat-ripple";
 import { chatFontPx } from "@/lib/ux";
 import { cn, formatClock } from "@/lib/utils";
 import { isSolid, materialOf } from "@/lib/material";
@@ -438,22 +439,6 @@ import { isVerbatimQuote, splitQuote } from "@/lib/quote";
  * 显示时摘出来单独摆一条小灰条（用户 m01498 第 1 条："跟微信那样"）；数据本身不动。
  * 解析/校验在 `src/lib/quote.ts`，小条在 `quote-bar.tsx` —— 用户与 AI 共用一套（用户 m01264）。
  */
-
-/**
- * 纸世界 · Step2 刊头用：电讯行空态的「D+N」——认识第几天。
- * 与玩乐页「同行的日子」（play-hub.tsx daysSince）同一口径：按本地日期算，
- * 没填「认识的日子」就返回 null，不编数字。
- */
-function mastDayCount(dateStr: string): number | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const start = new Date(y!, m! - 1, d!);
-  if (Number.isNaN(start.getTime())) return null;
-  const today = new Date();
-  const a = new Date(start.getFullYear(), start.getMonth(), start.getDate()).getTime();
-  const b = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  return Math.max(0, Math.round((b - a) / 86400000));
-}
 
 export function ChatView() {
   const conversations = useApp((s) => s.conversations);
@@ -550,11 +535,6 @@ export function ChatView() {
     return t ? `${t.name}${s.playing ? " · 播放中" : " · 暂停"}` : "";
   });
 
-  /*
-    纸世界 · Step2 刊头（qidao-docs/纸世界-落地清单.md）：纯色材质下顶部
-    这一行的壳换成「纸刊头」。液态 的渲染路径一个字节不变——
-    新 DOM 只走 solidPaper 分支；.mast-btn 是惰性挂钩类，玻璃下没有样式。
-  */
   const solidPaper = isSolid(settings);
   /* 液态：抽屉换玻璃壳、功能区八条、螃蟹桌宠进对话页、抽屉斜插折角（第 3/4/8/9/10/11 条）。
      判材质只走 materialOf（lib/material.ts 的规矩），纯色下这些 DOM 一份都不渲染。 */
@@ -563,7 +543,6 @@ export function ChatView() {
     activity ? `${activity.label}${activity.detail ? ` · ${activity.detail}` : ""}` : ""
   }${nowPlaying ? `${activity ? " · " : ""}正在听 ${nowPlaying}` : ""}`;
   const hasWire = Boolean(activity || nowPlaying);
-  const togetherDays = mastDayCount(settings.togetherSince);
 
   // 他请求「打开对话列表」时，落到这一页
   const openPanel = useApp((s) => s.openPanel);
@@ -831,6 +810,7 @@ export function ChatView() {
          只认 .lq-skin 下的这个属性 —— 纯色下等于没有）。 */
       data-lq-fold={liquid && menu ? "true" : undefined}
     >
+      {solidPaper && <SolidChatRipple />}
       {/*
         ⚠️ 顶部内边距**故意很小**（2026-11 用户装机后："是我圈起来的那块导航栏给往上稍微
         挪一点点吧，因为空的太大了"）。
@@ -842,63 +822,21 @@ export function ChatView() {
         <button
           type="button"
           aria-label="对话列表"
-          className="mast-btn flex size-11 shrink-0 items-center justify-center"
+          className="flex size-11 shrink-0 items-center justify-center"
           onClick={() => setMenu(true)}
         >
-          {/* 纸世界：目录符 = 三道递减横线（16/11/6，刊物的目录符号）；玻璃材质仍是 lucide Menu */}
-          {solidPaper ? (
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.6}
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <path d="M4 8h16" />
-              <path d="M4 14h11" />
-              <path d="M4 20h6" />
-            </svg>
-          ) : (
-            <Menu className="size-6" strokeWidth={1.6} />
-          )}
+          <Menu className="size-6" strokeWidth={1.6} />
         </button>
 
-        {/*
-          「他现在知道什么」挪到**顶部栏中间**了。
-          用户："把小克现在知道那行字挪到顶边栏吧，不要放在对话框占地方
-                这样显得界面更宽阔一点"
-          放不下就自己往左滚（Ticker），不用点。
-        */}
-        {solidPaper ? (
-          /* 纸刊头·电讯行：「讯」小印 + 等宽小字 + 底部点线；空态是「与他的信笺 · D+认识天数」 */
-          <div className="mast-wire">
-            <span className="mast-stamp" aria-hidden="true">
-              讯
-            </span>
-            {hasWire ? (
-              <Ticker
-                className="mast-wire-ticker min-w-0 flex-1"
-                prefix={`${aiName} 知道`}
-                text={wireText}
-              />
-            ) : (
-              <span className="mast-wire-text">
-                {togetherDays !== null ? `与他的信笺 · D+${togetherDays}` : "与他的信笺"}
-              </span>
-            )}
-          </div>
-        ) : (
-          hasWire && (
-            <Ticker className="min-w-0 flex-1 px-1" prefix={`${aiName} 知道`} text={wireText} />
-          )
+        {!solidPaper && hasWire && (
+          <Ticker className="min-w-0 flex-1 px-1" prefix={`${aiName} 知道`} text={wireText} />
         )}
 
-        <div className="flex shrink-0 items-center">
+        <div className={cn("flex shrink-0 items-center", solidPaper && "ml-auto")}>
           <button
             type="button"
             aria-label="搜索对话内容"
-            className="mast-btn flex size-11 items-center justify-center"
+            className="flex size-11 items-center justify-center"
             onClick={() => {
               setFindOpen((v) => !v);
               if (findOpen) {
@@ -912,7 +850,7 @@ export function ChatView() {
           <button
             type="button"
             aria-label="语音模式"
-            className="mast-btn flex size-11 items-center justify-center"
+            className="flex size-11 items-center justify-center"
             onClick={() => void navigate({ to: "/voice" })}
           >
             <Mic className="size-6" strokeWidth={1.6} />
@@ -920,12 +858,13 @@ export function ChatView() {
           <button
             type="button"
             aria-label="临时对话"
-            className="mast-btn flex size-11 items-center justify-center"
+            className="flex size-11 items-center justify-center"
             onClick={() => useApp.getState().newChat({ incognito: true })}
           >
             <Ghost className="size-6" strokeWidth={1.6} />
           </button>
         </div>
+        {solidPaper && <span className="chat-waterline" aria-hidden="true"><i /><i /><i /></span>}
       </header>
 
       {/* 搜索条：命中数 + 上下切换（像浏览器里那个 2/2） */}

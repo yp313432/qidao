@@ -1,0 +1,183 @@
+.k-splash--heartbeat {
+  --pulse-period: 1.02s;
+  --pulse-start: 0.04s;
+  --splash-ink: oklch(53% 0.086 355);
+  --splash-line: oklch(57% 0.135 358);
+  --splash-ring: oklch(68% 0.115 354);
+  --heart-light: oklch(80% 0.09 358);
+  --heart-dark: oklch(64% 0.137 357);
+  color: var(--splash-ink);
+  background:
+    radial-gradient(ellipse at 50% 46%, oklch(94% 0.023 7), transparent 49%), oklch(98% 0.009 65);
+}
+.splash-art {
+  width: min(100%, 480px);
+  text-align: center;
+  transform: translateY(-3%);
+}
+.heartbeat {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  animation: splash-appear 0.35s ease-out both;
+}
+.heartbeat-ink stop {
+  stop-color: var(--splash-line);
+}
+.heartbeat-ecg {
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  filter: drop-shadow(0 0 1px color-mix(in srgb, white 60%, transparent));
+  animation: heartbeat-draw 1.7s 0.1s linear both;
+}
+.heartbeat-ring,
+.heart-outline,
+.heart-core {
+  transform-origin: 0 0;
+}
+.heartbeat-ring {
+  stroke: var(--splash-ring);
+  stroke-linecap: round;
+  animation: heartbeat-ring var(--pulse-period) calc(var(--pulse-start) + var(--delay)) ease-out
+    infinite both;
+}
+.ring-outer {
+  --delay: 0.25s;
+  --rest: 0.32;
+  --crest: 0.64;
+}
+.ring-middle {
+  --delay: 0.17s;
+  --rest: 0.39;
+  --crest: 0.8;
+}
+.ring-inner {
+  --delay: 0.09s;
+  --rest: 0.56;
+  --crest: 0.95;
+}
+.heart-light {
+  stop-color: var(--heart-light);
+}
+.heart-dark {
+  stop-color: var(--heart-dark);
+}
+.heart-core {
+  animation: heartbeat-core var(--pulse-period) var(--pulse-start) ease-in-out infinite both;
+}
+.heart-outline {
+  stroke: var(--splash-ring);
+  stroke-width: 1.45;
+  animation: heartbeat-outline var(--pulse-period) calc(var(--pulse-start) + var(--delay)) ease-out
+    infinite both;
+}
+.outline-inner {
+  --delay: 0.035s;
+  --rest-scale: 1.11;
+  --peak-scale: 1.26;
+  --rest: 0.8;
+}
+.outline-middle {
+  --delay: 0.09s;
+  --rest-scale: 1.19;
+  --peak-scale: 1.39;
+  --rest: 0.53;
+}
+.outline-outer {
+  --delay: 0.15s;
+  --rest-scale: 1.27;
+  --peak-scale: 1.5;
+  --rest: 0.35;
+}
+.heart-glint {
+  stroke: color-mix(in srgb, white 45%, transparent);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+.splash-wordmark {
+  display: block;
+  margin: 5px 0 0;
+  padding-right: 0.14em;
+  font: italic 450 39px/1.1 var(--font-serif);
+  letter-spacing: 0.07em;
+  animation: splash-wordmark 0.5s 1.78s ease-out both;
+}
+@keyframes splash-appear {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes splash-wordmark {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes heartbeat-core {
+  0%,
+  42%,
+  100% {
+    transform: scale(1);
+  }
+  11% {
+    transform: scale(1.16);
+  }
+  21% {
+    transform: scale(0.96);
+  }
+  31% {
+    transform: scale(1.1);
+  }
+}
+@keyframes heartbeat-outline {
+  0%,
+  58%,
+  100% {
+    transform: scale(var(--rest-scale));
+    opacity: var(--rest);
+  }
+  13% {
+    transform: scale(var(--peak-scale));
+    opacity: 1;
+  }
+  25% {
+    transform: scale(var(--rest-scale));
+    opacity: var(--rest);
+  }
+  36% {
+    transform: scale(calc(var(--rest-scale) + 0.045));
+    opacity: calc(var(--rest) + 0.15);
+  }
+}
+@keyframes heartbeat-ring {
+  0%,
+  100% {
+    transform: scale(0.99) rotate(-2deg);
+    opacity: var(--rest);
+  }
+  22% {
+    transform: scale(1.035) rotate(3deg);
+    opacity: var(--crest);
+  }
+  68% {
+    transform: scale(1.06) rotate(4deg);
+    opacity: var(--rest);
+  }
+}
+@keyframes heartbeat-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}

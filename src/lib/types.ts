@@ -513,6 +513,8 @@ export type Settings = {
    */
   composerTint?: string[];
   chatStyle?: ChatStyle;
+  /** 纯色消息气泡填充的不透明度，0–100。 */
+  solidBubbleOpacity?: number;
   textTone: TextTone;
   textColor: string;
   /**

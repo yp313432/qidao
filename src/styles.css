@@ -15,6 +15,7 @@
 @import "./styles/paper-directories.css";
 @import "./styles/solid-secondary.css";
 @import "./styles/splash.css";
+@import "./styles/heartbeat-splash.css";
 @import "./styles/modes/solid.css";
 @import "./styles/modes/liquid.css";
 @import "./liquid/styles/glass.css";
@@ -344,110 +345,6 @@
   mix-blend-mode: multiply;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='320'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='320' height='320' filter='url(%23n)'/><g stroke='%236b5f52' stroke-width='0.5' fill='none'><path d='M28 44 C110 38 210 52 292 46' stroke-opacity='0.08'/><path d='M40 118 C130 126 220 108 300 122' stroke-opacity='0.06'/><path d='M18 210 C90 198 190 220 280 206' stroke-opacity='0.07'/><path d='M60 268 C150 276 240 258 312 272' stroke-opacity='0.05'/><path d='M120 84 C160 82 200 88 236 84' stroke-opacity='0.09'/><path d='M150 240 C190 236 226 244 260 240' stroke-opacity='0.08'/><path d='M70 160 C100 156 128 162 156 158' stroke-opacity='0.06'/><path d='M210 130 C240 128 270 134 298 130' stroke-opacity='0.05'/><path d='M96 292 C126 288 156 294 186 290' stroke-opacity='0.07'/></g></svg>");
   background-size: 320px 320px;
-}
-
-/* ——— 纸世界 · Step2 刊头（纸刊头 + 双细线 + 垂枝 C） ———
-   2026-11 用户定稿（qidao-docs/纸世界-落地清单.md Step2；概念稿
-   qidao-docs/概念-纸刊头-v1.html + 概念-纸刊头装饰-v1.html 的 C 标本枝）。
-   规格照概念稿，色值换成主题变量：线/墨字用 --aster-ink，纸底用
-   --aster-bg，「讯」印用 --aster-accent。五个控件的 onClick/aria/44px
-   热区一个不动——34px 方钮是 ::before 画的视觉框，热区还是整个 44px。
-   液态玻璃一行不碰：新 DOM 只在 solid 分支渲染（chat-view.tsx），
-   这里的选择器全部锁在 [data-material="solid"]。 */
-
-/* 刊头容器：定位锚 + 自成 stacking context（垂枝 z:-1 画在实底纸上、
-   按钮下面；isolate 不改变它和兄弟层（横幅/抽屉）的相对层序） */
-[data-material="solid"] .chat-topbar {
-  position: relative;
-  isolation: isolate;
-}
-
-/* 目录/找/声/幽：34px 墨线方钮（1px 墨线 28%、9px 圆角、88% 纸底——
-   C 变体给按钮垫纸底，垂枝压在后面也清晰）。图标收到 17px、墨色。 */
-[data-material="solid"] .chat-topbar .mast-btn {
-  position: relative;
-  isolation: isolate;
-  color: var(--aster-ink);
-}
-[data-material="solid"] .chat-topbar .mast-btn::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 5px;
-  border: 1px solid color-mix(in srgb, var(--aster-ink) 28%, transparent);
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--aster-bg) 88%, transparent);
-}
-[data-material="solid"] .chat-topbar .mast-btn > svg {
-  width: 17px;
-  height: 17px;
-}
-
-/* 电讯行：「讯」小印 + 等宽小字 + 底部点线（5px 一循环的墨 25% 点）。 */
-[data-material="solid"] .mast-wire {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  flex: 1 1 0%;
-  padding: 0 4px 6px;
-}
-[data-material="solid"] .mast-wire::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background-image: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--aster-ink) 25%, transparent) 1px,
-    transparent 1px
-  );
-  background-size: 5px 1px;
-  pointer-events: none;
-}
-[data-material="solid"] .mast-stamp {
-  flex: none;
-  width: 19px;
-  height: 19px;
-  display: grid;
-  place-items: center;
-  background: var(--aster-accent);
-  color: var(--aster-ink-fg);
-  border-radius: 3px;
-  font-family: var(--font-serif);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--aster-bg) 90%, transparent);
-}
-/* 电文/空态文案：等宽 9px、墨 66%（非分层样式直接压过 text-subtle/text-[10px]） */
-[data-material="solid"] .mast-wire-ticker span,
-[data-material="solid"] .mast-wire-text {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.5px;
-  color: color-mix(in srgb, var(--aster-ink) 66%, transparent);
-}
-[data-material="solid"] .mast-wire-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* 双细线：刊头与信文的分界（刊头高度的 pb-2 区里，不增高一行 44px）。 */
-[data-material="solid"] .chat-topbar::after {
-  content: "";
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 1px;
-  height: 5px;
-  border-top: 1px solid color-mix(in srgb, var(--aster-ink) 32%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--aster-ink) 12%, transparent);
-  pointer-events: none;
 }
 
 /* ── 纸世界 Step3 补：弹层与思考链的纸卡壳 ──────────────────────
