@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { EditorPage, TextArea, TextInput } from "@/components/tools/editor-page";
 import { useApp } from "@/lib/store";
+import { isSolid } from "@/lib/material";
 
 /**
  * 新建文档的**编辑页**。
@@ -27,7 +28,10 @@ export function DocEditor() {
   function save() {
     if (!canSave) return;
     useApp.getState().saveDoc({ title: title.trim(), content, source: "manual" });
-    void navigate({ to: "/tools" });
+    void navigate({
+      to: "/tools",
+      search: isSolid(useApp.getState().settings) ? { section: "docs" } : {},
+    });
   }
 
   return (

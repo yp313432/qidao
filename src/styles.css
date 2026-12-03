@@ -11,7 +11,8 @@
 @import "./styles/base.css";
 @import "./styles/kit.css";
 @import "./styles/chat-decor.css";
-@import "./styles/tools-paper.css";
+@import "./styles/solid-drawer.css";
+@import "./styles/tool-lights.css";
 @import "./styles/paper-directories.css";
 @import "./styles/solid-secondary.css";
 @import "./styles/splash.css";
@@ -497,9 +498,9 @@
      off         → 不管系统怎么说，都关掉
    用 :not([data-motion="on"]) 而不是加 !important 去盖，规则更干净。 */
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="on"]) :not(.k-splash, .k-splash *),
-  html:not([data-motion="on"]) :not(.k-splash, .k-splash *)::before,
-  html:not([data-motion="on"]) :not(.k-splash, .k-splash *)::after {
+  html:not([data-motion="on"]) :not(.k-splash, .k-splash *, [data-motion-replay], [data-motion-replay] *),
+  html:not([data-motion="on"]) :not(.k-splash, .k-splash *, [data-motion-replay], [data-motion-replay] *)::before,
+  html:not([data-motion="on"]) :not(.k-splash, .k-splash *, [data-motion-replay], [data-motion-replay] *)::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

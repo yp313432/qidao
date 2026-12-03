@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import { createPortal } from "react-dom";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -19,9 +19,10 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { Avatar } from "@/components/shared/avatar";
 import { useDismissable } from "@/lib/dismiss-stack";
-import { isSolid, materialOf } from "@/lib/material";
+import { isSolid } from "@/lib/material";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { SolidChatDrawer, type DrawerPage } from "./solid-chat-drawer";
 
 /**
  * 对话抽屉（侧边栏）。
@@ -52,10 +53,12 @@ export function ChatDrawer({
   onClose,
   rowMenu,
   setRowMenu,
-  onCrabReplay,
+  page,
+  onPage,
 }: {
   open: boolean;
-  onCrabReplay: () => void;
+  page: DrawerPage;
+  onPage: (page: DrawerPage) => void;
   onClose: () => void;
   rowMenu: string | null;
   setRowMenu: (id: string | null) => void;
@@ -66,11 +69,10 @@ export function ChatDrawer({
   const activeId = useApp((s) => s.activeId);
   const settings = useApp((s) => s.settings);
 
-  const liquid = materialOf(settings) === "liquid";
-  const solidPaper = isSolid(settings);
+  const liquid = !isSolid(settings);
 
   // 安卓返回键：抽屉开着时先关抽屉，别去退页（见 lib/dismiss-stack.ts）
-  useDismissable(open, onClose);
+  useDismissable(open && liquid, onClose);
 
   /*
     打开抽屉就预加载这八条入口的页面 chunk（业内做法：可见即预取）。
@@ -119,6 +121,12 @@ export function ChatDrawer({
   ];
 
   if (!open) return null;
+  if (!liquid) {
+    return createPortal(
+      <SolidChatDrawer page={page} onPage={onPage} onClose={onClose} setRowMenu={setRowMenu} />,
+      document.body,
+    );
+  }
 
   return createPortal(
     /*
@@ -134,24 +142,14 @@ export function ChatDrawer({
         aria-label="关闭"
         /* 用户 m01199（实机）："点开侧边栏全糊成一团" —— 液态那层 20% 的遮罩压不住
            底下的聊天文字，透上来跟功能条叠在一起。液态换更深的遮罩（样式在 glass.css）。 */
-        className={cn("absolute inset-0", liquid ? "lq-sheet-scrim" : "bg-fg/20")}
+        className="absolute inset-0 lq-sheet-scrim"
         onClick={onClose}
       />
-      <aside
-        className={cn(
-          "relative z-10 flex h-full w-[84%] max-w-sm flex-col inset-top-75",
-          liquid
-            ? "lq-sheet-scope lq-sheet backdrop-blur-2xl"
-            : cn(
-                "glass-panel",
-                solidPaper && "paper-drawer",
-              ),
-        )}
-      >
+      <aside className="relative z-10 flex h-full w-[84%] max-w-sm flex-col inset-top-75 lq-sheet-scope lq-sheet backdrop-blur-2xl">
         <div className="relative z-10 flex items-center justify-between px-4 pb-3">
           {/* m02943 第 4 条①：「对话」两个字改成**小字分组标题**（不再是 text-lg 的大字），
               下面才是对话列表。纯色那一侧保持原样（用户没让动纯色）。 */}
-          <p className={cn("font-serif text-lg", liquid && "lq-group-head lq-group-head--inline")}>
+          <p className="font-serif text-lg lq-group-head lq-group-head--inline">
             对话
           </p>
           <button type="button" aria-label="关闭" onClick={onClose} className="size-10">
@@ -159,13 +157,7 @@ export function ChatDrawer({
           </button>
         </div>
 
-        <ul
-          className={cn(
-            "relative z-10 min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pt-1",
-            /* 第 9 条：到分界处渐隐（mask 在 liquid/styles/glass.css）。 */
-            liquid && "lq-conv-list",
-          )}
-        >
+        <ul className="relative z-10 min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pt-1 lq-conv-list">
           {conversations.filter((c) => !c.incognito).length === 0 && (
             <li className="px-3 py-8 text-center text-sm text-muted">还没有保存的对话</li>
           )}
@@ -193,7 +185,7 @@ export function ChatDrawer({
                     "k-drawer-conv flex items-center gap-0.5 border border-transparent pr-0.5 pl-3.5",
                     c.id === activeId && "border-line bg-chip",
                     /* 第 10 条：液态下这一列也走图一的玻璃参数（纯色下这个类没样式）。 */
-                    liquid && "lq-conv",
+                    "lq-conv",
                   )}
                   data-active={c.id === activeId ? "true" : undefined}
                 >
@@ -224,34 +216,13 @@ export function ChatDrawer({
             ))}
         </ul>
 
-        {/*
-          下半区两主题**同一套内容**（用户 m00516："照搬"）：
-          · 功能八条直接排在列表界面里（用户："不要新套一层"），顺序固定；
-          · 底栏左边头像 → 设置页；右边「+ 新建对话」，与头像相对。
-          差别只在材质类：液态 lq-*，纯色走普通 Tailwind（下面这份兜底类）。
-        */}
-        <p
-          className={cn(
-            liquid
-              ? "lq-group-head lq-group-head--func"
-              : /* 2026-11-18（m01778）：不再用 11px / 0.22em 那套紧凑参数，
-                   跟液态的 .lq-group-head--func 对齐（12px / 0.14em / 55% 灰）。 */
-                "k-drawer-head",
-          )}
-        >
-          功能
-        </p>
-        <nav aria-label="功能" className={cn("relative z-10 shrink-0", liquid ? "px-3 pt-1" : "k-drawer-nav")}>
+        <p className="lq-group-head lq-group-head--func">功能</p>
+        <nav aria-label="功能" className="relative z-10 shrink-0 px-3 pt-1">
           {drawerFuncs.map(({ label, Icon, go }) => (
             <button
               key={label}
               type="button"
-              className={
-                liquid
-                  ? "lq-func__row"
-                  : /* 46 高 / 13 圆角 / 8 间距 / 14 内边距 / 18 图标 —— 与液态同模 */
-                    "k-drawer-row"
-              }
+              className="lq-func__row"
               onClick={() => {
                 if (!go) return;
                 /*
@@ -263,20 +234,15 @@ export function ChatDrawer({
                 go();
               }}
             >
-              <Icon className={liquid ? "lq-func__ico" : "k-drawer-row__ico"} strokeWidth={1.6} />
+              <Icon className="lq-func__ico" strokeWidth={1.6} />
               <span>{label}</span>
             </button>
           ))}
         </nav>
-        <div
-          className={cn(
-            "relative z-10 flex shrink-0 items-center justify-between gap-2 px-3",
-            liquid ? "lq-sheet-foot" : "k-drawer-foot",
-          )}
-        >
+        <div className="relative z-10 flex shrink-0 items-center justify-between gap-2 px-3 lq-sheet-foot">
           <button
             type="button"
-            className={liquid ? "lq-me min-w-0" : "flex min-w-0 items-center gap-2 px-1 py-1 text-left"}
+            className="lq-me min-w-0"
             onClick={() => {
               // 同上：先关抽屉再导航
               onClose();

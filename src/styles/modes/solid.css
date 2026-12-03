@@ -20,6 +20,14 @@
 */
 
 [data-material="solid"] {
+  --k-water-nav-ink: oklch(30% 0.038 348);
+  --k-water-nav-muted: oklch(46% 0.051 345);
+  --k-water-nav-paper: oklch(99% 0.011 22);
+  --k-water-nav-petal: oklch(94% 0.035 346);
+  --k-water-nav-rose: oklch(82% 0.088 346);
+  --k-water-nav-lilac: oklch(90% 0.04 325);
+  --k-water-nav-cream: oklch(91% 0.028 61);
+  --k-water-nav-silver: oklch(90% 0.014 302);
   --k-health-card-bg: color-mix(in oklab, var(--aster-surface) 96%, var(--aster-accent));
   --k-health-wave: color-mix(in oklab, var(--aster-accent) 62%, var(--aster-fg));
   --k-health-card-rim: var(--k-line-soft);

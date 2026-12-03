@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { EditorPage, Segmented, TextArea, TextInput } from "@/components/tools/editor-page";
 import { useApp } from "@/lib/store";
+import { isSolid } from "@/lib/material";
 import type { McpServer } from "@/lib/types";
 
 type Draft = Omit<McpServer, "id" | "tools" | "status"> & { id?: string };
@@ -24,7 +25,10 @@ export function McpEditor({ id }: { id?: string }) {
       const { id: savedId, ...rest } = draft;
       if (savedId) useApp.getState().patchMcp(savedId, rest);
       else useApp.getState().addMcp({ ...rest, tools: [] });
-      void navigate({ to: "/tools" });
+      void navigate({
+      to: "/tools",
+      search: isSolid(useApp.getState().settings) ? { section: "mcp" } : {},
+    });
     } catch (error) { setProblem((error as Error).message); }
   }
   return <EditorPage title={existing ? "编辑 MCP 服务器" : "添加 MCP 服务器"} onSave={save} canSave={canSave} saveHint={!canSave ? "请填写名称和地址" : undefined}>

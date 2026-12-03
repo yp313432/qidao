@@ -5,6 +5,7 @@ import { requestDrawer } from "@/lib/drawer-request";
 import { registerPageHeader } from "@/lib/header-registry";
 import { materialOf } from "@/lib/material";
 import { backLabelOf, parentOf } from "@/lib/nav-tree";
+import { toolSectionForEditor } from "@/lib/tool-sections";
 import { useApp } from "@/lib/store";
 
 /**
@@ -69,6 +70,14 @@ export function PageHeader({
   const liquid = useApp((s) => materialOf(s.settings) === "liquid");
   const target = to ?? parentOf(pathname) ?? "/";
   const label = backLabel ?? backLabelOf(pathname);
+  const section = !liquid && target === "/tools" ? toolSectionForEditor(pathname) : undefined;
+  const backProps = {
+    "aria-label": label,
+    className: liquid ? "lq-back lq-back--inline" : "flex size-11 shrink-0 items-center justify-center",
+  };
+  const backIcon = (
+    <ChevronLeft className={liquid ? undefined : "size-6"} strokeWidth={liquid ? 1.5 : 1.6} />
+  );
 
   /**
    * 告诉 app-shell："这一页自己有页头，别再补那颗兜底箭头"。
@@ -89,18 +98,15 @@ export function PageHeader({
           → 退回对话页（`/`）时顺手把抽屉拉开（见 lib/drawer-request）。
           → 2026-11-18 起两种主题都这么走：纯色也用同一套侧边栏（用户 m00516「照搬」）。
         */}
-        <Link
-          to={target as never}
-          aria-label={label}
-          className={
-            liquid ? "lq-back lq-back--inline" : "flex size-11 shrink-0 items-center justify-center"
-          }
-          onClick={() => {
+        {section ? (
+          <Link {...backProps} to="/tools" search={{ section }}>{backIcon}</Link>
+        ) : (
+          <Link {...backProps} to={target as never} onClick={() => {
             if (target === "/") requestDrawer();
-          }}
-        >
-          <ChevronLeft className={liquid ? undefined : "size-6"} strokeWidth={liquid ? 1.5 : 1.6} />
-        </Link>
+          }}>
+            {backIcon}
+          </Link>
+        )}
         <h1 className="min-w-0 flex-1 truncate font-serif text-lg font-medium">{title}</h1>
         {right != null && <div className="ml-auto flex shrink-0 items-center">{right}</div>}
       </div>

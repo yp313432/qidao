@@ -1,0 +1,171 @@
+.solid-tool-lights {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  isolation: isolate;
+  color: var(--k-water-nav-ink);
+  background: var(--k-water-nav-petal) url("/decor/tools-pink-plaid.webp") center / cover no-repeat;
+}
+
+.solid-tool-lights h1 {
+  padding-block-start: 5px;
+  text-align: center;
+  font: 42px/1.04 "Yisle Script", "Snell Roundhand", cursive;
+}
+
+.solid-tool-lights > header > div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 92px;
+}
+
+.solid-tool-control {
+  display: flex;
+  min-height: 44px;
+  padding-inline: 6px;
+  align-items: center;
+  gap: 5px;
+  border-radius: 13px;
+  color: var(--k-water-nav-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.solid-tool-control:active { background: var(--k-water-nav-petal); }
+
+.solid-tool-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.solid-tool-ceiling {
+  --star-source: url("/decor/tools-star-ceiling.webp");
+  position: relative;
+  width: min(100%, 440px);
+  aspect-ratio: 865 / 1536;
+  margin-inline: auto;
+}
+
+.solid-tool-ceiling-art, .solid-tool-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.solid-tool-ceiling-art {
+  filter: drop-shadow(0 1px 1px var(--k-water-nav-muted));
+}
+
+.solid-tool-ceiling-art::before, .solid-tool-glow::before, .solid-tool-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  mask: var(--star-source) center / 100% 100% no-repeat;
+  mask-mode: luminance;
+}
+
+.solid-tool-ceiling-art::before {
+  background: linear-gradient(158deg, white, var(--k-water-nav-lilac) 48%, white 77%, var(--k-water-nav-silver));
+}
+
+/* Each clip follows a different star and cord in the supplied image. */
+.solid-tool-ceiling [data-star="http"] {
+  --tool-x: 12%; --tool-y: 54.3%; --star-hit: 61px; --light-end: 54%;
+  --light-crop: polygon(8% 0,12% 0,12.5% 25%,13% 40%,14% 44%,23% 47%,22% 54%,2% 54%,2% 47%,9% 44%,10% 40%,9% 25%);
+}
+
+.solid-tool-ceiling [data-star="mcp"] {
+  --tool-x: 43%; --tool-y: 14.7%; --star-hit: 47px; --light-end: 14.5%;
+  --light-crop: polygon(42% 0,47% 0,46% 6%,51% 11%,48% 14.5%,38% 14.5%,34% 10%,40% 6%);
+}
+
+.solid-tool-ceiling [data-star="skills"] {
+  --tool-x: 68.5%; --tool-y: 35.8%; --star-hit: 43px; --light-end: 35.5%;
+  --light-crop: polygon(68% 0,74% 0,73% 15%,71% 25%,71% 29%,74% 31%,73% 35.5%,63% 35.5%,62% 31%,66% 29%,66% 25%,68% 16%,70% 7%);
+}
+
+.solid-tool-ceiling [data-star="docs"] {
+  --tool-x: 88.2%; --tool-y: 60%; --star-hit: 70px; --light-end: 60%;
+  --light-crop: polygon(87% 0,90% 0,89.5% 28%,89% 39%,90% 49%,98% 52%,97% 60%,78% 60%,78% 52%,86.5% 49%,87.5% 39%,88% 28%);
+}
+
+.solid-tool-glow {
+  z-index: 1;
+  clip-path: var(--light-crop);
+  filter: drop-shadow(0 0 3px white) drop-shadow(0 0 6px white);
+}
+
+.solid-tool-glow::before, .solid-tool-glow::after { background: white; }
+
+.solid-tool-glow::before {
+  clip-path: inset(0 0 calc(100% - var(--light-end)));
+  animation: solid-tool-reveal 1s ease-in-out both;
+}
+
+.solid-tool-glow::after {
+  clip-path: inset(calc(var(--light-end) - 8.5%) 0 calc(100% - var(--light-end)));
+  animation: solid-tool-glow .28s .76s ease-out both;
+}
+
+@keyframes solid-tool-reveal {
+  from { clip-path: inset(0 0 100%); }
+  to { clip-path: inset(0 0 calc(100% - var(--light-end))); }
+}
+
+@keyframes solid-tool-glow {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.solid-tool-fixture {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: var(--tool-y);
+  inset-inline-start: var(--tool-x);
+  translate: -50% 0;
+  display: grid;
+  min-width: 48px;
+  min-height: 38px;
+  padding-inline: 8px;
+  place-items: center;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--k-water-nav-paper) 90%, transparent);
+  color: var(--k-water-nav-ink);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.solid-tool-fixture::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--star-hit)) -5px 0;
+}
+
+.solid-tool-fixture[aria-pressed="true"] {
+  background: white;
+  box-shadow: inset 0 0 0 1px var(--k-water-nav-silver), 0 0 8px white;
+}
+
+.solid-tool-open {
+  position: absolute;
+  z-index: 3;
+  inset-inline: 0;
+  inset-block-end: calc(10px + var(--q-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.solid-tool-open .solid-tool-control {
+  pointer-events: auto;
+  padding-inline: 18px;
+  background: var(--k-water-nav-paper);
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--k-water-nav-muted) 20%, transparent);
+}
+
+.solid-tool-detail {
+  background: var(--k-water-nav-petal) url("/decor/tools-pink-plaid.webp") center / cover no-repeat;
+}

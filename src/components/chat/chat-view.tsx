@@ -411,6 +411,7 @@ import { SummaryLine } from "@/components/chat/summary-line";
 import { SummarySourceDeck } from "@/components/chat/summary-source-deck";
 import { Ticker } from "@/components/chat/ticker";
 import { ChatDrawer } from "@/components/chat/chat-drawer";
+import type { DrawerPage } from "@/components/chat/solid-chat-drawer";
 import { resolveAiName } from "@/lib/branding";
 import { crumb } from "@/lib/breadcrumbs";
 import { greetingFor } from "@/lib/greeting";
@@ -444,13 +445,13 @@ export function ChatView() {
   const conversations = useApp((s) => s.conversations);
   const activeId = useApp((s) => s.activeId);
   const settings = useApp((s) => s.settings);
-  const [menu, setMenu] = useState(false);
+  const [drawerPage, setDrawerPage] = useState<DrawerPage | null>(null);
+  const menu = drawerPage !== null;
   /** 会话列表每行的 ⋯ 菜单（第 3 条：重命名 / 置顶 / 删除 收进一个菜单） */
   const [rowMenu, setRowMenu] = useState<string | null>(null);
   /** **自绘改名对话框**（用户第 7 条：系统那个白底 CANCEL/OK 太不搭） */
   const [renameFor, setRenameFor] = useState<{ id: string; text: string } | null>(null);
   /** 底部弹出的思考链（Claude 那种一层）—— null 表示没打开 */
-  const [crabReplay, setCrabReplay] = useState(0);
   const [thinkSheetId, setThinkSheetId] = useState<string | null>(null);
   const [summarySources, setSummarySources] = useState<{ conversationId: string; ids: string[]; trigger: HTMLButtonElement } | null>(null);
   useEffect(() => setSummarySources(null), [activeId]);
@@ -539,6 +540,10 @@ export function ChatView() {
   /* 液态：抽屉换玻璃壳、功能区八条、螃蟹桌宠进对话页、抽屉斜插折角（第 3/4/8/9/10/11 条）。
      判材质只走 materialOf（lib/material.ts 的规矩），纯色下这些 DOM 一份都不渲染。 */
   const liquid = materialOf(settings) === "liquid";
+  useDismissable(solidPaper && Boolean(rowMenu || renameFor), () => {
+    if (renameFor) setRenameFor(null);
+    else setRowMenu(null);
+  });
   const wireText = `${
     activity ? `${activity.label}${activity.detail ? ` · ${activity.detail}` : ""}` : ""
   }${nowPlaying ? `${activity ? " · " : ""}正在听 ${nowPlaying}` : ""}`;
@@ -549,7 +554,7 @@ export function ChatView() {
   useEffect(() => {
     if (openPanel?.id !== "chat_drawer") return;
     useApp.getState().setPanel(null);
-    setMenu(true);
+    setDrawerPage("conversations");
   }, [openPanel]);
 
   /**
@@ -562,7 +567,7 @@ export function ChatView() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => {
     if (!consumeDrawerRequest()) return;
-    setMenu(true);
+    setDrawerPage("entries");
   }, [pathname]);
 
   // 抽屉打开时把底部导航收起来（用户在抽屉里选完会关抽屉，导航就回来）
@@ -821,9 +826,10 @@ export function ChatView() {
       <header className="chat-topbar flex items-center gap-1 px-4 inset-top-25 pb-2">
         <button
           type="button"
-          aria-label="对话列表"
+          aria-label={solidPaper ? "打开侧栏" : "对话列表"}
+          aria-expanded={menu}
           className="flex size-11 shrink-0 items-center justify-center"
-          onClick={() => setMenu(true)}
+          onClick={() => setDrawerPage("entries")}
         >
           <Menu className="size-6" strokeWidth={1.6} />
         </button>
@@ -1810,7 +1816,7 @@ export function ChatView() {
           document.body,
         )}
       <ChatCrab scroller={scroller} composer={composerWrap} paused={menu || Boolean(thinkSheet)}
-        busy={busy} working={Boolean(step)} replay={crabReplay} />
+        busy={busy} working={Boolean(step)} replay={0} />
 
       {/* 思考链弹层：整个页面**只挂这一个**，内容跟着被点开的那条消息走 */}
       <ThinkingSheet
@@ -1827,8 +1833,9 @@ export function ChatView() {
           加功能必须先拆小；组件里的逻辑一字节没改，纯色渲染路径也不变）。 */}
       <ChatDrawer
         open={menu}
-        onClose={() => setMenu(false)}
-        onCrabReplay={() => setCrabReplay((n) => n + 1)}
+        onClose={() => setDrawerPage(null)}
+        page={drawerPage ?? "entries"}
+        onPage={setDrawerPage}
         rowMenu={rowMenu}
         setRowMenu={setRowMenu}
       />

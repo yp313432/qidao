@@ -1,0 +1,384 @@
+@font-face {
+  font-family: "Yisle Script";
+  src: url("/fonts/great-vibes.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+.solid-drawer-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  background: color-mix(in srgb, var(--k-water-nav-muted) 33%, transparent);
+}
+
+.solid-drawer {
+  --drawer-ink: var(--k-water-nav-ink);
+  --drawer-muted: var(--k-water-nav-muted);
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  color: var(--drawer-ink);
+  isolation: isolate;
+  padding-block-start: max(28px, var(--q-inset-top, env(safe-area-inset-top, 0px)));
+  padding-block-end: max(12px, var(--q-inset-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+.solid-drawer--water {
+  width: min(87%, 400px);
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  background: var(--k-water-nav-petal) url("/decor/solid-chat-water.webp") center / cover no-repeat;
+  border-radius: 0 22px 22px 0;
+  box-shadow: 8px 0 28px color-mix(in srgb, var(--k-water-nav-ink) 22%, transparent);
+  animation: solid-drawer-enter .3s ease-out both;
+}
+
+.solid-drawer--water::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--k-water-nav-paper) 37%, transparent), color-mix(in srgb, var(--k-water-nav-paper) 8%, transparent) 25%, color-mix(in srgb, var(--k-water-nav-petal) 21%, transparent) 68%, color-mix(in srgb, var(--k-water-nav-petal) 61%, transparent));
+  pointer-events: none;
+}
+
+@keyframes solid-drawer-enter {
+  from { transform: translateX(-100%); }
+}
+
+.solid-drawer-close {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: max(14px, var(--q-inset-top, env(safe-area-inset-top, 0px)));
+  inset-inline-end: 6px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+}
+
+.solid-drawer-scroll, .solid-chat-list-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.solid-drawer-water {
+  position: relative;
+  min-height: 460px;
+  height: 100%;
+}
+
+.solid-drawer-water [data-entry="chat"] { --x: 35%; --y: 8%; --size: 78px; }
+.solid-drawer-water [data-entry="moments"] { --x: 72%; --y: 20%; --size: 86px; --tilt: 7deg; --drift: -3s; --sx: 50%; --sy: 0%; }
+.solid-drawer-water [data-entry="music"] { --x: 24%; --y: 28%; --size: 106px; --tilt: -7deg; --drift: -1s; --sx: 0%; --sy: 100%; }
+.solid-drawer-water [data-entry="tools"] { --x: 43%; --y: 43%; --size: 82px; }
+.solid-drawer-water [data-entry="garden"] { --x: 75%; --y: 53%; --size: 114px; --tilt: 5deg; --drift: -2s; --sx: 0%; --sy: 0%; }
+.solid-drawer-water [data-entry="year"] { --x: 23%; --y: 59%; --size: 85px; --tilt: -6deg; --drift: -4s; --sx: 50%; --sy: 100%; }
+.solid-drawer-water [data-entry="study"] { --x: 51%; --y: 79%; --size: 96px; --tilt: 5deg; --drift: -.5s; --sx: 100%; --sy: 0%; }
+.solid-drawer-water [data-entry="pet"] { --x: 17%; --y: 88%; --size: 59px; --drift: -3.5s; }
+.solid-drawer-water [data-entry="plugins"] { --x: 83%; --y: 88%; --size: 84px; }
+
+.solid-drawer-float {
+  position: absolute;
+  inset-block-start: var(--y);
+  inset-inline-start: var(--x);
+  translate: -50% -50%;
+  display: grid;
+  width: min(var(--size), 33%);
+  min-height: 44px;
+  place-items: center;
+  border-radius: 18px;
+  font-size: 14px;
+  text-align: center;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.solid-drawer-object {
+  position: relative;
+  display: grid;
+  width: 100%;
+  aspect-ratio: 1;
+  place-items: center;
+  transform-origin: 50% 65%;
+  pointer-events: none;
+}
+
+.solid-drawer-object::before {
+  content: "";
+  position: absolute;
+  inset: 64% 15% 2%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--k-water-nav-muted) 28%, transparent), color-mix(in srgb, var(--k-water-nav-petal) 56%, transparent) 38%, transparent 72%);
+}
+
+.solid-drawer-sprite {
+  width: 100%;
+  height: 100%;
+  background: url("/decor/drawer-water-objects.webp") var(--sx) var(--sy) / 300% 200% no-repeat;
+  opacity: .95;
+}
+
+.solid-drawer-sprite, .solid-drawer-object > svg {
+  filter: drop-shadow(0 4px 3px color-mix(in srgb, var(--k-water-nav-muted) 46%, transparent));
+  rotate: var(--tilt, 0deg);
+  animation: solid-drawer-drift 5.5s var(--drift, 0s) ease-in-out infinite alternate;
+}
+
+@keyframes solid-drawer-drift {
+  to { transform: translateY(-4px) rotate(3deg); }
+}
+
+.solid-drawer-label {
+  padding: 2px 6px;
+  border-radius: 14px;
+  font-weight: 600;
+  text-shadow: 0 1px 4px var(--k-water-nav-paper), 0 0 7px var(--k-water-nav-paper);
+  white-space: nowrap;
+}
+
+.solid-drawer-float[data-script] .solid-drawer-label {
+  position: relative;
+  padding: 0 4px 5px;
+  color: var(--k-water-nav-ink);
+  font: 28px/1 "Yisle Script", "Snell Roundhand", cursive;
+}
+
+.solid-drawer-float[data-script] .solid-drawer-label::before {
+  content: "";
+  position: absolute;
+  inset: auto 6% 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--k-water-nav-paper) 22%, var(--k-water-nav-lilac) 58%, var(--k-water-nav-paper) 80%, transparent);
+  box-shadow: 0 1px 1px color-mix(in srgb, var(--k-water-nav-muted) 28%, transparent);
+}
+
+.solid-drawer-float[data-script] .solid-drawer-label::after,
+.solid-chat-list-row[data-current] strong::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 9px;
+  rotate: 40deg;
+  border: 1px solid color-mix(in srgb, var(--k-water-nav-paper) 79%, transparent);
+  border-radius: 65% 45% 60% 60%;
+  background: radial-gradient(circle at 33% 32%, var(--k-water-nav-paper), var(--k-water-nav-rose) 70%);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--k-water-nav-muted) 31%, transparent);
+}
+
+.solid-drawer-float[data-script] .solid-drawer-label::after {
+  position: absolute;
+  inset: auto 22% -4px auto;
+}
+
+.solid-drawer-float[aria-current="page"] .solid-drawer-label {
+  background: color-mix(in srgb, var(--k-water-nav-petal) 91%, transparent);
+  box-shadow: 0 0 0 1px var(--k-water-nav-paper), 0 2px 9px color-mix(in srgb, var(--k-water-nav-muted) 25%, transparent);
+}
+
+.solid-drawer-float[aria-current="page"] .solid-drawer-object {
+  translate: 0 -3px;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--k-water-nav-paper) 60%, transparent));
+}
+
+.solid-drawer-float[data-script][aria-current="page"] .solid-drawer-label {
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--k-water-nav-petal) 96%, transparent), transparent 72%);
+  box-shadow: none;
+}
+
+.solid-drawer-float:active .solid-drawer-object,
+.solid-drawer-float[data-script]:active .solid-drawer-label { scale: .92 .83; }
+
+.solid-drawer-float[data-landing] .solid-drawer-object,
+.solid-drawer-float[data-script][data-landing] .solid-drawer-label {
+  animation: solid-drawer-jelly .31s cubic-bezier(.25, .7, .25, 1) both;
+}
+
+@keyframes solid-drawer-jelly {
+  0% { scale: .91 .79; transform: translateY(3px); }
+  45% { scale: 1.055 1.115; transform: translateY(-4px); }
+  75% { scale: .99 .95; }
+  100% { scale: 1; transform: translateY(0); }
+}
+
+.solid-drawer-profile {
+  display: flex;
+  width: fit-content;
+  max-width: calc(100% - 28px);
+  min-height: 44px;
+  margin-inline: 13px;
+  padding: 4px 8px;
+  align-items: center;
+  gap: 8px;
+  border-radius: 16px;
+  font-size: 14px;
+  background: color-mix(in srgb, var(--k-water-nav-paper) 53%, transparent);
+}
+
+.solid-drawer-profile span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.solid-drawer--list {
+  grid-template-rows: auto auto minmax(0, 1fr);
+  background: var(--k-water-nav-petal) url("/decor/conversation-pink-brush.webp") center / cover no-repeat;
+}
+
+.solid-chat-list-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  padding-inline: 14px;
+  min-height: 60px;
+  gap: 4px;
+}
+
+.solid-chat-list-head > button {
+  display: flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  border-radius: 12px;
+}
+
+.solid-chat-list-title {
+  margin: 0;
+  font: 42px/1.1 "Yisle Script", "Snell Roundhand", cursive;
+  animation: solid-chat-brush .75s ease-out both;
+}
+
+.solid-chat-list-head .solid-chat-list-new {
+  justify-self: end;
+  gap: 4px;
+  padding-inline: 8px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.solid-chat-list-actions {
+  display: flex;
+  justify-content: end;
+  padding-inline: 18px;
+}
+
+.solid-chat-list-actions button {
+  display: flex;
+  min-height: 40px;
+  padding-inline: 6px;
+  align-items: center;
+  gap: 5px;
+  color: var(--drawer-muted);
+  font-size: 13px;
+}
+
+.solid-chat-list {
+  max-width: 720px;
+  margin: 0 auto;
+  padding-inline: 16px;
+}
+
+.solid-chat-list-empty {
+  padding: 32px 8px;
+  color: var(--drawer-muted);
+  text-align: center;
+  font-size: 14px;
+}
+
+.solid-chat-list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  isolation: isolate;
+  animation: solid-chat-arrive .42s calc(.16s + var(--row-index) * 90ms) ease-out both;
+}
+
+.solid-chat-list-row + .solid-chat-list-row { border-top: 1px solid color-mix(in srgb, var(--k-water-nav-muted) 18%, transparent); }
+
+.solid-chat-list-row[data-current]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 3px 0;
+  border-radius: 14px 19px 17px 12px;
+  background: linear-gradient(8deg, color-mix(in srgb, var(--k-water-nav-rose) 65%, transparent), color-mix(in srgb, var(--k-water-nav-rose) 91%, transparent) 55%, color-mix(in srgb, var(--k-water-nav-petal) 77%, transparent));
+}
+
+.solid-chat-list-row[data-landing]::before {
+  background: linear-gradient(8deg, color-mix(in srgb, var(--k-water-nav-rose) 73%, transparent), color-mix(in srgb, var(--k-water-nav-rose) 87%, transparent) 54%, color-mix(in srgb, var(--k-water-nav-rose) 85%, transparent));
+  animation: solid-chat-brush .45s ease-out both;
+}
+
+@keyframes solid-chat-brush {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+
+@keyframes solid-chat-arrive {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.solid-chat-list-choice {
+  display: flex;
+  min-width: 0;
+  min-height: 72px;
+  padding-inline: 9px 0;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  text-align: start;
+}
+
+.solid-chat-list-avatar {
+  display: grid;
+  flex: 0 0 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--k-water-nav-rose);
+  color: var(--k-water-nav-muted);
+  font-family: var(--font-serif);
+}
+
+.solid-chat-list-row:nth-child(3n + 2) .solid-chat-list-avatar { background: var(--k-water-nav-lilac); }
+.solid-chat-list-row:nth-child(3n) .solid-chat-list-avatar { background: var(--k-water-nav-cream); }
+
+.solid-chat-list-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+}
+
+.solid-chat-list-copy strong, .solid-chat-list-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.solid-chat-list-row[data-current] strong::after {
+  margin-inline-start: 7px;
+  vertical-align: 1px;
+}
+
+.solid-chat-list-choice time, .solid-chat-list-copy small {
+  color: var(--drawer-muted);
+  font-size: 12px;
+}
+
+.solid-chat-list-choice time { white-space: nowrap; }
+
+.solid-chat-list-more {
+  flex: 0 0 40px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--drawer-muted);
+}

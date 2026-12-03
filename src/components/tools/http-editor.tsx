@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { EditorPage, Segmented, TextArea, TextInput } from "@/components/tools/editor-page";
 import { useApp } from "@/lib/store";
+import { isSolid } from "@/lib/material";
 import type { HttpTool } from "@/lib/types";
 
 /**
@@ -56,7 +57,10 @@ export function HttpToolEditor({ id }: { id?: string }) {
       const { id: _ignored, ...rest } = draft;
       st.addHttpTool(rest);
     }
-    void navigate({ to: "/tools" });
+    void navigate({
+      to: "/tools",
+      search: isSolid(useApp.getState().settings) ? { section: "http" } : {},
+    });
   }
 
   return (

@@ -2,6 +2,10 @@ import { useEffect, useRef } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { systemBackTarget } from "@/lib/nav-tree";
 import { dismissTop } from "@/lib/dismiss-stack";
+import { requestDrawer } from "@/lib/drawer-request";
+import { isSolid } from "@/lib/material";
+import { useApp } from "@/lib/store";
+import { toolSectionForEditor } from "@/lib/tool-sections";
 
 /**
  * 安卓的**系统返回**：返回键 + 侧边滑动手势。
@@ -48,6 +52,14 @@ export function AppBack() {
       if (dismissTop()) return;
       const target = systemBackTarget(pathRef.current);
       if (target !== "exit") {
+        if (isSolid(useApp.getState().settings)) {
+          const section = target === "/tools" ? toolSectionForEditor(pathRef.current) : undefined;
+          if (section) {
+            void navigate({ to: "/tools", search: { section }, replace: true });
+            return;
+          }
+          if (target === "/" && /^\/tools\/?$/.test(pathRef.current)) requestDrawer();
+        }
         // replace：App 的返回不往历史里再压一层（不然栈会越走越深）
         navigate({ to: target, replace: true });
         return;
