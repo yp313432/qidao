@@ -19,7 +19,7 @@ type Drop = {
 
 type Point = { clientX: number; clientY: number };
 
-const maxRadius = 315;
+const maxRadius = 142;
 const maxDrops = 4;
 
 export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) {
@@ -60,24 +60,24 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
 
   function prepareWave(drop: Drop, now: number, scale: number, frame: ImageData) {
     const age = Math.max(0, (now - drop.start) / 1000);
-    const travel = age * (drop.trail ? 118 : 133);
-    const reach = Math.min(maxRadius, travel + 39);
-    const release = Math.min(1, (drop.duration - age) / 0.4) * Math.min(1, age / 0.085);
+    const travel = age * (drop.trail ? 95 : 104);
+    const reach = Math.min(maxRadius, travel + 15);
+    const release = Math.min(1, (drop.duration - age) / 0.32) * Math.min(1, age / 0.085);
     const rebound =
-      (drop.trail ? 15 : 30) * Math.sin(age * 16 + 0.55) * Math.exp(-6 * age) * release;
-    const spacing = drop.trail ? 39 : 47;
+      (drop.trail ? 4 : 7) * Math.sin(age * 16 + 0.55) * Math.exp(-6 * age) * release;
+    const spacing = drop.trail ? 15 : 18;
+    const halfWidth = drop.trail ? 5.5 : 6.5;
 
-    // Each swell bends the background and adds a soft light and dark face.
-    // A quiet gap between swells keeps the outward motion easy to follow.
+    // Leave clear water between the narrow crests, even as the waves overlap on a swipe.
     for (let radius = 0; radius <= Math.ceil(reach) + 1; radius++) {
-      const centre = radius / 27;
+      const centre = radius / 19;
       const press = rebound * centre * Math.exp(-centre * centre * 0.55);
       let slope = 0;
       let reflected = 0;
-      for (let crest = 0; crest < 3; crest++) {
+      for (let crest = 0; crest < 5; crest++) {
         const front = travel - crest * spacing;
         if (front <= 0) break;
-        const band = (radius - front) / (drop.trail ? 17 : 20);
+        const band = (radius - front) / halfWidth;
         if (Math.abs(band) >= 1) continue;
         const envelope = 1 - band * band;
         const strength = (1 - crest * 0.12) * Math.min(1, front / 24);
@@ -86,10 +86,10 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
         const shadowFace = Math.max(0, 1 - Math.abs(band + 0.37) / 0.58);
         reflected += (lightFace ** 2 - shadowFace ** 2 * 0.68) * strength;
       }
-      const edge = Math.min(1, Math.max(0, (reach - radius) / 15));
+      const edge = Math.min(1, Math.max(0, (reach - radius) / 8));
       const wave = edge * release * Math.min(1, radius / 22) * Math.exp(-0.35 * age);
-      drop.profile[radius] = (press * edge + slope * wave * (drop.trail ? 26 : 35)) * scale;
-      drop.light[radius] = reflected * wave * (drop.trail ? 0.6 : 0.82);
+      drop.profile[radius] = (press * edge + slope * wave * (drop.trail ? 7 : 10)) * scale;
+      drop.light[radius] = reflected * wave * (drop.trail ? 0.2 : 0.27);
     }
     drop.cx = drop.x * frame.width;
     drop.cy = drop.y * frame.height;
@@ -141,7 +141,7 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
         }
 
         const movement = Math.abs(moveX) + Math.abs(moveY);
-        const contrast = Math.min(0.6, Math.max(-0.33, light));
+        const contrast = Math.min(0.25, Math.max(-0.17, light));
         if (movement < 0.1 && Math.abs(contrast) < 0.006) continue;
         const sx = Math.min(width - 1, Math.max(0, x + moveX));
         const sy = Math.min(height - 1, Math.max(0, y + moveY));
@@ -203,7 +203,7 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
       y,
       start: now - 76,
       trail,
-      duration: trail ? 1.76 : 2.1,
+      duration: trail ? 1.06 : 1.22,
       profile: new Float32Array(maxRadius + 2),
       light: new Float32Array(maxRadius + 2),
       angle: x * 9 + y * 4,
