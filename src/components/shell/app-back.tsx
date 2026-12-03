@@ -58,7 +58,7 @@ export function AppBack() {
             void navigate({ to: "/tools", search: { section }, replace: true });
             return;
           }
-          if (target === "/" && /^\/tools\/?$/.test(pathRef.current)) requestDrawer();
+          if (target === "/" && /^\/(tools|play\/space)\/?$/.test(pathRef.current)) requestDrawer();
         }
         // replace：App 的返回不往历史里再压一层（不然栈会越走越深）
         navigate({ to: target, replace: true });

@@ -3,7 +3,7 @@ import { BookHeart, ChevronRight, Mail, NotebookPen } from "lucide-react";
 import { SceneBackdrop } from "@/components/shell/background-layer";
 import { PlayHeader } from "@/components/views/play-header";
 import { useApp } from "@/lib/store";
-import { cn } from "@/lib/utils";
+import { SolidSpaceHome } from "@/components/play/solid-space-home";
 import { isSolid } from "@/lib/material";
 
 /**
@@ -30,9 +30,11 @@ export function SpaceView() {
   const letters = useApp((s) => s.letters);
   const solidPaper = isSolid(settings);
 
+  if (solidPaper) return <SolidSpaceHome />;
+
   return (
-    <div className={cn("flex min-h-0 flex-1 flex-col", solidPaper && "paper-directory space-directory")}>
-      {!solidPaper && <SceneBackdrop image={settings.diaryImage} />}
+    <div className="flex min-h-0 flex-1 flex-col">
+      <SceneBackdrop image={settings.diaryImage} />
       <PlayHeader title="动态空间" />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
@@ -45,21 +47,18 @@ export function SpaceView() {
 
         <ul className="mt-4 space-y-2.5">
           <Entry
-            solid={solidPaper}
             to="/play/space/moments"
             title="动态"
             hint={moments.length > 0 ? `朋友圈 · ${moments.length} 条` : "朋友圈：发一条、点赞、评论"}
             icon={<BookHeart className="size-[1.15rem] text-accent" strokeWidth={1.7} aria-hidden="true" />}
           />
           <Entry
-            solid={solidPaper}
             to="/play/space/diary"
             title="日记"
             hint={diary.length > 0 ? `共 ${diary.length} 篇` : "一天至少给自己留一篇"}
             icon={<NotebookPen className="size-[1.15rem] text-accent" strokeWidth={1.7} aria-hidden="true" />}
           />
           <Entry
-            solid={solidPaper}
             to="/play/space/letters"
             title="信"
             hint={letters.length > 0 ? `共 ${letters.length} 封` : "他写给你的信"}
@@ -81,22 +80,17 @@ function Entry({
   title,
   hint,
   icon,
-  solid,
 }: {
   to: string;
   title: string;
   hint: string;
   icon: React.ReactNode;
-  solid: boolean;
 }) {
   return (
     <li>
       <Link
         to={to as never}
-        className={cn(
-          "flex items-center gap-3 px-4 py-3.5",
-          solid ? "pp-entry" : "lq-glass",
-        )}
+        className="flex items-center gap-3 px-4 py-3.5 lq-glass"
       >
         <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-line bg-chip">
           {icon}

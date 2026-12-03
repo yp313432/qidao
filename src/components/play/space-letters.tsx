@@ -1,11 +1,15 @@
 import { useState } from "react";
+import { useRouterState } from "@tanstack/react-router";
 import { Mail, MailOpen } from "lucide-react";
 import { SceneBackdrop } from "@/components/shell/background-layer";
 import { PlayHeader } from "@/components/views/play-header";
 import { LetterViewer } from "@/components/play/letter-envelope";
 import { useApp } from "@/lib/store";
+import { isSolid } from "@/lib/material";
+import { useDismissable } from "@/lib/dismiss-stack";
+import { SpaceEnvelope, SpaceReplayLink } from "./space-motion-controls";
 import type { Letter } from "@/lib/types";
-import { formatClock, formatDay } from "@/lib/utils";
+import { cn, formatClock, formatDay } from "@/lib/utils";
 
 /**
  * 信 —— 「玩乐 → 动态空间 → 信」那一页。
@@ -18,6 +22,41 @@ import { formatClock, formatDay } from "@/lib/utils";
 export function LettersPage() {
   const settings = useApp((s) => s.settings);
   const [openLetter, setOpenLetter] = useState<Letter | null>(null);
+
+  const solid = isSolid(settings);
+  const arrival = useRouterState({ select: (s) => s.location.state.spaceArrival });
+  const unfold = solid && arrival?.entry === "letters";
+
+  function closeLetter() {
+    if (!openLetter) return;
+    useApp.getState().markLetterSeen(openLetter.id);
+    setOpenLetter(null);
+  }
+
+  useDismissable(solid && Boolean(openLetter), closeLetter);
+
+  if (solid) {
+    return (
+      <div className="solid-space-page solid-letters-page">
+        <div className="solid-space-header">
+          <PlayHeader title="信箱" extra={<SpaceReplayLink entry="letters" />} />
+        </div>
+        {unfold && <SpaceEnvelope landed replay={arrival.replay} />}
+        <div className="solid-space-scroll space-letter-field">
+          <section
+            className="space-letter-sheet"
+            aria-labelledby="space-letter-title"
+            data-unfold={unfold ? "" : undefined}
+            data-motion-replay={unfold && arrival.replay ? "" : undefined}
+          >
+            <h2 id="space-letter-title" lang="en">Letters</h2>
+            <LettersSection onOpen={setOpenLetter} paper />
+          </section>
+        </div>
+        {openLetter && <LetterViewer letter={openLetter} onClose={closeLetter} />}
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -35,10 +74,7 @@ export function LettersPage() {
       {openLetter && (
         <LetterViewer
           letter={openLetter}
-          onClose={() => {
-            useApp.getState().markLetterSeen(openLetter.id);
-            setOpenLetter(null);
-          }}
+          onClose={closeLetter}
         />
       )}
     </div>
@@ -47,13 +83,20 @@ export function LettersPage() {
 
 /* ------------------------------------------------------------------ 信列表 */
 
-function LettersSection({ onOpen }: { onOpen: (l: Letter) => void }) {
+function LettersSection({ onOpen, paper = false }: { onOpen: (l: Letter) => void; paper?: boolean }) {
   const letters = useApp((s) => s.letters);
   const [demo, setDemo] = useState(false);
 
   return (
     <div className="space-y-3">
-      {letters.length === 0 && !demo && (
+      {letters.length === 0 && !demo && (paper ? (
+        <div className="space-letter-empty">
+          <p>还没有收到信</p>
+          <button type="button" onClick={() => setDemo(true)} className="space-motion-control mx-auto mt-2">
+            看一遍拆信动画
+          </button>
+        </div>
+      ) : (
         <div className="rounded-3xl border border-line bg-surface px-5 py-10 text-center">
           <Mail className="mx-auto size-7 text-muted" strokeWidth={1.5} />
           <p className="mt-4 text-[13px] font-medium">他还没写过信</p>
@@ -70,7 +113,7 @@ function LettersSection({ onOpen }: { onOpen: (l: Letter) => void }) {
             看一遍拆信动画
           </button>
         </div>
-      )}
+      ))}
 
       {demo && (
         <div className="rounded-3xl border border-dashed border-line px-4 py-4">
@@ -87,6 +130,8 @@ function LettersSection({ onOpen }: { onOpen: (l: Letter) => void }) {
                   "演示：一封占位信",
                   "这封信是演示用的，内容由我（App）写的占位文字，不是他写的。\n\n拆信的动画就是你现在看到的这一套：信封浮着、盖子翻过去、蜡封裂开、信纸升起来、正文一句一句浮出来。\n\n他在真的写信时，走的是同一套动画。",
                 );
+              // 纯色信箱会立即打开演示信，避免新信提醒再弹出同一封。
+              if (paper) useApp.getState().markLetterSeen(id);
               const l = useApp.getState().letters.find((x) => x.id === id);
               if (l) onOpen(l);
               setDemo(false);
@@ -99,20 +144,22 @@ function LettersSection({ onOpen }: { onOpen: (l: Letter) => void }) {
       )}
 
       {letters.length > 0 && (
-        <ul className="space-y-2">
+        <ul className={paper ? "space-letter-list" : "space-y-2"}>
           {letters.map((l) => (
             <li key={l.id}>
-              <div className="flex items-center gap-1 overflow-hidden rounded-3xl border border-line bg-surface pr-1">
+              <div className={cn("flex items-center gap-1", paper ? "space-letter-row" : "overflow-hidden rounded-3xl border border-line bg-surface pr-1")}>
                 <button
                   type="button"
                   onClick={() => {
                     onOpen(l);
                   }}
-                  className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left"
+                  className={cn("flex min-w-0 flex-1 items-center text-left", paper ? "gap-2 py-3" : "gap-3 px-4 py-3")}
                 >
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-chip text-accent">
-                    {l.seen ? <MailOpen className="size-4" /> : <Mail className="size-4" />}
-                  </span>
+                  {!paper && (
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-chip text-accent">
+                      {l.seen ? <MailOpen className="size-4" /> : <Mail className="size-4" />}
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
                       <span className="truncate text-[13px] font-medium">{l.title}</span>
@@ -123,8 +170,9 @@ function LettersSection({ onOpen }: { onOpen: (l: Letter) => void }) {
                       )}
                     </span>
                     <span className="mt-0.5 block text-[11px] text-muted">
-                      {formatDay(l.at)} {formatClock(l.at)} · 点开拆信
+                      {formatDay(l.at)} {formatClock(l.at)}{paper ? "" : " · 点开拆信"}
                     </span>
+                    {paper && <span className="space-letter-excerpt">{l.body}</span>}
                   </span>
                 </button>
                 <button

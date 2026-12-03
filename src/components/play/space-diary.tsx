@@ -1,7 +1,10 @@
+import { useRouterState } from "@tanstack/react-router";
 import { SceneBackdrop } from "@/components/shell/background-layer";
 import { PlayHeader } from "@/components/views/play-header";
 import { DiaryWall } from "@/components/play/diary-view";
 import { useApp } from "@/lib/store";
+import { isSolid } from "@/lib/material";
+import { SpaceReplayLink } from "./space-motion-controls";
 
 /**
  * 日记 —— 「玩乐 → 动态空间 → 日记」那一页。
@@ -15,6 +18,27 @@ import { useApp } from "@/lib/store";
  */
 export function DiaryPage() {
   const settings = useApp((s) => s.settings);
+
+  const arrival = useRouterState({ select: (s) => s.location.state.spaceArrival });
+  if (isSolid(settings)) {
+    const open = arrival?.entry === "diary";
+    return (
+      <div className="solid-space-page">
+        <div className="solid-space-header">
+          <PlayHeader title="日记" extra={<SpaceReplayLink entry="diary" />} />
+        </div>
+        <div className="solid-space-scroll">
+          <div
+            className="space-diary-content"
+            data-writing-arrival={open ? "" : undefined}
+            data-motion-replay={open && arrival.replay ? "" : undefined}
+          >
+            <DiaryWall />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

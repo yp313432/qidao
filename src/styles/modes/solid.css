@@ -20,6 +20,11 @@
 */
 
 [data-material="solid"] {
+  --k-space-paper: oklch(97% 0.019 352);
+  --k-space-soft: oklch(92% 0.039 349);
+  --k-space-line: oklch(83% 0.049 350 / .64);
+  --k-space-shadow: oklch(43% 0.084 345 / .21);
+  --k-space-wax: oklch(50% 0.108 350);
   --k-water-nav-ink: oklch(30% 0.038 348);
   --k-water-nav-muted: oklch(46% 0.051 345);
   --k-water-nav-paper: oklch(99% 0.011 22);

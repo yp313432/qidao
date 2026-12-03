@@ -1,11 +1,13 @@
 import { queueForegroundReaction } from "@/lib/awake";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ChevronLeft, Heart, ImagePlus, Send } from "lucide-react";
+import { ChevronLeft, Heart, ImagePlus, RotateCcw, Send } from "lucide-react";
 import { Avatar } from "@/components/shared/avatar";
 import { FileButton } from "@/components/shared/file-button";
 import { resolveAiName } from "@/lib/branding";
-import { materialOf } from "@/lib/material";
+import { isSolid } from "@/lib/material";
+import { printOrigin, spaceMotionEnabled } from "@/lib/space-motion";
+import { PlayHeader } from "@/components/views/play-header";
 import { readImageFile } from "@/lib/image-file";
 import { backLabelOf, parentOf } from "@/lib/nav-tree";
 import { useApp } from "@/lib/store";
@@ -51,24 +53,108 @@ const WX = {
   block: "#f7f7f7",
   page: "#ffffff",
   line: "#ededed",
+  submit: "#07c160",
+};
+
+const PAPER = {
+  text: "var(--k-water-nav-ink)",
+  link: "var(--k-water-nav-ink)",
+  time: "var(--k-water-nav-muted)",
+  block: "var(--k-space-soft)",
+  line: "var(--k-space-line)",
+  submit: "var(--k-water-nav-ink)",
 };
 
 export function MomentsWall() {
+  const solid = useApp((s) => isSolid(s.settings));
+  return solid ? <PaperMomentsWall /> : <LiquidMomentsWall />;
+}
+
+function useMomentCover() {
+  const cover = useApp((s) => s.settings.momentsCover);
+  function pickCover(files: File[]) {
+    const file = files[0];
+    if (file) readImageFile(file, (url) => useApp.getState().patchSettings({ momentsCover: url }), 1440);
+  }
+  return { cover, pickCover };
+}
+
+function PaperMomentsWall() {
+  const moments = useApp((s) => s.moments);
+  const motion = useApp((s) => s.settings.motion);
+  const arrival = useRouterState({ select: (s) => s.location.state.spaceArrival });
+  const [replay, setReplay] = useState(0);
+  const list = useRef<HTMLUListElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const { pickCover } = useMomentCover();
+
+  useLayoutEffect(() => {
+    if (!replay && arrival?.entry !== "moments") return;
+    if (!spaceMotionEnabled(motion, Boolean(replay || arrival?.replay))) return;
+    const cards = Array.from(list.current?.children ?? []).slice(0, 4);
+    if (!cards.length) return;
+    const first = printOrigin(cards[0] as HTMLElement);
+    const origin = arrival?.origin ?? { x: first.x, y: first.y - 12, width: first.width * .82 };
+    const animations = cards.map((card, i) => {
+      const end = printOrigin(card as HTMLElement);
+      const x = origin.x - end.x;
+      const y = origin.y - end.y;
+      const scale = Math.max(.3, Math.min(1, origin.width / Math.max(1, end.width)));
+      const fan = [-7, 34, -28, 22][i];
+      const tilt = [-4, 7, -7, 4][i];
+      return card.animate([
+        { transform: `translate(${x + fan * .2}px,${y}px) rotate(${tilt}deg) scale(${scale})`, opacity: .3 },
+        { transform: `translate(${x + fan}px,${y + 12}px) rotate(${tilt}deg) scale(${scale})`, opacity: 1, offset: .32 },
+        { transform: "translate(0,3px) rotate(0) scale(1)", opacity: 1, offset: .88 },
+        { transform: "none", opacity: 1 },
+      ], { duration: 940, delay: i * 65, easing: "cubic-bezier(.25,.56,.33,1)", fill: "backwards" });
+    });
+
+    return () => animations.forEach((animation) => animation.cancel());
+  }, [arrival, replay, motion]);
+
+  return (
+    <div className="solid-space-page solid-moments-feed">
+      <div className="solid-space-header">
+        <PlayHeader title="朋友圈" extra={
+          <button type="button" className="space-motion-control" onClick={() => {
+            if (scroll.current) scroll.current.scrollTop = 0;
+            setReplay((n) => n + 1);
+          }}>
+            <RotateCcw size={14} aria-hidden="true" />重播动效
+          </button>
+        } />
+      </div>
+      <div className="solid-space-scroll" ref={scroll}>
+        <div className="space-feed-content">
+          <div className="space-feed-actions">
+            <Composer paper />
+            <FileButton ariaLabel="换一张封面（从相册选）" accept="image/*" onPick={pickCover} className="space-feed-cover">
+              <ImagePlus size={18} aria-hidden="true" />
+            </FileButton>
+          </div>
+          <ul ref={list} className="space-feed-list">
+            {moments.length ? moments.map((moment) => (
+              <li key={moment.id}><MomentPost moment={moment} paper /></li>
+            )) : (
+              <li className="space-print space-feed-empty">
+                <p className="space-print-window">还没有动态</p>
+                <p className="space-print-caption">写下今天的第一条吧。</p>
+              </li>
+            )}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LiquidMomentsWall() {
   const settings = useApp((s) => s.settings);
   const moments = useApp((s) => s.moments);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  /** 液态没有底部导航：返回目标按液态层级表算（用户 m08548） */
-  const liquid = useApp((s) => materialOf(s.settings) === "liquid");
+  const { cover, pickCover } = useMomentCover();
   const myName = settings.displayName || "我";
-  const cover = settings.momentsCover || "";
-
-  function pickCover(files: File[]) {
-    const file = files[0];
-    if (!file) return;
-    // 封面是整屏铺一张的大图 → 缩到最长边 1440 再存，别让设置里塞进几 MB 原图
-    readImageFile(file, (url) => useApp.getState().patchSettings({ momentsCover: url }), 1440);
-  }
-
   /**
    * 视差：封面比内容慢半拍（用户 m14665 要的"图二那种"）。
    *
@@ -247,7 +333,8 @@ export function MomentsWall() {
 /* ------------------------------------------------------------------ 发表 */
 
 /** 发表入口：平时一行（微信那种"这一刻的想法…"），点开才出输入框 */
-function Composer() {
+function Composer({ paper = false }: { paper?: boolean }) {
+  const tone = paper ? PAPER : WX;
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
 
@@ -265,14 +352,14 @@ function Composer() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex w-full items-center gap-3 border-b px-4 py-3 text-left"
-        style={{ borderColor: WX.line }}
+        className={cn("flex w-full items-center gap-3 border-b px-4 py-3 text-left", paper && "space-composer")}
+        style={{ borderColor: tone.line }}
       >
         <Avatar role="user" size={40} />
-        <span className="min-w-0 flex-1 truncate text-[15px]" style={{ color: WX.time }}>
+        <span className="min-w-0 flex-1 truncate text-[15px]" style={{ color: tone.time }}>
           这一刻的想法…
         </span>
-        <span className="shrink-0 text-[15px] font-medium" style={{ color: WX.link }}>
+        <span className="shrink-0 text-[15px] font-medium" style={{ color: tone.link }}>
           发表
         </span>
       </button>
@@ -280,7 +367,7 @@ function Composer() {
   }
 
   return (
-    <div className="border-b px-4 py-3" style={{ borderColor: WX.line }}>
+    <div className={cn("border-b px-4 py-3", paper && "space-composer")} style={{ borderColor: tone.line }}>
       <textarea
         autoFocus
         rows={3}
@@ -289,7 +376,7 @@ function Composer() {
         aria-label="写一条动态"
         placeholder="这一刻的想法…"
         className="w-full resize-none text-[15px] leading-6 outline-none placeholder:text-[#c8c8c8]"
-        style={{ color: WX.text }}
+        style={{ color: tone.text }}
       />
       <div className="mt-2 flex items-center justify-end gap-2">
         <button
@@ -299,7 +386,7 @@ function Composer() {
             setText("");
           }}
           className={cn("rounded px-3 py-1.5 text-[14px]")}
-          style={{ color: WX.time, backgroundColor: WX.block }}
+          style={{ color: tone.time, backgroundColor: tone.block }}
         >
           取消
         </button>
@@ -308,7 +395,7 @@ function Composer() {
           onClick={publish}
           disabled={!text.trim()}
           className="flex items-center gap-1.5 rounded px-3 py-1.5 text-[14px] font-medium text-white disabled:opacity-40"
-          style={{ backgroundColor: "#07c160" }}
+          style={{ backgroundColor: tone.submit }}
         >
           <Send className="size-3.5" />
           发表
@@ -320,7 +407,8 @@ function Composer() {
 
 /* ------------------------------------------------------------------ 一条动态 */
 
-function MomentPost({ moment }: { moment: Moment }) {
+function MomentPost({ moment, paper = false }: { moment: Moment; paper?: boolean }) {
+  const tone = paper ? PAPER : WX;
   const settings = useApp((s) => s.settings);
   const aiName = resolveAiName(settings.aiName);
   const myName = settings.displayName || "我";
@@ -341,50 +429,52 @@ function MomentPost({ moment }: { moment: Moment }) {
     setText("");
   }
 
-  return (
-    <article className="flex items-start gap-3 px-4 py-4">
-      <Avatar role={mine ? "user" : "ai"} size={40} />
-      <div className="min-w-0 flex-1">
-        <p className="text-[15px] font-medium" style={{ color: WX.link }}>
-          {nameOf(moment.by)}
-        </p>
+  const author = nameOf(moment.by);
+  const meta = (
+    <div className={cn("flex items-center gap-3 text-[12px]", paper ? "space-print-caption" : "mt-1.5")} style={{ color: tone.time }}>
+      {paper && <><Avatar role={mine ? "user" : "ai"} size={26} /><strong>{author}</strong></>}
+      <MomentTime at={moment.at} />
+      <button
+        type="button"
+        aria-label="删掉这条动态"
+        onClick={() => useApp.getState().deleteMoment(moment.id)}
+        className="ml-auto shrink-0"
+      >
+        删除
+      </button>
+    </div>
+  );
 
-        <p className="mt-1 text-[15px] leading-6 break-words whitespace-pre-wrap" style={{ color: WX.text }}>
+  return (
+    <article className={paper ? "space-print space-print-post" : "flex items-start gap-3 px-4 py-4"}>
+      {!paper && <Avatar role={mine ? "user" : "ai"} size={40} />}
+      <div className="min-w-0 flex-1">
+        {!paper && <p className="text-[15px] font-medium" style={{ color: tone.link }}>{author}</p>}
+        <p className={cn("text-[15px] leading-6 break-words whitespace-pre-wrap", paper ? "space-print-window" : "mt-1")} style={{ color: tone.text }}>
           {moment.text}
         </p>
-
-        <div className="mt-1.5 flex items-center gap-3 text-[12px]" style={{ color: WX.time }}>
-          <MomentTime at={moment.at} />
-          <button
-            type="button"
-            aria-label="删掉这条动态"
-            onClick={() => useApp.getState().deleteMoment(moment.id)}
-            className="ml-auto shrink-0"
-          >
-            删除
-          </button>
-        </div>
+        {meta}
 
         {/* 赞 + 评论：微信是一块浅灰底（不是玻璃） */}
         {(likes.length > 0 || comments.length > 0) && (
-          <div className="mt-2 space-y-1 rounded px-2.5 py-2" style={{ backgroundColor: WX.block }}>
+          <div className="mt-2 space-y-1 rounded px-2.5 py-2" style={{ backgroundColor: tone.block }}>
             {likes.length > 0 && (
               <p className="flex items-start gap-1.5 text-[13px] leading-5">
                 <Heart
                   className="mt-1 size-3.5 shrink-0"
-                  style={{ color: WX.link }}
+                  style={{ color: tone.link }}
                   fill="currentColor"
                   strokeWidth={0}
                   aria-hidden="true"
                 />
-                <span className="min-w-0 flex-1 break-words" style={{ color: WX.link }}>
+                <span className="min-w-0 flex-1 break-words" style={{ color: tone.link }}>
                   {likes.map((l) => nameOf(l.by)).join("，")}
                 </span>
               </p>
             )}
             {comments.map((c) => (
-              <p key={c.id} className="text-[13px] leading-5 break-words" style={{ color: WX.text }}>
-                <span style={{ color: WX.link }}>{nameOf(c.by)}</span>
+              <p key={c.id} className="text-[13px] leading-5 break-words" style={{ color: tone.text }}>
+                <span style={{ color: tone.link }}>{nameOf(c.by)}</span>
                 <span>：</span>
                 <span>{c.text}</span>
               </p>
@@ -403,14 +493,14 @@ function MomentPost({ moment }: { moment: Moment }) {
             aria-label="写评论"
             placeholder="评论"
             className="min-w-0 flex-1 rounded px-2.5 py-1.5 text-[13px] outline-none placeholder:text-[#c8c8c8]"
-            style={{ backgroundColor: WX.block, color: WX.text }}
+            style={{ backgroundColor: tone.block, color: tone.text }}
           />
           {text.trim() !== "" && (
             <button
               type="button"
               onClick={comment}
               className="shrink-0 rounded px-2.5 py-1.5 text-[13px] font-medium text-white"
-              style={{ backgroundColor: "#07c160" }}
+              style={{ backgroundColor: tone.submit }}
             >
               发送
             </button>
@@ -424,7 +514,7 @@ function MomentPost({ moment }: { moment: Moment }) {
             aria-label={likedByMe ? "取消赞" : "点赞"}
             aria-pressed={likedByMe}
             className="flex size-8 shrink-0 items-center justify-center rounded"
-            style={{ backgroundColor: WX.block, color: likedByMe ? WX.link : WX.time }}
+            style={{ backgroundColor: tone.block, color: likedByMe ? tone.link : tone.time }}
           >
             <Heart
               className="size-4"
