@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, Plus, Trash2 } from "lucide-react";
+import { useApp } from "@/lib/store";
 import {
-  normalizeUpstreamAddress,
-  readLocalUpstreamSites,
+  readUpstreamDirectory,
+  removeLocalUpstreamSite,
+  upstreamAddressId,
   upstreamDirectory,
   writeLocalUpstreamSite,
   type LocalUpstreamSite,
@@ -15,9 +17,11 @@ type Group = keyof typeof groups;
 export function UpstreamSitePicker({
   legacy,
   onPick,
+  onRemove,
 }: {
   legacy: string[];
   onPick: (site: LocalUpstreamSite) => void;
+  onRemove: (address: string) => void;
 }) {
   const [group, setGroup] = useState<Group>();
   const [query, setQuery] = useState("");
@@ -25,32 +29,105 @@ export function UpstreamSitePicker({
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [error, setError] = useState("");
-  const local = readLocalUpstreamSites();
-  const builtIn = [...upstreamDirectory.official, ...upstreamDirectory.relay];
+  const [pendingRemoval, setPendingRemoval] = useState<string>();
+  const activeAddress = useApp((state) => upstreamAddressId(state.settings.customBaseUrl));
+  const { sites: local, removed } = readUpstreamDirectory();
+  const relay = upstreamDirectory.relay.filter((site) => !removed.includes(site.address));
+  const builtIn = [...upstreamDirectory.official, ...relay];
   const known = new Map(builtIn.map((row) => [row.address, row]));
-  const custom = new Map(local.filter((row) => row.custom).map((row) => [row.address, row]));
+  const custom = new Map(
+    local.filter((row) => !known.has(row.address)).map((row) => [row.address, row]),
+  );
   for (const input of legacy) {
-    const normalized = normalizeUpstreamAddress(input);
-    if (normalized && !custom.has(normalized) && !known.has(normalized)) {
+    const normalized = upstreamAddressId(input);
+    if (
+      normalized &&
+      !removed.includes(normalized) &&
+      !custom.has(normalized) &&
+      !known.has(normalized)
+    ) {
       custom.set(normalized, { name: new URL(normalized).host, address: normalized, custom: true });
     }
   }
   const pick = (site: UpstreamSite) =>
     onPick({ ...local.find((row) => row.address === site.address), ...site });
+
+  function remove(address: string) {
+    try {
+      if (!removeLocalUpstreamSite(address)) return;
+    } catch {
+      setError("无法删除本机站点。");
+      return;
+    }
+    const { settings, patchSettings } = useApp.getState();
+    const active = upstreamAddressId(settings.customBaseUrl) === address;
+    patchSettings({
+      savedUpstreamAddresses: settings.savedUpstreamAddresses?.filter(
+        (item) => upstreamAddressId(item) !== address,
+      ),
+      ...(active && {
+        customBaseUrl: "",
+        customApiKey: "",
+        upstreamModel: "",
+        upstreamModels: [],
+        toolProbeOk: undefined,
+        toolProbeAt: undefined,
+        effortProbeOk: undefined,
+        effortProbeAt: undefined,
+      }),
+    });
+    onRemove(address);
+    setPendingRemoval(undefined);
+    setError("");
+  }
+
   const rows = (sites: UpstreamSite[]) =>
     sites.map((site) => (
-      <button
-        key={site.address}
-        type="button"
-        className="k-row flex w-full justify-between gap-2 text-left"
-        onClick={() => pick(site)}
-      >
-        <span className="min-w-0">
-          <span className="block">{site.name}</span>
-          <span className="block break-all text-xs text-muted">{site.address}</span>
-        </span>
-        <ChevronRight className="size-4 shrink-0" />
-      </button>
+      <div key={site.address} className="min-w-0">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className="k-row flex min-w-0 flex-1 justify-between gap-2 text-left"
+            onClick={() => pick(site)}
+          >
+            <span className="min-w-0">
+              <span className="block">{site.name}</span>
+              <span className="block break-all text-xs text-muted">{site.address}</span>
+            </span>
+            <ChevronRight className="size-4 shrink-0" />
+          </button>
+          {!upstreamDirectory.official.some((row) => row.address === site.address) && (
+            <button
+              type="button"
+              className="k-btn shrink-0"
+              aria-label={`删除 ${site.name}`}
+              aria-expanded={pendingRemoval === site.address}
+              onClick={() => {
+                setError("");
+                setPendingRemoval(pendingRemoval === site.address ? undefined : site.address);
+              }}
+            >
+              <Trash2 className="size-4" />
+            </button>
+          )}
+        </div>
+        {pendingRemoval === site.address && (
+          <div className="space-y-2 rounded-xl border border-line p-2">
+            <p className="k-note">
+              删除此站点及其已记住的密钥。
+              {activeAddress === site.address && "此站点正在使用，删除后将清空自定义上游配置。"}
+            </p>
+            <div className="flex gap-2">
+              <button type="button" className="k-btn" onClick={() => setPendingRemoval(undefined)}>
+                取消
+              </button>
+              <button type="button" className="k-btn" onClick={() => remove(site.address)}>
+                确认删除
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     ));
   if (adding)
     return (
@@ -58,13 +135,17 @@ export function UpstreamSitePicker({
         className="flex flex-col gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          const url = normalizeUpstreamAddress(address);
+          const url = upstreamAddressId(address);
           if (!url || !name.trim()) return;
           if (known.has(url) || custom.has(url)) {
             setError("这个 API 地址已在目录中。");
             return;
           }
-          const site = { name: name.trim(), address: url, custom: true };
+          const site = upstreamDirectory.relay.find((row) => row.address === url) ?? {
+            name: name.trim(),
+            address: url,
+            custom: true,
+          };
           try {
             writeLocalUpstreamSite(site);
             onPick(site);
@@ -110,7 +191,7 @@ export function UpstreamSitePicker({
           <button
             type="submit"
             className="k-btn k-btn--primary"
-            disabled={!name.trim() || !normalizeUpstreamAddress(address)}
+            disabled={!name.trim() || !upstreamAddressId(address)}
           >
             保存站点
           </button>
@@ -123,7 +204,9 @@ export function UpstreamSitePicker({
     group === "custom"
       ? [...custom.values()]
       : group
-        ? upstreamDirectory[group]
+        ? group === "relay"
+          ? relay
+          : upstreamDirectory.official
         : [...builtIn, ...custom.values()];
   const matches = term
     ? sites.filter(({ name, address }) => `${name} ${address}`.toLowerCase().includes(term))
@@ -162,6 +245,11 @@ export function UpstreamSitePicker({
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
+      {error && (
+        <p role="status" className="k-note">
+          {error}
+        </p>
+      )}
       {group === "relay" && <p className="k-note">请求和密钥会发送到所选中转站。</p>}
       {group || term ? (
         matches.length ? (

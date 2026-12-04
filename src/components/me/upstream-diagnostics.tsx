@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { getModel } from "@/lib/models";
 import { useApp } from "@/lib/store";
-import { normalizeUpstreamAddress } from "@/lib/upstream-directory";
+import {
+  normalizeUpstreamAddress,
+  readLocalUpstreamSites,
+  upstreamAddressId,
+  upstreamDirectory,
+  upstreamKeyLabel,
+  writeLocalUpstreamSite,
+} from "@/lib/upstream-directory";
 import {
   measureRelaySample,
   probeRelayFingerprint,
@@ -13,6 +20,7 @@ import {
 } from "@/lib/upstream-probe";
 import { UpstreamSettingsSheet } from "./upstream-settings-sheet";
 import { UpstreamSitePicker } from "./upstream-site-picker";
+import { UpstreamKeySwitch } from "./upstream-key-switch";
 
 const STREAM_ATTEMPTS = 3;
 
@@ -55,13 +63,41 @@ export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
   const [fingerprint, setFingerprint] = useState<RelayFingerprint>();
   const [tools, setTools] = useState<RelayToolResult>();
   const [status, setStatus] = useState("");
-  const [tested, setTested] = useState<{ base: string; model: string }>();
+  const [tested, setTested] = useState<{ base: string; model: string; keyLabel: string }>();
+  const [keyNotice, setKeyNotice] = useState("");
   const running = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => running.current?.abort(), []);
 
   const address = normalizeUpstreamAddress(base);
+  const directoryAddress = upstreamAddressId(address);
+  const localSite = directoryAddress
+    ? readLocalUpstreamSites().find((row) => row.address === directoryAddress)
+    : undefined;
+  const savedKeys = localSite?.keys ?? [];
   const configured = Boolean(address && key.trim() && model.trim());
   const showEditor = edit || !configured;
+
+  function rememberKey() {
+    if (!directoryAddress || !key.trim()) return;
+    try {
+      const builtIn = [...upstreamDirectory.official, ...upstreamDirectory.relay].find(
+        (row) => row.address === directoryAddress,
+      );
+      // 从编辑框输入的地址是主动重新添加。
+      writeLocalUpstreamSite(
+        {
+          address: directoryAddress,
+          name: localSite?.name ?? builtIn?.name ?? new URL(directoryAddress).host,
+          custom: !builtIn,
+          model: localSite?.model ?? (model.trim() || undefined),
+        },
+        { value: key, remember: true, prefer: false },
+      );
+      setKeyNotice("已在本机记住这把密钥。");
+    } catch {
+      setKeyNotice("无法保存密钥到本机。");
+    }
+  }
 
   async function run() {
     if (running.current || !configured) return;
@@ -72,7 +108,7 @@ export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
     const maxTokens =
       settings.maxTokens && settings.maxTokens > 0 ? settings.maxTokens : preset.maxTokens;
     const sameUpstream =
-      address === normalizeUpstreamAddress(settings.customBaseUrl) &&
+      directoryAddress === upstreamAddressId(settings.customBaseUrl) &&
       selectedModel === settings.upstreamModel.trim() &&
       key.trim() === settings.customApiKey.trim();
     const target = {
@@ -89,7 +125,7 @@ export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
     setWhole(undefined);
     setFingerprint(undefined);
     setTools(undefined);
-    setTested({ base: address, model: selectedModel });
+    setTested({ base: address, model: selectedModel, keyLabel: upstreamKeyLabel(key, savedKeys) });
 
     try {
       for (let index = 0; index < STREAM_ATTEMPTS; index++) {
@@ -147,13 +183,25 @@ export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
       {pickSite ? (
         <UpstreamSitePicker
           legacy={[settings.customBaseUrl, ...(settings.savedUpstreamAddresses ?? [])]}
+          onRemove={(removed) => {
+            if (removed !== directoryAddress) return;
+            setBase("");
+            setKey("");
+            setModel("");
+            setKeyNotice("");
+            setEdit(true);
+          }}
           onPick={(site) => {
             setBase(site.address);
-            const current = site.address === normalizeUpstreamAddress(settings.customBaseUrl);
-            const nextKey = site.key ?? (current ? settings.customApiKey : "");
-            const nextModel = site.model ?? (current ? settings.upstreamModel : "");
+            const same = site.address === directoryAddress;
+            const current = site.address === upstreamAddressId(settings.customBaseUrl);
+            const nextKey =
+              (same && key) || (current && settings.customApiKey) || site.keys?.[0]?.value || "";
+            const nextModel =
+              (same && model) || (current && settings.upstreamModel) || site.model || "";
             setKey(nextKey);
             setModel(nextModel);
+            setKeyNotice("");
             setEdit(!nextKey.trim() || !nextModel.trim());
             setPickSite(false);
           }}
@@ -191,6 +239,16 @@ export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
               </button>
             )}
           </div>
+          <UpstreamKeySwitch
+            key={directoryAddress}
+            keys={savedKeys}
+            value={key}
+            disabled={busy}
+            onPick={(value) => {
+              setKey(value);
+              setKeyNotice("");
+            }}
+          />
           {showEditor && (
             <div className="grid gap-2">
               <label className="text-sm">
@@ -201,7 +259,10 @@ export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
                   disabled={busy}
                   autoCapitalize="none"
                   onChange={(event) => {
-                    if (normalizeUpstreamAddress(event.target.value) !== address) setKey("");
+                    if (upstreamAddressId(event.target.value) !== directoryAddress) {
+                      setKey("");
+                      setKeyNotice("");
+                    }
                     setBase(event.target.value);
                   }}
                 />
@@ -214,9 +275,24 @@ export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
                   value={key}
                   disabled={busy}
                   autoComplete="off"
-                  onChange={(event) => setKey(event.target.value)}
+                  onChange={(event) => {
+                    setKey(event.target.value);
+                    setKeyNotice("");
+                  }}
                 />
               </label>
+              {directoryAddress &&
+                key.trim() &&
+                !savedKeys.some((row) => row.value === key.trim()) && (
+                  <button
+                    type="button"
+                    className="k-btn justify-self-start"
+                    disabled={busy}
+                    onClick={rememberKey}
+                  >
+                    记住这把密钥
+                  </button>
+                )}
               <label className="text-sm">
                 模型 ID
                 <input
@@ -228,6 +304,11 @@ export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
                 />
               </label>
             </div>
+          )}
+          {keyNotice && (
+            <p role="status" className="k-note">
+              {keyNotice}
+            </p>
           )}
           <p className="k-note">一轮最多 7 次模型测试，可能消耗额度。</p>
           {busy ? (
@@ -258,6 +339,7 @@ export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
                     {new URL(tested.base).host} · {tested.model}
                   </p>
                 )}
+                <p className="k-note">本轮用的是 {tested.keyLabel}</p>
               </div>
               <div className="divide-y divide-line rounded-2xl border border-line text-sm">
                 <div className="space-y-1 px-3 py-2.5">

@@ -1,9 +1,11 @@
 import { UpstreamSitePicker } from "./upstream-site-picker";
+import { UpstreamKeySwitch } from "./upstream-key-switch";
 import { UpstreamSettingsSheet } from "./upstream-settings-sheet";
 import { UpstreamNetworkSettings } from "./upstream-network-settings";
 import {
   normalizeUpstreamAddress,
   readLocalUpstreamSites,
+  upstreamAddressId,
   upstreamDirectory,
   writeLocalUpstreamSite,
   type LocalUpstreamSite,
@@ -82,7 +84,7 @@ export function ModelUpstreamSettings() {
       effortProbeOk,
       effortProbeAt,
     } = settings;
-    const address = normalizeUpstreamAddress(customBaseUrl);
+    const address = upstreamAddressId(customBaseUrl);
     const stored = readLocalUpstreamSites().find((row) => row.address === address);
     setSite(
       stored ??
@@ -90,7 +92,7 @@ export function ModelUpstreamSettings() {
           (row) => row.address === address,
         ),
     );
-    setRememberKey(Boolean(stored?.key));
+    setRememberKey(stored?.keys?.some((row) => row.value === customApiKey.trim()) ?? false);
     setDraft({
       customBaseUrl,
       customApiKey,
@@ -114,9 +116,19 @@ export function ModelUpstreamSettings() {
   function selectSite(next: LocalUpstreamSite) {
     setSite(next);
     setSitePicker(false);
-    if (normalizeUpstreamAddress(draft?.customBaseUrl ?? "") === next.address) return;
-    setRememberKey(Boolean(next.key));
-    changeAddress(next.address, next.key, next.model);
+    if (upstreamAddressId(draft?.customBaseUrl ?? "") === next.address) return;
+    const active = next.address === upstreamAddressId(settings.customBaseUrl);
+    const key = (active && settings.customApiKey.trim()) || next.keys?.[0]?.value || "";
+    setRememberKey(next.keys?.some((row) => row.value === key) ?? false);
+    changeAddress(next.address, key, active ? settings.upstreamModel : next.model);
+  }
+
+  function changeKey(key: string) {
+    if (key.trim() === draft?.customApiKey.trim()) {
+      patchDraft({ customApiKey: key });
+      return;
+    }
+    changeAddress(draft?.customBaseUrl ?? "", key, draft?.upstreamModel);
   }
 
   function changeAddress(address: string, key = "", model = "") {
@@ -142,32 +154,35 @@ export function ModelUpstreamSettings() {
     const key = draft.customApiKey.trim();
     const model = draft.upstreamModel.trim();
     if (!address || !key || !model) return;
+    const directoryAddress = upstreamAddressId(address);
     const selectedSite =
-      site?.address === address
+      site?.address === directoryAddress
         ? site
         : [...upstreamDirectory.official, ...upstreamDirectory.relay].find(
-            (row) => row.address === address,
+            (row) => row.address === directoryAddress,
           );
-    const localSite = readLocalUpstreamSites().find((row) => row.address === address);
+    const localSite = readLocalUpstreamSites().find((row) => row.address === directoryAddress);
     try {
-      writeLocalUpstreamSite({
-        address,
-        name: localSite?.name ?? selectedSite?.name ?? new URL(address).host,
-        custom: localSite?.custom ?? !selectedSite,
-        model,
-        key: rememberKey ? key : undefined,
-        usedAt: Date.now(),
-      });
+      writeLocalUpstreamSite(
+        {
+          address,
+          name: localSite?.name ?? selectedSite?.name ?? new URL(address).host,
+          custom: localSite?.custom ?? !selectedSite,
+          model,
+          usedAt: Date.now(),
+        },
+        { value: key, remember: rememberKey },
+      );
     } catch {
       setSiteError("无法保存到本机。");
       return;
     }
-    const previousAddress = normalizeUpstreamAddress(settings.customBaseUrl);
+    const previousAddress = upstreamAddressId(settings.customBaseUrl);
     const priorAddresses = settings.savedUpstreamAddresses ?? [];
     patch({
       ...draft,
       savedUpstreamAddresses:
-        previousAddress && previousAddress !== address
+        previousAddress && previousAddress !== directoryAddress
           ? [...new Set([previousAddress, ...priorAddresses])]
           : settings.savedUpstreamAddresses,
       customBaseUrl: address,
@@ -277,6 +292,10 @@ export function ModelUpstreamSettings() {
     draft.upstreamModel.trim(),
   );
   const editingBusy = probing || effortBusy;
+  const draftAddress = upstreamAddressId(draft?.customBaseUrl ?? "");
+  const savedKeys = draftAddress
+    ? (readLocalUpstreamSites().find((row) => row.address === draftAddress)?.keys ?? [])
+    : [];
   return (
     <>
       <Section title="用哪个">
@@ -404,6 +423,12 @@ export function ModelUpstreamSettings() {
             <UpstreamSitePicker
               legacy={[settings.customBaseUrl, ...(settings.savedUpstreamAddresses ?? [])]}
               onPick={selectSite}
+              onRemove={(address) => {
+                if (draftAddress !== address) return;
+                setSite(undefined);
+                setRememberKey(false);
+                changeAddress("");
+              }}
             />
           ) : (
             <div>
@@ -431,24 +456,29 @@ export function ModelUpstreamSettings() {
                   autoComplete="off"
                   disabled={editingBusy}
                   className="k-input w-full"
-                  onChange={(e) =>
-                    patchDraft({
-                      customApiKey: e.target.value,
-                      effortProbeOk: undefined,
-                      effortProbeAt: undefined,
-                      toolProbeOk: undefined,
-                      toolProbeAt: undefined,
-                    })
-                  }
+                  onChange={(e) => changeKey(e.target.value)}
                 />
               </label>
+              <div className="mt-2">
+                <UpstreamKeySwitch
+                  key={draftAddress}
+                  keys={savedKeys}
+                  value={draft.customApiKey}
+                  disabled={editingBusy}
+                  onPick={(key) => {
+                    changeKey(key);
+                    setRememberKey(true);
+                  }}
+                />
+              </div>
               <label className="my-2 flex items-center gap-2 text-xs">
                 <input
                   type="checkbox"
                   checked={rememberKey}
+                  disabled={editingBusy}
                   onChange={(e) => setRememberKey(e.target.checked)}
                 />
-                在本机记住此站密钥
+                在本机记住这把密钥
               </label>
               {siteError && (
                 <p className="k-note" role="status">
@@ -526,10 +556,7 @@ export function ModelUpstreamSettings() {
                     className="k-input w-full"
                     onChange={(e) => {
                       const address = e.target.value;
-                      if (
-                        normalizeUpstreamAddress(address) ===
-                        normalizeUpstreamAddress(draft.customBaseUrl)
-                      ) {
+                      if (upstreamAddressId(address) === upstreamAddressId(draft.customBaseUrl)) {
                         patchDraft({ customBaseUrl: address });
                         return;
                       }
