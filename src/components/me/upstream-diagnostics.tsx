@@ -1,87 +1,147 @@
 import { useEffect, useRef, useState } from "react";
+import { getModel } from "@/lib/models";
 import { useApp } from "@/lib/store";
 import { normalizeUpstreamAddress } from "@/lib/upstream-directory";
 import {
   measureRelaySample,
-  probeUpstreamModel,
+  probeRelayFingerprint,
+  probeRelayTools,
+  stopsRelayCheck,
+  type RelayFingerprint,
   type RelaySample,
-  type UpstreamProbeResult,
+  type RelayToolResult,
 } from "@/lib/upstream-probe";
-import { ModelIdentityCheck } from "./model-identity-check";
 import { UpstreamSettingsSheet } from "./upstream-settings-sheet";
 import { UpstreamSitePicker } from "./upstream-site-picker";
 
-const SAMPLE_COUNT = 3;
+const STREAM_ATTEMPTS = 3;
 
-function median(values: (number | undefined)[]) {
-  const sorted = values
-    .filter((value): value is number => value !== undefined)
-    .sort((a, b) => a - b);
-  if (!sorted.length) return undefined;
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : Math.round((sorted[middle - 1] + sorted[middle]) / 2);
+function seconds(ms?: number) {
+  return ms === undefined ? "—" : `${(ms / 1000).toFixed(1)} 秒`;
+}
+
+function streamingResult(samples: RelaySample[]) {
+  if (samples.some((sample) => sample.streamedText)) return "观察到逐段出字";
+  if (samples.some((sample) => sample.mode === "stream" && sample.hasText)) {
+    return "收到流式回复，正文一次到齐";
+  }
+  if (samples.some((sample) => sample.mode === "whole" && sample.hasText))
+    return "请求流式时，站点整段返回";
+  return samples.length ? "流式未确认" : "未测";
+}
+
+function timingNote(sample: RelaySample) {
+  if (sample.detail) return `等了 ${seconds(sample.elapsedMs)}，${sample.detail}`;
+  if (!sample.exact) return "已回完，回复与固定文字有差异";
+  if (sample.mode === "whole") return "整段返回";
 }
 
 export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
   const settings = useApp((state) => state.settings);
+  const chatMode = useApp((state) => state.model);
   const [base, setBase] = useState(settings.customBaseUrl);
   const [key, setKey] = useState(settings.customApiKey);
   const [model, setModel] = useState(settings.upstreamModel);
-  const [mode, setMode] = useState<"quality" | "identity">("quality");
-  const [identityBusy, setIdentityBusy] = useState(false);
   const [pickSite, setPickSite] = useState(false);
-  const [extended, setExtended] = useState(false);
+  const [edit, setEdit] = useState(
+    () =>
+      !normalizeUpstreamAddress(settings.customBaseUrl) ||
+      !settings.customApiKey.trim() ||
+      !settings.upstreamModel.trim(),
+  );
   const [busy, setBusy] = useState(false);
-  const locked = busy || identityBusy;
   const [samples, setSamples] = useState<RelaySample[]>([]);
-  const [protocol, setProtocol] = useState<UpstreamProbeResult>();
+  const [whole, setWhole] = useState<RelaySample>();
+  const [fingerprint, setFingerprint] = useState<RelayFingerprint>();
+  const [tools, setTools] = useState<RelayToolResult>();
   const [status, setStatus] = useState("");
   const [tested, setTested] = useState<{ base: string; model: string }>();
   const running = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => running.current?.abort(), []);
 
+  const address = normalizeUpstreamAddress(base);
+  const configured = Boolean(address && key.trim() && model.trim());
+  const showEditor = edit || !configured;
+
   async function run() {
-    const address = normalizeUpstreamAddress(base);
-    if (running.current || !address || !key.trim() || !model.trim()) return;
+    if (running.current || !configured) return;
     const controller = new AbortController();
     running.current = controller;
+    const selectedModel = model.trim();
+    const preset = getModel(chatMode);
+    const maxTokens =
+      settings.maxTokens && settings.maxTokens > 0 ? settings.maxTokens : preset.maxTokens;
+    const sameUpstream =
+      address === normalizeUpstreamAddress(settings.customBaseUrl) &&
+      selectedModel === settings.upstreamModel.trim() &&
+      key.trim() === settings.customApiKey.trim();
+    const target = {
+      base: address,
+      key,
+      model: selectedModel,
+      maxTokens,
+      effort: sameUpstream && settings.effortProbeOk === true ? preset.wire : undefined,
+      signal: controller.signal,
+    };
     setBusy(true);
+    setEdit(false);
     setSamples([]);
-    setProtocol(undefined);
-    setTested({ base: address, model: model.trim() });
-    const target = { base: address, key, model, signal: controller.signal };
+    setWhole(undefined);
+    setFingerprint(undefined);
+    setTools(undefined);
+    setTested({ base: address, model: selectedModel });
+
     try {
-      for (let index = 0; index < SAMPLE_COUNT; index++) {
-        setStatus(`正在测第 ${index + 1} / ${SAMPLE_COUNT} 次`);
-        const sample = await measureRelaySample(target);
+      for (let index = 0; index < STREAM_ATTEMPTS; index++) {
+        setStatus(`正在测第 ${index + 1} 次流式回复`);
+        const sample = await measureRelaySample(target, true);
         controller.signal.throwIfAborted();
         setSamples((previous) => [...previous, sample]);
-        if (/^HTTP (401|402|403|429)$/.test(sample.detail ?? "")) {
-          setStatus("上游拒绝请求，已停止本轮。");
+        if (stopsRelayCheck(sample.status)) {
+          setStatus("站点拒绝请求，检测已停止。");
           return;
         }
       }
-      if (extended) {
-        setStatus("正在检查模型清单、分词、思考和工具调用");
-        setProtocol(await probeUpstreamModel(target));
+
+      setStatus("正在测整段回复");
+      const buffered = await measureRelaySample(target, false);
+      controller.signal.throwIfAborted();
+      setWhole(buffered);
+      if (stopsRelayCheck(buffered.status)) {
+        setStatus("站点拒绝请求，检测已停止。");
+        return;
       }
-      setStatus("检测结束");
+
+      setStatus("正在测分词");
+      const count = await probeRelayFingerprint(target);
+      controller.signal.throwIfAborted();
+      setFingerprint(count);
+      if (stopsRelayCheck(count.status)) {
+        setStatus("站点拒绝请求，检测已停止。");
+        return;
+      }
+
+      setStatus("正在测工具调用");
+      const toolCall = await probeRelayTools(target);
+      controller.signal.throwIfAborted();
+      setTools(toolCall);
+      setStatus(stopsRelayCheck(toolCall.status) ? "站点拒绝请求，检测已停止。" : "检测结束");
     } catch {
-      setStatus(
-        controller.signal.aborted ? "已停止，保留完成的样本。" : "检测未完成，请检查地址和网络。",
-      );
+      setStatus(controller.signal.aborted ? "已停止，保留已完成的结果。" : "检测中断。");
     } finally {
       running.current = undefined;
       setBusy(false);
     }
   }
 
-  const complete = samples.filter((sample) => sample.complete);
-  const firstText = median(complete.map((sample) => sample.firstTextMs));
-  const speed = median(complete.map((sample) => sample.charsPerSecond));
+  const reportedNames = [
+    ...new Set([...samples, whole].flatMap((sample) => (sample?.model ? [sample.model] : []))),
+  ];
+  const anyResponse = samples.some((sample) => sample.hasText) || whole?.hasText;
+  const testedOtherTarget = tested && (tested.base !== address || tested.model !== model.trim());
   return (
     <UpstreamSettingsSheet
-      title={pickSite ? "选择检测站点" : "中转站质量检测"}
+      title={pickSite ? "选择检测站点" : "中转站检测"}
       onClose={pickSite ? () => setPickSite(false) : onClose}
     >
       {pickSite ? (
@@ -90,166 +150,208 @@ export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
           onPick={(site) => {
             setBase(site.address);
             const current = site.address === normalizeUpstreamAddress(settings.customBaseUrl);
-            setKey(site.key ?? (current ? settings.customApiKey : ""));
-            setModel(site.model ?? (current ? settings.upstreamModel : ""));
+            const nextKey = site.key ?? (current ? settings.customApiKey : "");
+            const nextModel = site.model ?? (current ? settings.upstreamModel : "");
+            setKey(nextKey);
+            setModel(nextModel);
+            setEdit(!nextKey.trim() || !nextModel.trim());
             setPickSite(false);
           }}
         />
       ) : (
         <div className="flex flex-col gap-3">
-          <div role="group" aria-label="检测类型" className="grid grid-cols-2 gap-2">
-            {(
-              [
-                ["quality", "速度与稳定性"],
-                ["identity", "模型验真"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                className={mode === id ? "k-btn k-btn--primary" : "k-btn"}
-                aria-pressed={mode === id}
-                disabled={locked}
-                onClick={() => setMode(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="k-btn"
-            disabled={locked}
-            onClick={() => setPickSite(true)}
-          >
-            选择站点
-          </button>
-          <label className="block text-sm">
-            API 地址
-            <input
-              className="k-input w-full"
-              value={base}
-              disabled={locked}
-              autoCapitalize="none"
-              onChange={(event) => {
-                if (normalizeUpstreamAddress(event.target.value) !== normalizeUpstreamAddress(base))
-                  setKey("");
-                setBase(event.target.value);
-              }}
-            />
-          </label>
-          <label className="block text-sm">
-            API 密钥
-            <input
-              className="k-input w-full"
-              type="password"
-              value={key}
-              disabled={locked}
-              autoComplete="off"
-              onChange={(event) => setKey(event.target.value)}
-            />
-          </label>
-          <label className="block text-sm">
-            模型 ID
-            <input
-              className="k-input w-full"
-              value={model}
-              disabled={locked}
-              onChange={(event) => setModel(event.target.value)}
-            />
-          </label>
-          {mode === "identity" ? (
-            <ModelIdentityCheck base={base} apiKey={key} model={model} onBusy={setIdentityBusy} />
-          ) : (
-            <>
-              <p className="k-note">发送 3 次固定请求，可能消耗额度。</p>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={extended}
-                  disabled={busy}
-                  onChange={(event) => setExtended(event.target.checked)}
-                />
-                加测协议兼容性（额外 1 次清单查询与 4 次聊天请求）
-              </label>
-              {busy ? (
-                <button type="button" className="k-btn" onClick={() => running.current?.abort()}>
-                  停止检测
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="k-btn k-btn--primary"
-                  onClick={() => void run()}
-                  disabled={!normalizeUpstreamAddress(base) || !key.trim() || !model.trim()}
-                >
-                  开始检测
-                </button>
-              )}
-              {status && (
-                <p className="k-note" role="status">
-                  {status}
+          <div className="flex items-center gap-2 rounded-2xl border border-line p-3">
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-sm font-medium [overflow-wrap:anywhere]">
+                {address ? new URL(address).host : "选择检测站点"}
+              </p>
+              {model.trim() && (
+                <p className="k-note truncate" title={model.trim()}>
+                  {model.trim()}
                 </p>
               )}
-              {tested && samples.length > 0 && (
-                <section aria-label="检测结果" className="border-t border-line pt-3">
-                  <p className="break-all text-sm font-medium">{tested.model}</p>
-                  <p className="k-note break-all">{tested.base}</p>
-                  <p className="my-2 text-sm">
-                    正常完成 {complete.length}/{samples.length} · 答案校验{" "}
-                    {complete.filter((row) => row.correct).length}/{samples.length}
+            </div>
+            <button
+              type="button"
+              className="k-btn shrink-0"
+              disabled={busy}
+              onClick={() => setPickSite(true)}
+            >
+              切换
+            </button>
+            {configured && (
+              <button
+                type="button"
+                className="k-btn shrink-0"
+                disabled={busy}
+                aria-expanded={showEditor}
+                onClick={() => setEdit(!edit)}
+              >
+                {showEditor ? "收起" : "编辑"}
+              </button>
+            )}
+          </div>
+          {showEditor && (
+            <div className="grid gap-2">
+              <label className="text-sm">
+                API 地址
+                <input
+                  className="k-input mt-1 w-full"
+                  value={base}
+                  disabled={busy}
+                  autoCapitalize="none"
+                  onChange={(event) => {
+                    if (normalizeUpstreamAddress(event.target.value) !== address) setKey("");
+                    setBase(event.target.value);
+                  }}
+                />
+              </label>
+              <label className="text-sm">
+                API 密钥
+                <input
+                  className="k-input mt-1 w-full"
+                  type="password"
+                  value={key}
+                  disabled={busy}
+                  autoComplete="off"
+                  onChange={(event) => setKey(event.target.value)}
+                />
+              </label>
+              <label className="text-sm">
+                模型 ID
+                <input
+                  className="k-input mt-1 w-full"
+                  value={model}
+                  disabled={busy}
+                  autoCapitalize="none"
+                  onChange={(event) => setModel(event.target.value)}
+                />
+              </label>
+            </div>
+          )}
+          <p className="k-note">一轮最多 7 次模型测试，可能消耗额度。</p>
+          {busy ? (
+            <button type="button" className="k-btn" onClick={() => running.current?.abort()}>
+              停止检测
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="k-btn k-btn--primary"
+              disabled={!configured}
+              onClick={() => void run()}
+            >
+              开始检测
+            </button>
+          )}
+          {status && (
+            <p className={status === "检测结束" ? "sr-only" : "k-note"} role="status">
+              {status}
+            </p>
+          )}
+          {tested && (
+            <section aria-label="检测结果" className="space-y-2">
+              <div>
+                <h3 className="text-base font-semibold">检测结果</h3>
+                {testedOtherTarget && (
+                  <p className="k-note break-all">
+                    {new URL(tested.base).host} · {tested.model}
                   </p>
-                  <p className="text-sm">
-                    首字中位数 {firstText === undefined ? "未测得" : `${firstText} ms`}
-                    {" · "}流式速度中位数 {speed === undefined ? "未测得" : `${speed} 字符/秒`}
+                )}
+              </div>
+              <div className="divide-y divide-line rounded-2xl border border-line text-sm">
+                <div className="space-y-1 px-3 py-2.5">
+                  <h4 className="font-semibold">流式与非流式</h4>
+                  <p>流式 · {streamingResult(samples)}</p>
+                  <p>
+                    非流式 ·{" "}
+                    {whole?.complete
+                      ? `整段返回，${seconds(whole.elapsedMs)}`
+                      : whole
+                        ? timingNote(whole)
+                        : "未测"}
                   </p>
-                  <ul className="mt-2 space-y-2">
-                    {samples.map((sample, index) => (
-                      <li key={index} className="k-note">
-                        第 {index + 1} 次 ·{" "}
-                        {sample.mode === "stream"
-                          ? `${sample.chunks} 个正文分片`
-                          : sample.mode === "buffered"
-                            ? "整段返回"
-                            : "无可用响应"}
-                        {" · "}总耗时 {sample.totalMs} ms
-                        {sample.firstTextMs !== undefined && ` · 首字 ${sample.firstTextMs} ms`}
-                        {sample.detail && ` · ${sample.detail}`}
-                      </li>
-                    ))}
-                  </ul>
-                  {samples.some((sample) => sample.mode === "buffered") && (
-                    <p className="k-note mt-2">
-                      整段返回可能来自站点，也可能来自 Android 原生网络回退。该样本没有流式速度。
-                    </p>
+                </div>
+                <div className="px-2 py-2.5 sm:px-3">
+                  <table
+                    aria-label="三次流式计时"
+                    className="w-full table-fixed text-center text-xs tabular-nums sm:text-sm"
+                  >
+                    <thead>
+                      <tr className="border-b border-line font-medium">
+                        <th scope="col" className="w-[34%] py-2 text-left">
+                          流式计时
+                        </th>
+                        {Array.from({ length: STREAM_ATTEMPTS }, (_, index) => (
+                          <th key={index} scope="col" className="py-2">
+                            第 {index + 1} 次
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="border-b border-line">
+                        <th scope="row" className="py-2 text-left font-medium">
+                          首字出字时长
+                        </th>
+                        {Array.from({ length: STREAM_ATTEMPTS }, (_, index) => (
+                          <td key={index} className="whitespace-nowrap py-2">
+                            {seconds(samples[index]?.firstTextMs)}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <th scope="row" className="py-2 text-left font-medium">
+                          整段回复时长
+                        </th>
+                        {Array.from({ length: STREAM_ATTEMPTS }, (_, index) => (
+                          <td key={index} className="whitespace-nowrap py-2">
+                            {seconds(
+                              samples[index]?.complete ? samples[index].elapsedMs : undefined,
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    </tbody>
+                  </table>
+                  {samples.map((sample, index) => {
+                    const note = timingNote(sample);
+                    return (
+                      note && (
+                        <p className="k-note pl-1" key={index}>
+                          第 {index + 1} 次：{note}。
+                        </p>
+                      )
+                    );
+                  })}
+                </div>
+                <div className="space-y-1 px-3 py-2.5">
+                  <h4 className="font-semibold">分词指纹</h4>
+                  <p>
+                    {fingerprint?.tokens === undefined
+                      ? (fingerprint?.detail ?? "未测")
+                      : `站点回报 ${fingerprint.tokens} 个输入 Token`}
+                  </p>
+                  {fingerprint?.tokens !== undefined && (
+                    <p className="k-note">暂无同版本、同口径的参考计数</p>
                   )}
-                  <p className="k-note mt-2">
-                    固定题检查格式和内容完整性。同模型、同网络的结果才适合横比。
+                </div>
+                <div className="space-y-1 px-3 py-2.5">
+                  <h4 className="font-semibold">身份验证</h4>
+                  <p className="break-all">请求的模型 · {tested.model}</p>
+                  <p className="break-all">
+                    站点回报 ·{" "}
+                    {reportedNames.join("、") || (anyResponse ? "未回报模型名" : "未取得")}
                   </p>
-                </section>
-              )}
-              {protocol && (
-                <section aria-label="协议兼容性" className="space-y-2 border-t border-line pt-3">
-                  {protocol.items.map((item) => (
-                    <div key={item.key}>
-                      <p className="text-sm">
-                        {item.label} ·{" "}
-                        {item.pass === true ? "通过" : item.pass === false ? "未通过" : "未确认"}
-                      </p>
-                      <p className="k-note">{item.detail}</p>
-                    </div>
-                  ))}
-                  {protocol.verdict.map((line) => (
-                    <p key={line} className="k-note">
-                      {line}
-                    </p>
-                  ))}
-                  <p className="k-note">
-                    分词数只能辅助对比，上游返回的模型名和用量可能由站点改写。
-                  </p>
-                </section>
-              )}
-            </>
+                  <p className="k-note">身份未确认 · 暂无可信的同版本行为参考</p>
+                </div>
+                <div className="space-y-1 px-3 py-2.5">
+                  <h4 className="font-semibold">工具调用</h4>
+                  <p>{tools ? (tools.pass ? "通过" : "未通过本次测试") : "未测"}</p>
+                  {tools && <p className="k-note">{tools.detail}</p>}
+                </div>
+              </div>
+            </section>
           )}
         </div>
       )}
