@@ -134,7 +134,7 @@ export function McpServers() {
         <KEmpty title="还没有 MCP 服务器" hint="点右上角「添加」填一个地址试试。" />
       )}
 
-      <div className="k-list">
+      <div className="k-list paper-tool-list">
         {servers.map((s, i) => {
           const authorized = isAuthorized(s);
           const needsAuth = Boolean(s.status?.needsAuth) && !authorized;

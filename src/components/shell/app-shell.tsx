@@ -35,10 +35,15 @@ import { isSolid, materialOf } from "@/lib/material";
 
 // 普通子页共用暖纸底。朋友圈、花园、记忆库与各插件详情保留自己的画面。
 const PAPER_SUBPAGES = new Set([
-  "/me", "/core", "/profile", "/space", "/chat-settings", "/notify",
+  "/core", "/profile", "/space", "/chat-settings", "/notify",
   "/voice-settings", "/privacy", "/about", "/permissions", "/worldbook", "/data", "/env",
   "/play/space/diary", "/play/space/letters",
   "/play/days", "/play/todo", "/play/tools/alarms", "/play/tools/tasks",
+]);
+
+const PAPER_CONTROL_DIRECTORIES = new Set([
+  "/me", "/pet", "/play/listen", "/play/tools", "/play/learn",
+  "/play/plugins", "/play/space/diary", "/play/space/letters",
 ]);
 
 const DISTINCT_SUBPAGES = ["/play/garden/", "/play/plugins/", "/play/games/", "/play/space/"];
@@ -51,6 +56,8 @@ function usesSharedPaper(path: string): boolean {
 
 export function AppShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const sharedPaper = usesSharedPaper(path);
   const hydrated = useApp((s) => s.hydrated);
   const solidPaper = useApp((s) => isSolid(s.settings));
   const liquidWorld = useApp((s) => materialOf(s.settings) === "liquid");
@@ -295,8 +302,9 @@ export function AppShell() {
         className={cn(
           "view-enter flex min-h-0 flex-1 flex-col overflow-hidden",
           liquidWorld && "view-enter-motion",
-          solidPaper && PAPER_SUBPAGES.has(pathname.replace(/\/$/, "")) && "paper-directory paper-subpage",
-          solidPaper && usesSharedPaper(pathname) && "solid-shared-paper",
+          solidPaper && PAPER_SUBPAGES.has(path) && "paper-directory paper-subpage",
+          solidPaper && (sharedPaper || path === "/me") && "solid-shared-paper",
+          solidPaper && (sharedPaper || PAPER_CONTROL_DIRECTORIES.has(path)) && "solid-paper-controls",
         )}
       >
         <Outlet />

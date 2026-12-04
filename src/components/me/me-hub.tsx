@@ -331,7 +331,7 @@ export function MeHub() {
           「我的」就是回对话页的路；底导退役、两主题共用侧边栏之后，如果这里还空着，
           纯色下「我的」就成了死路。几何跟 PageHeader 一致（size-9 + size-6 折角）。 */}
       <div ref={titleRef} className="me-title px-5 inset-top-100 pb-1">
-        <p className="text-xs tracking-wide text-muted">账号与系统</p>
+        {!paper && <p className="text-xs tracking-wide text-muted">账号与系统</p>}
         <div className="mt-1 flex items-center gap-3">
           <Link
             to="/"
@@ -439,26 +439,21 @@ export function MeHub() {
         </div>
       </div>
 
-      {/* 提示行挪到卡片外面（用户 m04868：卡片里只留身份信息） */}
-      <p className="mt-2 px-5 text-center text-[11px] text-subtle">
-        {settings.userAvatar ? "点头像可以换一张" : "点头像上传一张"} · 点名字可以改 ·
-        名字后面那颗是称呼
-      </p>
+      {!paper && (
+        <p className="mt-2 px-5 text-center text-subtle text-xs">
+          {settings.userAvatar ? "点头像可以换一张" : "点头像上传一张"} · 点名字可以改 ·
+          名字后面那颗是称呼
+        </p>
+      )}
 
-      {/*
-        三组入口（结构 B）：
-          · 每张卡就是标准件的 `.k-row`（和工具页同一套：同样的边框、圆角、软纸影、按下位移）
-          · 左上角 `.k-tile` 是 32×32 的淡墨块装图标，不给每张卡配不同颜色
-          · 分组小标题 `.k-sect` 右边那个数字是这一组有几张，纯装饰但能帮人扫
-      */}
       <div className="mt-5 flex flex-col gap-6 px-5">
         {GROUPS.map((group) => (
           <section key={group.title} className="flex flex-col gap-2">
             <div className="k-sect">
               <p className="k-sect__title">{group.title}</p>
-              <span className="k-sect__act">{String(group.entries.length).padStart(2, "0")}</span>
+              {!paper && <span className="k-sect__act">{String(group.entries.length).padStart(2, "0")}</span>}
             </div>
-            <nav className="flex flex-col gap-2" aria-label={group.title}>
+            <nav className={paper ? "paper-settings-list" : "flex flex-col gap-2"} aria-label={group.title}>
               {group.entries.map((entry) => {
                 const Icon = entry.icon;
                 return (

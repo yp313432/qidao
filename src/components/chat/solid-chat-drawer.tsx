@@ -44,6 +44,11 @@ export function SolidChatDrawer({
   const [pressed, setPressed] = useState<string | null>(null);
   const list = page === "conversations";
 
+  function createChat() {
+    useApp.getState().newChat();
+    onClose();
+  }
+
   function goBack() {
     window.clearTimeout(pending.current);
     pending.current = undefined;
@@ -93,7 +98,7 @@ export function SolidChatDrawer({
         }}
       >
         {list ? (
-          <ConversationPage onBack={goBack} back={back} pressed={pressed} onClose={onClose} select={select} setRowMenu={setRowMenu} />
+          <ConversationPage onBack={goBack} back={back} pressed={pressed} onClose={onClose} onNewChat={createChat} select={select} setRowMenu={setRowMenu} />
         ) : (
           <>
             <SolidChatRipple />
@@ -150,11 +155,16 @@ export function SolidChatDrawer({
                 })}
               </nav>
             </div>
-            <Link to="/me" aria-label="设置" className="solid-drawer-profile" onClick={onClose}>
-              <Avatar role="user" size={36} />
-              <span>{settings.displayName}</span>
-              <Settings size={15} strokeWidth={1.5} aria-hidden="true" />
-            </Link>
+            <div className="solid-drawer-footer">
+              <Link to="/me" aria-label="设置" className="solid-drawer-profile" onClick={onClose}>
+                <Avatar role="user" size={36} />
+                <span>{settings.displayName}</span>
+                <Settings size={15} strokeWidth={1.5} aria-hidden="true" />
+              </Link>
+              <button type="button" className="solid-drawer-add" aria-label="新建对话" onClick={createChat}>
+                <Plus size={22} strokeWidth={1.7} aria-hidden="true" />
+              </button>
+            </div>
           </>
         )}
       </aside>
@@ -163,12 +173,13 @@ export function SolidChatDrawer({
 }
 
 function ConversationPage({
-  onBack, back, pressed, onClose, select, setRowMenu,
+  onBack, back, pressed, onClose, onNewChat, select, setRowMenu,
 }: {
   onBack: () => void;
   back: RefObject<HTMLButtonElement | null>;
   pressed: string | null;
   onClose: () => void;
+  onNewChat: () => void;
   select: (id: string, finish: () => void, ms?: number) => void;
   setRowMenu: (id: string | null) => void;
 }) {
@@ -186,10 +197,7 @@ function ConversationPage({
           <ChevronLeft size={24} strokeWidth={1.6} aria-hidden="true" />
         </button>
         <h2 key={replay} className="solid-chat-list-title" data-motion-replay={replay ? "" : undefined} lang="en">Chat</h2>
-        <button type="button" className="solid-chat-list-new" onClick={() => {
-          useApp.getState().newChat();
-          onClose();
-        }}>
+        <button type="button" className="solid-chat-list-new" onClick={onNewChat}>
           <Plus size={17} aria-hidden="true" />新对话
         </button>
       </header>

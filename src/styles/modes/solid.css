@@ -25,6 +25,10 @@
   --k-space-line: oklch(83% 0.049 350 / .64);
   --k-space-shadow: oklch(43% 0.084 345 / .21);
   --k-space-wax: oklch(50% 0.108 350);
+  --k-pink-paper: oklch(99% 0.008 351);
+  --k-pink-ink: oklch(35% 0.034 344);
+  --k-pink-muted: oklch(52% 0.041 346);
+  --k-pink-accent: oklch(52% 0.105 351);
   --k-water-nav-ink: oklch(30% 0.038 348);
   --k-water-nav-muted: oklch(46% 0.051 345);
   --k-water-nav-paper: oklch(99% 0.011 22);

@@ -93,7 +93,7 @@ export function PromptDialog({
         data-contrast=""
         className={cn(
           "relative w-full max-w-sm overflow-hidden rounded-3xl border border-line shadow-[0_20px_60px_rgba(30,20,12,.35)]",
-          solidPaper && "paper-card",
+          solidPaper && "solid-paper-controls pink-prompt",
           liquid && "lq-dialog",
         )}
       >
@@ -110,7 +110,7 @@ export function PromptDialog({
               placeholder={placeholder}
               rows={6}
               data-opt=""
-              className="w-full resize-y rounded-2xl border border-line px-3 py-2.5 text-[13px] leading-[1.7] outline-none placeholder:opacity-60"
+              className={cn(solidPaper && "k-input", "w-full resize-y rounded-2xl border border-line px-3 py-2.5 text-[13px] leading-[1.7] outline-none placeholder:opacity-60")}
             />
           ) : (
             <input
@@ -123,7 +123,7 @@ export function PromptDialog({
                 if (e.key === "Escape") onCancel();
               }}
               data-opt=""
-              className="w-full rounded-2xl border border-line px-3 py-2.5 text-[13px] outline-none placeholder:opacity-60"
+              className={cn(solidPaper && "k-input", "w-full rounded-2xl border border-line px-3 py-2.5 text-[13px] outline-none placeholder:opacity-60")}
             />
           )}
         </div>
@@ -132,7 +132,7 @@ export function PromptDialog({
             type="button"
             onClick={onCancel}
             data-opt=""
-            className="rounded-full px-4 py-2 text-[13px]"
+            className={solidPaper ? "k-btn" : "rounded-full px-4 py-2 text-[13px]"}
           >
             取消
           </button>
@@ -142,7 +142,7 @@ export function PromptDialog({
             /** 实心按钮：底色是 --aster-ink（永远是深的），所以字也用那支浅色。
              *  必须 inline —— `[data-contrast] :is(button) { color: inherit }` 会把类名压掉 */
             style={{ color: "var(--aster-ink-fg, #f7f2ea)" }}
-            className="rounded-full bg-ink px-4 py-2 text-[13px] font-medium"
+            className={solidPaper ? "k-btn k-btn--primary" : "rounded-full bg-ink px-4 py-2 text-[13px] font-medium"}
           >
             {confirmText}
           </button>

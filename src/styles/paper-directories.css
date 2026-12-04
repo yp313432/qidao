@@ -139,9 +139,11 @@
 }
 
 .settings-envelope .k-idcard {
-  border-color: transparent;
-  background: url("/decor/settings-envelope.webp") center / 100% 100% no-repeat;
-  box-shadow: none;
+  border-color: var(--k-line);
+  border-radius: var(--k-card-radius);
+  background: var(--k-space-soft) url("/decor/settings-envelope.webp") center / 100% 100% no-repeat;
+  background-blend-mode: luminosity;
+  box-shadow: var(--k-card-shadow);
 }
 
 .settings-envelope .k-idcard::after {
@@ -153,5 +155,5 @@
   letter-spacing: 0;
   text-transform: none;
   inset-inline-end: 8%;
-  color: var(--directory-ink);
+  color: var(--k-pink-accent);
 }

@@ -49,7 +49,7 @@ export function ToolsView({ section }: { section?: ToolTab }) {
 
   const title = solid ? TOOL_TABS.find((tool) => tool.id === current)?.label ?? "工具" : "工具";
   return (
-    <div className={cn("flex min-h-0 flex-1 flex-col", solid && "solid-tool-detail")}>
+    <div className={cn("flex min-h-0 flex-1 flex-col", solid && "solid-tool-detail solid-paper-controls")}>
       <PageHeader title={title} to={solid ? "/tools" : undefined} />
       <div className="k-page min-h-0 flex flex-1 flex-col">
         {!solid && (
@@ -95,7 +95,7 @@ function ToolContent({ tab }: { tab: ToolTab }) {
           {docs.length === 0 && (
             <KEmpty title="还没有文档" hint="对话里摘下来的内容也能存成文档。" />
           )}
-          <div className="k-list">
+          <div className="k-list paper-tool-list">
             {docs.map((d, i) => {
               const open = openDoc === d.id;
               return (

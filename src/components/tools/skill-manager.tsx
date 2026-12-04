@@ -30,16 +30,18 @@ export function SkillManager() {
       {message && <p role="status" className="k-note">{message}</p>}
     </div>
     {!skills.length && <KEmpty title="还没有 Skill" hint="可导入社区的 SKILL.md 或包含脚本、资源的 ZIP。" />}
-    {skills.map((skill) => <ToolCard key={skill.id} title={skill.name} open={open === skill.id} onToggle={() => setOpen(open === skill.id ? null : skill.id)}
-      trailing={<KSwitch label={`启用 ${skill.name}`} checked={skill.enabled} onChange={(enabled) => useApp.getState().patchSkill(skill.id, { enabled })} />}
-      meta={<span>{skill.description || `${skill.files.length} 个文件`}</span>}>
-      <p className="k-note">{skill.source} · {skill.files.length} 个文件</p>
-      <details className="k-note"><summary>说明与资源</summary><div className="k-note__body">
-        <pre className="k-long">{skill.files.find((file) => /^skill\.md$/i.test(file.path))?.data}</pre>
-        <p>{skill.files.map((file) => file.path).join(" · ")}</p>
-      </div></details>
-      <KButton onClick={() => { if (deleting === skill.id) { useApp.getState().removeSkill(skill.id); setDeleting(null); }
-        else { setDeleting(skill.id); window.setTimeout(() => setDeleting(null), 5000); } }}>{deleting === skill.id ? "确定删除？" : "删除 Skill"}</KButton>
-    </ToolCard>)}
+    <div className="k-list paper-tool-list">
+      {skills.map((skill) => <ToolCard key={skill.id} title={skill.name} open={open === skill.id} onToggle={() => setOpen(open === skill.id ? null : skill.id)}
+        trailing={<KSwitch label={`启用 ${skill.name}`} checked={skill.enabled} onChange={(enabled) => useApp.getState().patchSkill(skill.id, { enabled })} />}
+        meta={<span>{skill.description || `${skill.files.length} 个文件`}</span>}>
+        <p className="k-note">{skill.source} · {skill.files.length} 个文件</p>
+        <details className="k-note"><summary>说明与资源</summary><div className="k-note__body">
+          <pre className="k-long">{skill.files.find((file) => /^skill\.md$/i.test(file.path))?.data}</pre>
+          <p>{skill.files.map((file) => file.path).join(" · ")}</p>
+        </div></details>
+        <KButton onClick={() => { if (deleting === skill.id) { useApp.getState().removeSkill(skill.id); setDeleting(null); }
+          else { setDeleting(skill.id); window.setTimeout(() => setDeleting(null), 5000); } }}>{deleting === skill.id ? "确定删除？" : "删除 Skill"}</KButton>
+      </ToolCard>)}
+    </div>
   </div>;
 }

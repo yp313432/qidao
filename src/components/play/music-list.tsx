@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Disc3, Headphones, Link2, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Disc3, Headphones, Link2, Plus, Trash2 } from "lucide-react";
 import { MusicRecordBackdrop } from "@/components/play/music-record-backdrop";
 import { PlayHeader } from "@/components/views/play-header";
 import { kindLabel } from "@/lib/music-embed";
@@ -17,7 +17,6 @@ import { cn } from "@/lib/utils";
  */
 export function MusicListView() {
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [replay, setReplay] = useState(0);
   const motion = useApp((s) => s.settings.motion);
   const tracks = usePlayer((s) => s.tracks);
   const currentId = usePlayer((s) => s.currentId);
@@ -45,21 +44,13 @@ export function MusicListView() {
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", solid && "paper-directory music-paper")}>
-      {solid && <MusicRecordBackdrop playing={motion !== "off" && playing && !currentEmbedId} replay={replay} />}
+      {solid && <MusicRecordBackdrop animated={motion !== "off"} />}
       <PlayHeader
         title="音乐"
         extra={
-          <div className="flex items-center gap-1">
-            {solid && motion !== "off" && (
-              <button type="button" className="secondary-replay" onClick={() => setReplay((value) => value + 1)}>
-                <RotateCcw size={15} aria-hidden="true" />
-                重播唱片
-              </button>
-            )}
-            <Link to="/play/add" aria-label="添加音乐" className="k-add-action">
-              <Plus className="size-6" strokeWidth={2} />
-            </Link>
-          </div>
+          <Link to="/play/add" aria-label="添加音乐" className="k-add-action">
+            <Plus className="size-6" strokeWidth={2} />
+          </Link>
         }
       />
 

@@ -112,7 +112,7 @@ export function HttpTools() {
         <KEmpty title="还没有工具" hint="点右上角「新建」加一个，或者先加几个示例试试。" />
       )}
 
-      <div className="k-list">
+      <div className="k-list paper-tool-list">
         {tools.map((t, i) => {
           const r = results[t.id];
           const ok = r && !r.error && r.status >= 200 && r.status < 300;

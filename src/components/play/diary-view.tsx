@@ -1,5 +1,7 @@
 import { queueForegroundReaction } from "@/lib/awake";
 import { useState } from "react";
+import { Check, ChevronUp, Feather } from "lucide-react";
+import { isSolid } from "@/lib/material";
 import { useApp } from "@/lib/store";
 import { MOOD_TERMS, moodDisplay } from "@/lib/emotion-lexicon";
 import type { DiaryEntry } from "@/lib/types";
@@ -42,6 +44,7 @@ function clip(text: string, max: number): string {
  * 提醒「至少一天一篇」。纸上带日期和心情，点一张慢慢展开看全文。
  */
 export function DiaryWall() {
+  const solid = useApp((state) => isSolid(state.settings));
   const diary = useApp((s) => s.diary);
   const streak = useApp((s) => s.diaryStreak());
   const today = useApp((s) => s.todayDiary());
@@ -61,9 +64,9 @@ export function DiaryWall() {
   }
 
   return (
-    <div className="space-y-3">
+    <div className={cn("space-y-3", solid && "pink-diary")}>
       {/* 连续天数：今天写了从今天算，没写就从昨天往回算 —— 所以今天没写也不立刻断 */}
-      <div className="flex items-center justify-between rounded-3xl border border-line bg-surface px-4 py-3">
+      <div className={cn("flex items-center justify-between rounded-3xl border border-line bg-surface px-4 py-3", solid && "pink-diary-status")}>
         <div>
           <p className="text-[13px] font-medium">
             {today ? "今天写过了" : "今天还没写"}
@@ -76,8 +79,10 @@ export function DiaryWall() {
         <button
           type="button"
           onClick={() => setWriting((v) => !v)}
-          className="shrink-0 rounded-full bg-chip px-3.5 py-2 text-[12px] font-medium text-accent"
+          aria-expanded={writing}
+          className={solid ? "k-btn shrink-0" : "shrink-0 rounded-full bg-chip px-3.5 py-2 text-xs font-medium text-accent"}
         >
+          {solid && (writing ? <ChevronUp aria-hidden="true" /> : <Feather aria-hidden="true" />)}
           {writing ? "收起" : "写一张"}
         </button>
       </div>
@@ -89,17 +94,24 @@ export function DiaryWall() {
           writing ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
         )}
       >
-        <div className="overflow-hidden">
-          <div className="aster-card relative overflow-hidden rounded-[1.5rem] border border-line p-4">
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-amber-100/40 via-transparent to-rose-100/20" />
+        <div className={solid ? "pink-diary-collapse" : "overflow-hidden"} inert={solid && !writing}>
+          <div className={solid ? "k-card pink-diary-writing" : "aster-card relative overflow-hidden rounded-3xl border border-line p-4"}>
+            {!solid && <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-amber-100/40 via-transparent to-rose-100/20" />}
             <div className="relative">
-              <div className="flex flex-wrap gap-1.5">
+              {solid && (
+                <div className="pink-diary-write-head">
+                  <div><h2>写一张</h2><time>{formatDay(Date.now())}</time></div>
+                  <span className="k-tile"><Feather aria-hidden="true" /></span>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="心情">
                 {MOODS.map((m) => (
                   <button
                     key={m.id}
                     type="button"
                     onClick={() => setMood(m.id)}
-                    className={cn(
+                    aria-pressed={mood === m.id}
+                    className={solid ? "pink-diary-mood" : cn(
                       "rounded-full px-3 py-1.5 text-[12px] font-medium",
                       mood === m.id ? "bg-ink text-ink-fg" : "bg-chip",
                     )}
@@ -113,14 +125,16 @@ export function DiaryWall() {
                 onChange={(e) => setBody(e.target.value)}
                 rows={3}
                 placeholder="写给今天的纸页…"
-                className="mt-3 w-full resize-none bg-transparent text-[15px] leading-6 outline-none placeholder:text-subtle"
+                aria-label="日记正文"
+                className={solid ? "pink-diary-lines" : "mt-3 w-full resize-none bg-transparent text-[15px] leading-6 outline-none placeholder:text-subtle"}
               />
               <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={publish}
-                  className="rounded-full bg-ink px-4 py-2 text-sm text-ink-fg"
+                  className={solid ? "k-btn k-btn--primary" : "rounded-full bg-ink px-4 py-2 text-sm text-ink-fg"}
                 >
+                  {solid && <Check aria-hidden="true" />}
                   贴上去
                 </button>
               </div>

@@ -1,0 +1,308 @@
+/* Ordinary solid-theme surfaces and shared overlays use the same control palette. */
+.solid-paper-controls {
+  --aster-bg: var(--k-pink-paper);
+  --aster-fg: var(--k-pink-ink);
+  --aster-muted: var(--k-pink-muted);
+  --aster-subtle: var(--k-pink-muted);
+  --aster-surface: var(--k-pink-paper);
+  --aster-elevated: white;
+  --aster-accent: var(--k-pink-accent);
+  --aster-accent-fg: white;
+  --aster-chip: var(--k-space-soft);
+  --aster-line: var(--k-line);
+  --aster-ink: var(--k-pink-accent);
+  --aster-ink-fg: white;
+  --color-bg: var(--aster-bg);
+  --color-fg: var(--aster-fg);
+  --color-muted: var(--aster-muted);
+  --color-subtle: var(--aster-subtle);
+  --color-surface: var(--aster-surface);
+  --color-elevated: var(--aster-elevated);
+  --color-ink: var(--aster-ink);
+  --color-ink-fg: var(--aster-ink-fg);
+  --color-line: var(--aster-line);
+  --color-chip: var(--aster-chip);
+  --color-accent: var(--aster-accent);
+  --color-accent-fg: var(--aster-accent-fg);
+  --k-bg: var(--aster-bg);
+  --k-fg: var(--aster-fg);
+  --k-muted: var(--aster-muted);
+  --k-subtle: var(--aster-subtle);
+  --k-surface: var(--aster-surface);
+  --k-accent: var(--aster-accent);
+  --k-accent-fg: var(--aster-accent-fg);
+  --k-ink: var(--aster-ink);
+  --k-line: color-mix(in oklab, var(--k-pink-paper) 32%, var(--k-space-line));
+  --k-line-soft: color-mix(in oklab, var(--k-pink-paper) 62%, var(--k-space-line));
+  --k-card-radius: 15px;
+  --k-ctl-radius: 11px;
+  --k-card-shadow: 0 4px 16px color-mix(in oklab, var(--k-space-shadow) 45%, transparent);
+  --k-card-shadow-press: 0 2px 9px color-mix(in oklab, var(--k-space-shadow) 40%, transparent);
+  --k-ctl-on-bg: var(--k-pink-accent);
+  --k-ctl-on-fg: white;
+  --k-ctl-off-bg: var(--k-space-paper);
+  --k-ctl-off-knob: white;
+  --k-knob: 16px;
+  --k-chip-bg: var(--k-space-soft);
+  --k-chip-fg: var(--k-pink-accent);
+  --k-tab-on-bg: var(--k-space-soft);
+  --k-tab-on-fg: var(--k-pink-accent);
+  --k-tab-mark: var(--k-pink-accent);
+  --k-tab-mark-h: 2px;
+  color: var(--k-pink-ink);
+}
+
+.solid-paper-controls .k-switch {
+  border-radius: 999px;
+}
+
+.solid-paper-controls .k-switch__knob {
+  border-radius: 50%;
+  box-shadow: 0 1px 3px var(--k-space-shadow);
+}
+
+.solid-paper-controls .k-btn {
+  box-shadow: none;
+}
+
+.solid-paper-controls .paper-editor-field {
+  border-radius: var(--k-ctl-radius);
+  background: var(--k-surface);
+}
+
+.solid-paper-controls .paper-editor-field:focus-visible {
+  outline: 2px solid var(--k-accent);
+  outline-offset: 1px;
+}
+
+.solid-paper-controls .k-add-action {
+  border-radius: var(--k-ctl-radius);
+  background: var(--k-ctl-on-bg);
+  color: var(--k-ctl-on-fg);
+}
+
+.solid-paper-controls .music-paper .k-add-action,
+.solid-paper-controls .plugin-paper .k-add-action {
+  background: transparent;
+  color: var(--k-pink-accent);
+}
+
+.solid-paper-controls .k-row__title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.paper-settings-list,
+.paper-todo-list,
+.solid-paper-controls .paper-tool-list:not(:empty) {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-card-radius);
+  background: var(--k-surface);
+  box-shadow: var(--k-card-shadow);
+}
+
+.paper-settings-list > .k-row,
+.solid-paper-controls .paper-tool-list > .k-card,
+.paper-todo-row {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.paper-settings-list > .k-row + .k-row,
+.solid-paper-controls .paper-tool-list > .k-card + .k-card,
+.paper-todo-list > li + li {
+  border-block-start: 1px solid var(--k-line-soft);
+}
+
+.paper-settings-list > .k-row {
+  min-block-size: 59px;
+  padding-block: 9px;
+}
+
+.paper-settings-list .k-tile {
+  border-radius: 11px;
+}
+
+.solid-paper-controls .paper-tool-list > .k-card {
+  padding: 13px 12px;
+}
+
+.solid-paper-controls .paper-tool-list .k-card__head {
+  align-items: center;
+  gap: 8px;
+}
+
+.solid-paper-controls .paper-tool-list .k-card__toggle {
+  align-items: center;
+  gap: 6px;
+}
+
+.solid-paper-controls .paper-tool-list .k-card__body {
+  margin-block-start: 9px;
+  padding: 11px;
+  border-radius: 8px;
+  background: var(--k-space-paper);
+}
+
+.paper-todo-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 4px 7px;
+  color: var(--k-muted);
+  font-size: 12px;
+}
+
+.paper-todo-heading > span {
+  font-size: 11px;
+}
+
+.paper-todo-list {
+  margin: 0;
+  padding: 0 11px;
+  list-style: none;
+}
+
+.paper-todo-row > button:first-child {
+  align-items: flex-start;
+  padding-inline: 1px;
+}
+
+.paper-todo-row > button:first-child > span:first-child {
+  margin-block-start: 1px;
+}
+
+.paper-todo-row .paper-todo-delete {
+  display: grid;
+  min-block-size: 44px;
+  min-inline-size: 34px;
+  place-items: center;
+}
+
+.pink-prompt {
+  background: var(--k-surface);
+  border: 1px solid var(--k-line);
+  box-shadow: 0 12px 34px var(--k-space-shadow);
+}
+
+.pink-diary .pink-diary-status {
+  border-color: var(--k-line);
+  border-radius: var(--k-card-radius);
+}
+
+.pink-diary-collapse {
+  min-block-size: 0;
+  overflow: clip;
+}
+
+.pink-diary-writing {
+  background: var(--k-space-paper);
+}
+
+.pink-diary-write-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: 12px;
+  padding-block-end: 10px;
+  border-block-end: 1px solid var(--k-line);
+}
+
+.pink-diary-write-head h2 {
+  font: 600 17px/1.35 var(--font-serif);
+}
+
+.pink-diary-write-head time {
+  color: var(--k-muted);
+  font-size: 11px;
+}
+
+.pink-diary-mood {
+  min-block-size: 34px;
+  padding-inline: 10px;
+  border-radius: 999px;
+  border: 1px solid var(--k-line);
+  background: var(--k-pink-paper);
+  color: var(--k-muted);
+  font-size: 12px;
+}
+
+.pink-diary-mood[aria-pressed="true"] {
+  border-color: var(--k-water-nav-rose);
+  background: var(--k-space-soft);
+  color: var(--k-accent);
+}
+
+.pink-diary-lines {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 150px;
+  margin-block: 12px;
+  padding-inline: 5px;
+  border: 0;
+  background: repeating-linear-gradient(to bottom, transparent 0 29px, var(--k-line) 29px 30px);
+  color: var(--k-fg);
+  line-height: 30px;
+  resize: vertical;
+}
+
+.pink-diary-lines::placeholder {
+  color: var(--k-muted);
+}
+
+.solid-letter-viewer {
+  background: var(--k-space-paper) url("/decor/solid-subpage-pink.webp") center / cover no-repeat;
+}
+
+.solid-letter-viewer .letter-overline {
+  font: 400 clamp(28px, 10vw, 43px)/1.2 "Yisle Script", cursive;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--k-accent);
+}
+
+.solid-letter-viewer .env-pocket {
+  z-index: 3;
+  border-color: var(--k-line);
+  background: linear-gradient(34deg, var(--k-space-paper) 32%, transparent 32.4%),
+    linear-gradient(-34deg, var(--k-space-soft) 32%, transparent 32.4%),
+    linear-gradient(150deg, var(--k-space-soft), var(--k-water-nav-petal));
+  box-shadow: 0 15px 32px var(--k-space-shadow);
+}
+
+.solid-letter-viewer .env-flap {
+  z-index: 4;
+  border-color: var(--k-line);
+  background: linear-gradient(150deg, var(--k-pink-paper), var(--k-space-soft) 64%, var(--k-water-nav-rose));
+}
+
+.solid-letter-viewer .env-seal {
+  z-index: 5;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--k-accent);
+  border-radius: 47% 53% 54% 46%;
+  background: radial-gradient(ellipse at 31% 23%, var(--k-space-soft), var(--k-water-nav-rose) 48%, var(--k-accent));
+  box-shadow: inset 0 0 0 3px color-mix(in oklab, white 34%, transparent), 0 4px 9px var(--k-space-shadow);
+  color: white;
+}
+
+.solid-letter-viewer .env-letter {
+  background: var(--k-pink-paper);
+  box-shadow: 0 4px 16px var(--k-space-shadow);
+}
+
+.solid-letter-viewer .env-letter.is-out {
+  transform: translateY(-78%) scale(1);
+}
+
+.solid-letter-viewer .letter-reading {
+  width: min(100%, 42rem);
+  align-self: center;
+  padding-block-start: 20px;
+}

@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useApp } from "@/lib/store";
-import { materialOf } from "@/lib/material";
+import { isSolid, materialOf } from "@/lib/material";
 import { cn } from "@/lib/utils";
 import { pushDismiss } from "@/lib/dismiss-stack";
 
@@ -17,6 +17,7 @@ export function UpstreamSettingsSheet({
   onClose: () => void;
   footer?: ReactNode;
 }) {
+  const paper = useApp((state) => isSolid(state.settings));
   const liquid = useApp((state) => materialOf(state.settings) === "liquid");
   const sheet = useRef<HTMLElement>(null);
   const close = useRef(onClose);
@@ -54,6 +55,7 @@ export function UpstreamSettingsSheet({
         aria-label={title}
         className={cn(
           "relative flex max-h-[93%] w-full max-w-lg flex-col rounded-t-3xl border border-line bg-surface text-fg outline-none",
+          paper && "solid-paper-controls pink-prompt",
           liquid && "lq-dialog lq-dialog--sheet",
         )}
       >

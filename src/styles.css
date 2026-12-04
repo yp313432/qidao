@@ -16,6 +16,7 @@
 @import "./styles/space-paper-motion.css";
 @import "./styles/paper-directories.css";
 @import "./styles/solid-secondary.css";
+@import "./styles/solid-paper-controls.css";
 @import "./styles/splash.css";
 @import "./styles/heartbeat-splash.css";
 @import "./styles/modes/solid.css";
@@ -349,54 +350,40 @@
   background-size: 320px 320px;
 }
 
-/* ── 纸世界 Step3 补：弹层与思考链的纸卡壳 ──────────────────────
-   2026-11-02 用户点名：「长按气泡弹层和思考链，也做成适配的」。
-   纸卡 = 实底纸（无 blur）+ 墨线边 + 浮签同款轻影 + 衬线字；
-   按下态 = 墨底白字（选中胶囊红线）；思考入口 = 电文行小字。 */
-
-/* 长按菜单 / 语音菜单卡片：玻璃卡 → 纸卡 */
+/* 纯色模式的共享菜单与思考链弹层。 */
 [data-material="solid"] .paper-card {
-  background-color: var(--aster-bg);
-  background-image: none;
+  background: var(--k-pink-paper);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  border: 1px solid color-mix(in srgb, var(--aster-ink) 28%, transparent);
-  border-radius: 12px;
-  box-shadow:
-    0 1px 2px color-mix(in srgb, var(--aster-ink) 6%, transparent),
-    0 12px 28px color-mix(in srgb, var(--aster-ink) 14%, transparent);
+  border: 1px solid var(--k-space-line);
+  border-radius: 14px;
+  box-shadow: 0 12px 28px var(--k-space-shadow);
   font-family: var(--font-serif);
-  color: var(--aster-ink);
+  color: var(--k-pink-ink);
 }
 [data-material="solid"] .paper-card button:not(.data-pill):not([data-pill]) {
-  color: var(--aster-ink);
+  color: var(--k-pink-ink);
 }
-/* 按下（触屏）= 墨底白字胶囊 */
 [data-material="solid"] .paper-card button:active {
-  background-color: var(--aster-ink);
-  color: var(--aster-ink-fg);
+  background-color: var(--k-pink-accent);
+  color: white;
 }
-/* 菜单内的分区线（MessageActions 那条 border-t）→ 点线 */
 [data-material="solid"] .paper-card > div[class*="border-t"] {
-  border-top: 1px dashed color-mix(in srgb, var(--aster-ink) 22%, transparent);
+  border-top: 1px solid var(--k-space-line);
 }
 
-/* 思考链底部弹层：实底纸 + 墨顶线 + 上投纸影 + 衬线 */
 [data-material="solid"] .paper-sheet {
-  background: var(--aster-bg);
-  border-top: 1px solid color-mix(in srgb, var(--aster-ink) 32%, transparent);
-  box-shadow: 0 -8px 28px color-mix(in srgb, var(--aster-ink) 12%, transparent);
+  background: var(--k-pink-paper);
+  border-top: 1px solid var(--k-space-line);
+  box-shadow: 0 -8px 28px var(--k-space-shadow);
   font-family: var(--font-serif);
-  color: var(--aster-ink);
+  color: var(--k-pink-ink);
 }
-/* 抓手横条 → 短墨线（跟纸的语汇走） */
 [data-material="solid"] .paper-sheet [class*="bg-line"][class*="rounded-full"] {
-  background: color-mix(in srgb, var(--aster-ink) 32%, transparent);
+  background: var(--k-space-line);
 }
-/* 关闭钮：chip → 纸底墨线小方钮 */
 [data-material="solid"] .paper-sheet [class*="bg-chip-flat"] {
-  background: color-mix(in srgb, var(--aster-ink) 5%, var(--aster-bg));
-  color: color-mix(in srgb, var(--aster-ink) 62%, transparent);
+  background: var(--k-space-soft);
+  color: var(--k-pink-accent);
 }
 
 /* 思考入口（chat-meta）：电文行小字 —— mono 小字 + 墨淡色 + 橘竖线（呼应「讯」印） */

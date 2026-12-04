@@ -67,36 +67,23 @@ function readTexture() {
   return texture;
 }
 
-export function MusicRecordBackdrop({ playing, replay }: { playing: boolean; replay: number }) {
+export function MusicRecordBackdrop({ animated }: { animated: boolean }) {
   const id = useId();
   const edgeId = `${id}-edge`;
   const maskId = `${id}-mask`;
   const [url, setUrl] = useState<string>();
-  const [previewing, setPreviewing] = useState(false);
 
   useEffect(() => {
-    if (!playing && !replay) return;
+    if (!animated) return;
     let mounted = true;
     void readTexture().then((image) => {
       if (mounted) setUrl(image);
     });
     return () => { mounted = false; };
-  }, [playing, replay]);
-
-  useEffect(() => {
-    if (!url || !replay) return;
-    setPreviewing(true);
-    const timer = window.setTimeout(() => setPreviewing(false), 4200);
-    return () => window.clearTimeout(timer);
-  }, [url, replay]);
+  }, [animated]);
 
   return (
-    <div
-      className="music-disc-poster"
-      aria-hidden="true"
-      data-spinning={playing || previewing ? "" : undefined}
-      data-motion-replay={previewing ? "" : undefined}
-    >
+    <div className="music-disc-poster" aria-hidden="true" data-spinning={animated ? "" : undefined}>
       {url && (
         <svg viewBox="0 0 864 1536" preserveAspectRatio="none" className="music-disc-layer">
           <defs>

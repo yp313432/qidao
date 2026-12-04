@@ -204,12 +204,37 @@
   100% { scale: 1; transform: translateY(0); }
 }
 
+.solid-drawer-footer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-inline: 14px;
+}
+
+.solid-drawer-add {
+  display: grid;
+  flex: none;
+  inline-size: 46px;
+  block-size: 46px;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--k-water-nav-paper);
+  background: radial-gradient(circle at 25% 18%, white, var(--k-water-nav-petal) 53%, var(--k-water-nav-rose));
+  color: var(--k-space-wax);
+  box-shadow: 0 4px 14px var(--k-space-shadow);
+}
+
+.solid-drawer-add:active {
+  scale: .94;
+}
+
 .solid-drawer-profile {
   display: flex;
   width: fit-content;
-  max-width: calc(100% - 28px);
+  min-width: 0;
   min-height: 44px;
-  margin-inline: 13px;
   padding: 4px 8px;
   align-items: center;
   gap: 8px;

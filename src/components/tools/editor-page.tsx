@@ -106,7 +106,7 @@ export function TextInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         className={cn(
-          "mt-1 w-full rounded-2xl border border-line bg-chip px-4 py-2.5 outline-none placeholder:text-subtle",
+          "paper-editor-field mt-1 w-full rounded-2xl border border-line bg-chip px-4 py-2.5 outline-none placeholder:text-subtle",
           mono ? "font-mono text-[13px]" : "text-[15px]",
         )}
       />
@@ -139,7 +139,7 @@ export function TextArea({
         onChange={(e) => onChange(e.target.value)}
         rows={rows}
         placeholder={placeholder}
-        className="mt-1 w-full resize-none rounded-2xl border border-line bg-chip px-4 py-3 font-mono text-[12px] leading-5 outline-none placeholder:text-subtle"
+        className="paper-editor-field mt-1 w-full resize-none rounded-2xl border border-line bg-chip px-4 py-3 font-mono text-[12px] leading-5 outline-none placeholder:text-subtle"
       />
       {hint && <span className="mt-1 block text-[11px] leading-4 text-subtle">{hint}</span>}
     </label>
