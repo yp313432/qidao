@@ -9,6 +9,7 @@ import {
   Languages,
   Library,
   RefreshCw,
+  RotateCcw,
   Volume2,
 } from "lucide-react";
 import { PlayHeader } from "@/components/views/play-header";
@@ -46,7 +47,7 @@ export function LearnView() {
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", solid && "paper-directory learn-paper")}>
       <PlayHeader title="英语学习" />
-      <div className="px-4">
+      <div className="px-4 learn-bookmarks">
         <div className="pp-seg grid grid-cols-3 gap-1 rounded-full bg-chip p-1">
           {TABS.map((t) => {
             const Icon = t.icon;
@@ -55,6 +56,7 @@ export function LearnView() {
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
+                aria-pressed={tab === t.id}
                 className={cn(
                   "pp-seg-btn flex items-center justify-center gap-1.5 rounded-full py-2 text-[12px] font-medium",
                   tab === t.id ? "pp-seg-on bg-elevated text-fg shadow-sm" : "text-muted",
@@ -68,8 +70,8 @@ export function LearnView() {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-above-nav">
-        {tab === "words" && <WordsTab />}
+      <div className="learn-content min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-above-nav">
+        {tab === "words" && <WordsTab solid={solid} />}
         {tab === "translate" && <TranslateTab />}
         {tab === "reading" && <ReadingTab jump={readingJump} />}
       </div>
@@ -79,9 +81,17 @@ export function LearnView() {
 
 /* ---------------------------------- 单词 ---------------------------------- */
 
-function WordsTab() {
+function WordsTab({ solid }: { solid: boolean }) {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [replay, setReplay] = useState(false);
+  const motion = useApp((s) => s.settings.motion);
+
+  function flip(manualReplay = false) {
+    setReplay(manualReplay);
+    if (!flipped && !manualReplay) useApp.getState().recordWord(card.word);
+    setFlipped(!flipped);
+  }
   // 读不出来时的原因（设备没装语音包之类），显示出来而不是静默失败
   const [ttsMsg, setTtsMsg] = useState<string | null>(null);
   const customWords = useApp((s) => s.customWords);
@@ -95,11 +105,13 @@ function WordsTab() {
   }, []);
 
   function go(delta: number) {
+    setReplay(false);
     setFlipped(false);
     setIndex((i) => (i + delta + list.length) % list.length);
   }
 
   function shuffle() {
+    setReplay(false);
     setFlipped(false);
     setIndex(Math.floor(Math.random() * list.length));
   }
@@ -115,62 +127,97 @@ function WordsTab() {
 
   return (
     <div className="flex flex-col items-center">
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => {
-          if (!flipped) useApp.getState().recordWord(card.word);
-          setFlipped((v) => !v);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            if (!flipped) useApp.getState().recordWord(card.word);
-            setFlipped((v) => !v);
-          }
-        }}
-        className="relative mt-2 w-full max-w-sm cursor-pointer select-none text-left"
-      >
-        <div
-          className="pp-note rounded-3xl border border-line bg-surface px-6 py-10 shadow-[var(--aster-shadow)] transition-transform duration-300"
-          style={{ minHeight: 220 }}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[12px] tracking-wide text-muted">
-              {index + 1} / {WORDS.length}
+      {solid ? (
+        <div className="study-card-area">
+          <button
+            type="button"
+            className="study-flip-card"
+            aria-label={flipped ? "翻回单词" : "查看释义"}
+            aria-pressed={flipped}
+            data-flipped={flipped ? "" : undefined}
+            data-motion-replay={replay ? "" : undefined}
+            onClick={() => flip()}
+          >
+            <span key={index} className="study-card-turner">
+              <span className="study-card-face" aria-hidden={flipped}>
+                <strong className="learn-word">{card.word}</strong>
+                <span>{card.phonetic}</span>
+                <span>{card.pos}</span>
+                <small>轻点查看释义</small>
+              </span>
+              <span className="study-card-face study-card-back" aria-hidden={!flipped}>
+                <strong>{card.meaning}</strong>
+                <span>{card.example}</span>
+                <small>{card.exampleZh}</small>
+              </span>
             </span>
-            <button
-              type="button"
-              aria-label="发音"
-              onClick={(e) => {
-                e.stopPropagation();
-                speak();
-              }}
-              className="flex size-9 items-center justify-center rounded-full bg-chip text-fg"
-            >
-              <Volume2 className="size-5" strokeWidth={1.7} />
+          </button>
+          <div className="study-card-actions">
+            <button type="button" aria-label="发音" onClick={speak}>
+              <Volume2 size={17} aria-hidden="true" /> 发音
             </button>
+            {motion !== "off" && (
+              <button type="button" onClick={() => flip(true)}>
+                <RotateCcw size={16} aria-hidden="true" /> 重播翻面
+              </button>
+            )}
           </div>
-
-          {/* 读不出来时如实说，而不是让按钮静默失败 */}
           {ttsMsg && <p className="mt-2 text-right text-[11px] leading-4 text-warn">{ttsMsg}</p>}
-
-          {!flipped ? (
-            <div className="mt-6">
-              <h2 className="learn-word text-3xl font-medium tracking-tight">{card.word}</h2>
-              <p className="mt-1 text-sm text-muted">{card.phonetic}</p>
-              <p className="mt-1 text-[13px] text-subtle">{card.pos}</p>
-              <p className="mt-6 text-[13px] text-subtle">轻点卡片查看释义</p>
-            </div>
-          ) : (
-            <div className="mt-6">
-              <p className="text-lg font-medium">{card.meaning}</p>
-              <p className="mt-5 text-[15px] leading-6">{card.example}</p>
-              <p className="mt-1 text-[13px] text-muted">{card.exampleZh}</p>
-            </div>
-          )}
         </div>
-      </div>
+      ) : (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => flip()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              flip();
+            }
+          }}
+          className="relative mt-2 w-full max-w-sm cursor-pointer select-none text-left"
+        >
+          <div
+            className="pp-note rounded-3xl border border-line bg-surface px-6 py-10 shadow-[var(--aster-shadow)] transition-transform duration-300"
+            style={{ minHeight: 220 }}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[12px] tracking-wide text-muted">
+                {index + 1} / {WORDS.length}
+              </span>
+              <button
+                type="button"
+                aria-label="发音"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  speak();
+                }}
+                className="flex size-9 items-center justify-center rounded-full bg-chip text-fg"
+              >
+                <Volume2 className="size-5" strokeWidth={1.7} />
+              </button>
+            </div>
+
+            {/* 读不出来时如实说，而不是让按钮静默失败 */}
+            {ttsMsg && <p className="mt-2 text-right text-[11px] leading-4 text-warn">{ttsMsg}</p>}
+
+            {!flipped ? (
+              <div className="mt-6">
+                <h2 className="learn-word text-3xl font-medium tracking-tight">{card.word}</h2>
+                <p className="mt-1 text-sm text-muted">{card.phonetic}</p>
+                <p className="mt-1 text-[13px] text-subtle">{card.pos}</p>
+                <p className="mt-6 text-[13px] text-subtle">轻点卡片查看释义</p>
+              </div>
+            ) : (
+              <div className="mt-6">
+                <p className="text-lg font-medium">{card.meaning}</p>
+                <p className="mt-5 text-[15px] leading-6">{card.example}</p>
+                <p className="mt-1 text-[13px] text-muted">{card.exampleZh}</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="mt-5 flex items-center gap-3">
         <button
@@ -198,7 +245,7 @@ function WordsTab() {
           <ArrowRight className="size-5" />
         </button>
       </div>
-      <p className="mt-3 text-[12px] text-subtle">共 {WORDS.length} 词 · 支持发音</p>
+      <p className="mt-3 text-[12px] text-subtle">{solid ? `${index + 1} / ${list.length} 词` : `共 ${WORDS.length} 词 · 支持发音`}</p>
     </div>
   );
 }

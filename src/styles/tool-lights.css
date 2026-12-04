@@ -165,7 +165,3 @@
   background: var(--k-water-nav-paper);
   box-shadow: 0 2px 12px color-mix(in srgb, var(--k-water-nav-muted) 20%, transparent);
 }
-
-.solid-tool-detail {
-  background: var(--k-water-nav-petal) url("/decor/tools-pink-plaid.webp") center / cover no-repeat;
-}

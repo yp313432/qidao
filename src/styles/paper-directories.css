@@ -22,8 +22,7 @@
 }
 
 .space-directory::before,
-.space-directory::after,
-.year-directory::after {
+.space-directory::after {
   content: "";
   position: absolute;
   z-index: -1;
@@ -60,14 +59,7 @@
   color: var(--aster-muted);
 }
 
-.year-entries {
-  display: grid;
-  gap: 11px;
-  margin-block-start: clamp(38px, 6vh, 52px);
-}
-
-.year-rows,
-.year-link--primary {
+.year-rows {
   border: 1px solid var(--directory-line);
   border-radius: 11px;
   background: var(--directory-card);
@@ -100,26 +92,6 @@
   outline-offset: 2px;
 }
 
-.year-link--primary {
-  position: relative;
-  z-index: 0;
-  grid-template-columns: 2.5rem auto minmax(0, 1fr) 1rem;
-  min-block-size: 90px;
-  padding: 11px 14px;
-}
-
-.year-link--primary::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset-block: -41px -3px;
-  inset-inline-end: -1px;
-  inline-size: min(59%, 16rem);
-  background: url("/decor/year-calendar.webp") right bottom / contain no-repeat;
-  mask-image: linear-gradient(to bottom, black 35%, transparent 100%);
-  pointer-events: none;
-}
-
 .year-link__icon {
   display: grid;
   place-items: center;
@@ -135,9 +107,6 @@
   font-weight: 500;
 }
 
-.year-link--primary .year-link__title {
-  font-size: 17px;
-}
 
 .year-link__status {
   min-inline-size: 0;
@@ -149,18 +118,8 @@
   color: var(--aster-muted);
 }
 
-.year-directory::after {
-  inset-block-end: 0;
-  inset-inline-end: 0;
-  inline-size: min(74%, 22rem);
-  block-size: min(30%, 15rem);
-  background-image: url("/decor/year-watch.webp");
-  background-position: right bottom;
-}
-
 @media (max-height: 580px) {
-  .space-directory::after,
-  .year-directory::after {
+  .space-directory::after {
     display: none;
   }
 }

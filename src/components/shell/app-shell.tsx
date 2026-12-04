@@ -41,6 +41,14 @@ const PAPER_SUBPAGES = new Set([
   "/play/days", "/play/todo", "/play/tools/alarms", "/play/tools/tasks",
 ]);
 
+const DISTINCT_SUBPAGES = ["/play/garden/", "/play/plugins/", "/play/games/", "/play/space/"];
+
+function usesSharedPaper(path: string): boolean {
+  const parent = parentOf(path);
+  return Boolean(parent && parent !== "/" && path !== "/memories" &&
+    !DISTINCT_SUBPAGES.some((prefix) => path.startsWith(prefix)));
+}
+
 export function AppShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const hydrated = useApp((s) => s.hydrated);
@@ -288,6 +296,7 @@ export function AppShell() {
           "view-enter flex min-h-0 flex-1 flex-col overflow-hidden",
           liquidWorld && "view-enter-motion",
           solidPaper && PAPER_SUBPAGES.has(pathname.replace(/\/$/, "")) && "paper-directory paper-subpage",
+          solidPaper && usesSharedPaper(pathname) && "solid-shared-paper",
         )}
       >
         <Outlet />

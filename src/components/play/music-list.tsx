@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Disc3, Headphones, Link2, Plus, Trash2 } from "lucide-react";
+import { Disc3, Headphones, Link2, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { MusicRecordBackdrop } from "@/components/play/music-record-backdrop";
 import { PlayHeader } from "@/components/views/play-header";
 import { kindLabel } from "@/lib/music-embed";
 import { isSolid } from "@/lib/material";
@@ -16,6 +17,8 @@ import { cn } from "@/lib/utils";
  */
 export function MusicListView() {
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [replay, setReplay] = useState(0);
+  const motion = useApp((s) => s.settings.motion);
   const tracks = usePlayer((s) => s.tracks);
   const currentId = usePlayer((s) => s.currentId);
   const playing = usePlayer((s) => s.playing);
@@ -42,23 +45,21 @@ export function MusicListView() {
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", solid && "paper-directory music-paper")}>
-      {solid && (
-        <div className="music-paper-art" aria-hidden="true">
-          <div className="music-paper-turntable" data-playing={playing && !currentEmbedId ? "true" : undefined}>
-            <span className="music-paper-record" />
-          </div>
-        </div>
-      )}
+      {solid && <MusicRecordBackdrop playing={motion !== "off" && playing && !currentEmbedId} replay={replay} />}
       <PlayHeader
         title="音乐"
         extra={
-          <Link
-            to="/play/add"
-            aria-label="添加音乐"
-            className="k-add-action"
-          >
-            <Plus className="size-6" strokeWidth={2} />
-          </Link>
+          <div className="flex items-center gap-1">
+            {solid && motion !== "off" && (
+              <button type="button" className="secondary-replay" onClick={() => setReplay((value) => value + 1)}>
+                <RotateCcw size={15} aria-hidden="true" />
+                重播唱片
+              </button>
+            )}
+            <Link to="/play/add" aria-label="添加音乐" className="k-add-action">
+              <Plus className="size-6" strokeWidth={2} />
+            </Link>
+          </div>
         }
       />
 

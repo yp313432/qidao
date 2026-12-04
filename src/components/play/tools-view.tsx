@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { AlarmClock, CalendarHeart, ChevronRight, ListChecks, Timer, type LucideIcon } from "lucide-react";
+import { AlarmClock, CalendarHeart, ChevronRight, ListChecks, RotateCcw, Timer, type LucideIcon } from "lucide-react";
 import { SceneBackdrop } from "@/components/shell/background-layer";
 import { PlayHeader } from "@/components/views/play-header";
 import { countdown, sortDates } from "@/lib/days";
@@ -16,6 +17,7 @@ type YearEntry = {
 };
 
 export function ToolsView() {
+  const [turn, setTurn] = useState(0);
   const settings = useApp((s) => s.settings);
   const dates = useApp((s) => s.dates);
   const todos = useApp((s) => s.todos);
@@ -25,13 +27,14 @@ export function ToolsView() {
 
   const openTodos = todos.filter((todo) => !todo.done).length;
   const next = sortDates(dates)[0];
+  const date = next ? countdown(next.at, next.yearly) : null;
   const onReminders = reminders.filter((reminder) => !reminder.done).length;
   const onTasks = tasks.filter((task) => task.enabled).length;
 
   const calendar: YearEntry = {
     to: "/play/days",
     title: "重要日子",
-    desc: next ? `${countdown(next.at, next.yearly).label} · ${next.title}` : "还没记日子",
+    desc: next && date ? `${date.label} · ${next.title}` : "还没记日子",
     icon: CalendarHeart,
     tone: "from-rose-200/50 via-transparent to-violet-200/25",
   };
@@ -62,26 +65,49 @@ export function ToolsView() {
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", solid && "paper-directory year-directory")}>
       {!solid && <SceneBackdrop image={settings.diaryImage} />}
-      <PlayHeader title="岁序" />
+      <PlayHeader
+        title="岁序"
+        extra={solid && settings.motion !== "off" ? (
+          <button type="button" className="secondary-replay" onClick={() => setTurn((value) => value + 1)}>
+            <RotateCcw size={15} aria-hidden="true" />
+            重播翻页
+          </button>
+        ) : undefined}
+      />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-above-nav">
-        <p className="directory-caption text-center text-[10px] tracking-[0.28em] text-subtle uppercase">
-          Our small days
-        </p>
-        <p className="mt-2 px-2 text-center text-[12px] leading-5 text-muted">
-          在 Yisle 上，过我们的小日子。
-        </p>
+        {!solid && (
+          <>
+            <p className="directory-caption text-center text-[10px] tracking-[0.28em] text-subtle uppercase">
+              Our small days
+            </p>
+            <p className="mt-2 px-2 text-center text-[12px] leading-5 text-muted">
+              在 Yisle 上，过我们的小日子。
+            </p>
+          </>
+        )}
 
         {solid ? (
-          <div className="year-entries">
-            <YearPaperLink entry={calendar} primary />
-            <ul className="year-rows">
-              {entries.map((entry) => (
-                <li key={entry.to}>
-                  <YearPaperLink entry={entry} />
-                </li>
-              ))}
-            </ul>
+          <div className="year-open-book">
+            <div className="year-book-pages">
+              <Link to={calendar.to} className="year-book-date">
+                <span className="year-date-top">
+                  <span>{calendar.title}</span>
+                  {date && <time dateTime={new Date(date.nextAt).toISOString()}>{new Date(date.nextAt).toLocaleDateString("zh-CN")}</time>}
+                </span>
+                <span className="year-date-body">
+                  <strong>{next?.title ?? calendar.desc}</strong>
+                  {date && <span className="year-date-count">{date.label}</span>}
+                </span>
+              </Link>
+              <ul className="year-rows">
+                {entries.map((entry) => (
+                  <li key={entry.to}><YearPaperLink entry={entry} /></li>
+                ))}
+              </ul>
+            </div>
+            <span className="year-book-binder" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+            <span key={turn} className="year-turn-leaf" aria-hidden="true" data-motion-replay={turn > 0 ? "" : undefined} />
           </div>
         ) : (
           <div className="mt-4 grid grid-cols-2 gap-3">
@@ -91,18 +117,20 @@ export function ToolsView() {
           </div>
         )}
 
-        <p className="directory-caption mt-10 text-center text-[10px] tracking-[0.28em] text-subtle uppercase">
-          One thing at a time
-        </p>
+        {!solid && (
+          <p className="directory-caption mt-10 text-center text-[10px] tracking-[0.28em] text-subtle uppercase">
+            One thing at a time
+          </p>
+        )}
       </div>
     </div>
   );
 }
 
-function YearPaperLink({ entry, primary = false }: { entry: YearEntry; primary?: boolean }) {
+function YearPaperLink({ entry }: { entry: YearEntry }) {
   const { icon: Icon, to, title, desc } = entry;
   return (
-    <Link to={to} className={cn("year-link", primary && "year-link--primary")}>
+    <Link to={to} className="year-link">
       <span className="year-link__icon">
         <Icon className="size-5" strokeWidth={1.6} aria-hidden="true" />
       </span>
