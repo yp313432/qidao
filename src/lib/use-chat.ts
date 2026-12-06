@@ -7,6 +7,8 @@ import { ACTION_GROUP_OF, ACTION_SCHEMA, actionToolsFor } from "@/lib/action-sch
 import { scanForeignCalls, stripForeignCalls } from "@/lib/foreign-calls";
 import { buildContext, modeOf } from "@/lib/awareness";
 import { describeUserMessageTiming } from "./chat-message-timing.ts";
+import { omitFileBlocks, preserveFileBlocks } from "@/lib/file-blocks";
+import { documentContext } from "@/lib/document-context";
 import { recallMemories, type RecallableMemory } from "@/lib/recall";
 import { blockToRecallable, summaryBlockRefs, summaryQuoteNeighbor, verifiedSummaryQuote } from "@/lib/summary-blocks";
 import { DEFAULT_STICKER_GROUP, stickerGroupList } from "@/lib/stickers";
@@ -18,6 +20,7 @@ import {
   streamChat,
   type ApiMessage,
   type ChatDelta,
+  type ChatContext,
 } from "@/lib/chat-client";
 import { isOwnApi, QUOTA_LIMIT, getModel } from "@/lib/models";
 import { ACTION_PERMISSION } from "@/lib/action-meta";
@@ -263,6 +266,7 @@ export function stripActions(text: string): string {
 
 /** 取出回复里的动作。四层兜底，尽量别把模型的动作丢掉。 */
 export function takeActions(text: string): AppAction[] {
+  text = omitFileBlocks(text);
   const out: AppAction[] = [];
 
   // ① 严格的 ```qidao 块
@@ -309,7 +313,7 @@ export function takeActions(text: string): AppAction[] {
 
 /** 他是不是"看起来想动手"（用来在解析失败时如实告诉用户，而不是装作没事） */
 export function looksLikeAction(text: string): boolean {
-  return /"kind"\s*:/.test(text);
+  return /"kind"\s*:/.test(omitFileBlocks(text));
 }
 
 
@@ -424,7 +428,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
       // 整次回复共用，原生、文本兜底和自动重试都不能重置动作名额。
       const runTurnActions = createTurnActionRunner();
       useApp.getState().takeReplyStickers(); // No sticker from an earlier, unrelated turn may leak in.
-      const shownText = (raw: string) => stripActions(settings.assistantAutoClean !== false ? cleanAssistantMarkup(raw) : raw);
+      const shownText = (raw: string) => preserveFileBlocks(raw, (text) => stripActions(settings.assistantAutoClean !== false ? cleanAssistantMarkup(text) : text));
       const attachStickers = () => {
         const fresh = useApp.getState().takeReplyStickers().map((url) => stickerAttachment(url, uid("att"))).filter((a) => a !== null);
         if (!fresh.length) return;
@@ -500,9 +504,14 @@ export function useChatStream(opts: UseChatOpts = {}) {
       );
       const tools = externalSources.tools;
       const hasExternal = tools.length > 0 || externalSources.skills.length > 0;
-      const context = buildContext(false);
+      const context: ChatContext = buildContext(false);
       const app = useApp.getState();
       const current = app.conversations.find((c) => c.id === conversationId);
+      if (current) {
+        const replyIndex = current.messages.findIndex((message) => message.id === messageId);
+        const documentBudget = Math.min(8_000, Math.floor(settings.contextBudget / 4));
+        if (replyIndex >= 0) context.documentText = documentContext(current.messages.slice(0, replyIndex), documentBudget);
+      }
       context.userMessageTiming = describeUserMessageTiming(current?.messages ?? [], messageId);
       const query = historyText(history).recent.join("\n").slice(0, 800);
       const summarySources: string[] = [];
@@ -756,6 +765,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
           persona: settings.persona || undefined,
           context,
           recentSummary: summaryText,
+          chatFiles: true,
           worldAlways: world.always,
           worldHit: world.hit,
           recentActions,

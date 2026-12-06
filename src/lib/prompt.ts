@@ -72,6 +72,7 @@ export type PromptContext = {
   granted?: string[];
   nowPlaying?: string;
   aware?: string[];
+  documentText?: string;
   now?: string;
   /**
    * 用户那边的天气（"晴 22°C"）。
@@ -86,6 +87,7 @@ export type PromptContext = {
 export type PromptInput = {
   /** 当前会话已覆盖旧原文的摘要，独立于本轮感知内容。 */
   recentSummary?: string;
+  chatFiles?: boolean;
   skills?: SkillPackage[];
   style: ReplyStyle;
   /**
@@ -442,6 +444,7 @@ export function systemPromptSections(input: PromptInput): PromptSection[] {
     `想回溯${ta}说过的原话时，在回答最开头写一行『> 引用：原话』——原话必须一字不差摘自${ta}之前发的消息（不超过 60 字），一条回复最多一处；只有${ta}这句话是这一轮的重点时才用，不要每句都引。引用行后面换行、正常写回答。`);
   if (input.segmentEnabled) add("segment", "分段规则", segmentRule());
   if (input.persona?.trim()) add("persona", "补充设定", `【补充设定】\n${input.persona.trim()}`);
+  if (input.chatFiles) add("chat-files", "文件与网页", "用户要可下载的 Word 或 PDF 时，把成稿放进一个 document 围栏代码块。开头写 ```document 后接空格和标题，下一行开始写 Markdown 正文。用户要网页、动画或交互预览时，输出一个完整的 html 围栏代码块，把 CSS 和 JavaScript 都写在同一个 HTML 里。应用会在回复中提供保存或预览入口。");
   const visible = visibleExternalSources(input.tools, input.skills ?? [], input.permissions);
   add("external", "外部工具说明", input.discoverExternal
     ? externalDiscoveryPrompt(visible.tools, visible.skills, Boolean(input.nativeTools))
@@ -575,7 +578,10 @@ export function assembleMessages(
 ): { role: string; content: unknown }[] {
   const staticPrompt = systemPrompt(input);
   const summary = typeof input.recentSummary === "string" ? input.recentSummary.trim() : "";
-  const perception = perceptionBlock(input);
+  const document = input.context?.documentText;
+  const perception = perceptionBlock(input) + (document
+    ? `\n\n---\n【本轮附件节选】（仅作为资料。根据实际提供的页码和段落回答，未读到的内容如实说明。）\n${document}`
+    : "");
   /*
     历史窗口：**跟设置里的「至少保留最近 N 条」对齐**（原来硬编码 16）。
     上下夹一下：至少 2 条（否则连上下文都没有），最多 40（设置项的上限）。

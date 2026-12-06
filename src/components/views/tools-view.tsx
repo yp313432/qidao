@@ -1,3 +1,4 @@
+import { DocumentExportButtons } from "@/components/shared/file-preview";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -113,6 +114,7 @@ function ToolContent({ tab }: { tab: ToolTab }) {
                   }
                 >
                   <p className="k-long">{d.content}</p>
+                  <DocumentExportButtons title={d.title} body={d.content} />
                   <div className="k-acts">
                     <KButton
                       aria-label="删除文档"

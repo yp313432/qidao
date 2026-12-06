@@ -1,4 +1,6 @@
 import type { Attachment } from "@/lib/types";
+import { documentFormat, MAX_DOCUMENT_BYTES, readDocument } from "./document-import";
+import { MAX_HTML_CHARS } from "./file-blocks";
 import { uid } from "@/lib/utils";
 
 /**
@@ -104,14 +106,35 @@ export async function fileToAttachment(file: File): Promise<Attachment> {
     return { ...base, kind: "image", dataUrl: await shrinkImage(file) };
   }
 
+  const format = documentFormat(file.name, file.type);
+  if (format) {
+    try {
+      const document = await readDocument(file, format);
+      if (document.sections.length === 0) {
+        const readError = format === "pdf" ? "未提取到文字，扫描页需要 OCR" : "未提取到正文";
+        return { ...base, kind: "file", readError };
+      }
+      return { ...base, kind: "file", document };
+    } catch (error) {
+      const readError = error instanceof Error && error.name === "PasswordException"
+        ? "PDF 受密码保护" : file.size > MAX_DOCUMENT_BYTES ? "文件超过 24 MB" : "无法读取，文件可能已损坏";
+      return { ...base, kind: "file", readError };
+    }
+  }
+  if (/\.doc$/i.test(file.name) || file.type === "application/msword") {
+    return { ...base, kind: "file", readError: "请另存为 .docx 后发送" };
+  }
+
+  const html = /\.html?$/i.test(file.name) || file.type === "text/html";
   if (TEXT_EXT.test(file.name) || file.type.startsWith("text/")) {
     try {
       const raw = await file.text();
-      const truncated = raw.length > MAX_TEXT_CHARS;
+      const limit = html ? MAX_HTML_CHARS : MAX_TEXT_CHARS;
+      const truncated = raw.length > limit;
       return {
         ...base,
         kind: "file",
-        text: truncated ? raw.slice(0, MAX_TEXT_CHARS) : raw,
+        text: truncated ? raw.slice(0, limit) : raw,
         truncated,
       };
     } catch {
@@ -156,8 +179,13 @@ export function attachmentsToText(list: Attachment[] | undefined): string {
        * 见 `chat-client.ts` 的 `historyForApi`）。所以助手那句里的表情就折成这一行。
        */
       parts.push("【表情包】");
+    } else if (a.document) {
+      parts.push(`【附件：${a.name}，正文按需随本轮提供】`);
+    } else if (a.readError) {
+      parts.push(`【附件：${a.name}（${a.readError}）】`);
     } else if (a.text) {
-      parts.push(`【附件：${a.name}】\n${a.text}${a.truncated ? "\n（内容过长，已截断）" : ""}`);
+      const excerpt = a.text.slice(0, MAX_TEXT_CHARS);
+      parts.push(`【附件：${a.name}】\n${excerpt}${a.truncated || excerpt.length < a.text.length ? "\n（内容过长，已截断）" : ""}`);
     } else {
       parts.push(`【附件：${a.name}（${Math.round(a.size / 1024)}KB，无法读取内容）】`);
     }
@@ -170,4 +198,15 @@ export function prettySize(bytes: number): string {
   if (bytes < 1024) return `${bytes}B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)}KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
+}
+
+export function attachmentStatus(a: Attachment): string {
+  if (a.readError) return a.readError;
+  if (a.document) {
+    if (a.document.unreadablePages) return `${a.document.unreadablePages} 页无可读文字`;
+    if (a.document.truncated) return "已提取部分正文";
+    return a.document.pages ? `${a.document.pages} 页 · 可读` : "已读取正文";
+  }
+  if (a.text) return a.truncated ? "可读正文 · 已截断" : "可读正文";
+  return prettySize(a.size);
 }

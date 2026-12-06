@@ -3,6 +3,13 @@ import type { SummaryBlock } from "./summary";
 
 export type ChatRole = "user" | "assistant";
 
+export type DocumentText = {
+  sections: { text: string; page?: number }[];
+  pages?: number;
+  unreadablePages?: number;
+  truncated?: boolean;
+};
+
 /** 一条消息上的附件：图片、文件、表情。 */
 export type Attachment = {
   id: string;
@@ -16,6 +23,8 @@ export type Attachment = {
   text?: string;
   /** 正文是否因为太长被截断 */
   truncated?: boolean;
+  document?: DocumentText;
+  readError?: string;
   /** 语音消息时长（毫秒） */
   durationMs?: number;
 };

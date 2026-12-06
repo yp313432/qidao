@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { FileButton } from "@/components/shared/file-button";
-import { filesToAttachments, prettySize, stickerFromFile } from "@/lib/attachments";
+import { attachmentStatus, filesToAttachments, stickerFromFile } from "@/lib/attachments";
 import { stripWhiteBackground } from "@/lib/white-removal";
 import { getModel, isOwnApi, MODELS, QUOTA_LIMIT } from "@/lib/models";
 import { chatGptPlanCatalogPatch, chatModelSelection, getChatGptPlan } from "@/lib/chatgpt-plan";
@@ -123,6 +123,11 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
   const [plusOpen, setPlusOpen] = useState(false);
   const [stickerOpen, setStickerOpen] = useState(false);
   const [pending, setPending] = useState<Attachment[]>([]);
+  const [readingFiles, setReadingFiles] = useState(false);
+  const fileConversationId = useApp((state) => state.activeId);
+  const fileTarget = useRef(fileConversationId);
+  fileTarget.current = fileConversationId;
+  useEffect(() => setPending([]), [fileConversationId]);
   /** 录音中：非空表示正在录，值是已录毫秒 */
   const [recMs, setRecMs] = useState<number | null>(null);
   /** 录音音量（0~1），画按住说话时的波形 */
@@ -239,7 +244,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
 
   function submit() {
     const t = value.trim();
-    if ((!t && pending.length === 0) || disabled) return;
+    if ((!t && pending.length === 0) || disabled || readingFiles) return;
     const atts = pending;
     setValue("");
     // 发出去了，草稿跟着清掉（这是唯一一条"主动清空草稿"的路径）
@@ -253,8 +258,13 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
 
   async function pickFiles(files: File[]) {
     setPlusOpen(false);
-    const list = await filesToAttachments(files);
-    if (list.length) setPending((p) => [...p, ...list].slice(0, 8));
+    if (readingFiles) return;
+    const target = fileTarget.current;
+    setReadingFiles(true);
+    try {
+      const list = await filesToAttachments(files.slice(0, Math.max(0, 8 - pending.length)));
+      if (list.length && target === fileTarget.current) setPending((p) => [...p, ...list].slice(0, 8));
+    } finally { setReadingFiles(false); }
   }
 
   /**
@@ -585,6 +595,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
             {recErr}
           </p>
         )}
+        {readingFiles && <p role="status" className="px-2 pb-1.5 text-xs text-muted">正在读取附件…</p>}
         {pending.length > 0 && (
           <div className="mb-1.5 flex flex-wrap gap-2 px-1">
             {pending.map((a) => (
@@ -599,7 +610,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
                 )}
                 <span className="max-w-28 truncate text-[11px]">{a.name}</span>
                 <span className="text-[10px] text-subtle">
-                  {a.text ? "可读正文" : prettySize(a.size)}
+                  {attachmentStatus(a)}
                 </span>
                 <button
                   type="button"
@@ -1402,7 +1413,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
             type="button"
             aria-label={streaming && (disabled || !value.trim() && !pending.length) ? "停止回复" : "发送"}
             onMouseDown={(e) => e.preventDefault()}
-            disabled={!streaming && (disabled || !value.trim() && !pending.length)}
+            disabled={!streaming && (disabled || readingFiles || !value.trim() && !pending.length)}
             onClick={() => { if (streaming && (disabled || !value.trim() && !pending.length)) onStop?.(); else submit(); }}
             className="flex size-8 items-center justify-center rounded-full bg-ink text-ink-fg disabled:opacity-50"
           >

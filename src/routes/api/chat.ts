@@ -60,6 +60,7 @@ type Body = {
   worldAlways?: string[];
   worldHit?: string[];
   recentSummary?: string;
+  chatFiles?: boolean;
   /** 他刚才动手的结果（回执）—— 由客户端算好传上来 */
   recentActions?: string[];
   /** 用户给它的授权（客户端本地存的，所以由客户端传上来）—— 用于生成说明书里的权限一节 */
@@ -74,6 +75,7 @@ type Body = {
     granted?: string[];
     nowPlaying?: string;
     aware?: string[];
+    documentText?: string;
     now?: string;
   };
 };

@@ -14,7 +14,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { prettySize } from "@/lib/attachments";
+import { attachmentStatus } from "@/lib/attachments";
 import { setChatPageActive } from "@/lib/chat-presence";
 import { splitSegments, stripInvisible } from "@/lib/segment";
 import { cleanAssistantMarkup } from "@/lib/assistant-cleanup";
@@ -297,13 +297,13 @@ function memoBy(cache: Map<string, string>, s: string, make: () => string): stri
 }
 function cleanForRender(s: string): string {
   return memoBy(cleanMemo, s, () =>
-    dedupeBody(cleanTextForRender(stripActionLines(s))).replace(/\n{3,}/g, "\n\n"),
+    preserveFileBlocks(s, (text) => dedupeBody(cleanTextForRender(stripActionLines(text))).replace(/\n{3,}/g, "\n\n")),
   );
 }
 
 /** 分段气泡里的**某一段**：只清洗、不去重（跨段的重复由 `dedupeParts` 负责，别把一段删成半截） */
 function cleanPartForRender(s: string): string {
-  return memoBy(partMemo, s, () => cleanTextForRender(stripActionLines(s)));
+  return memoBy(partMemo, s, () => preserveFileBlocks(s, (text) => cleanTextForRender(stripActionLines(text))));
 }
 
 /**
@@ -399,6 +399,8 @@ function hideIfRenderedEmpty(el: HTMLDivElement | null): void {
   const hasMedia = el.querySelector("img, video, canvas, hr") !== null;
   el.style.display = hasText || hasMedia ? "" : "none";
 }
+import { HtmlPreviewButton } from "@/components/shared/file-preview";
+import { preserveFileBlocks } from "@/lib/file-blocks";
 import { Markdown } from "@/components/shared/markdown";
 import { SegmentBubbles } from "@/components/chat/segment-bubbles";
 import { Composer } from "@/components/chat/composer";
@@ -1196,8 +1198,11 @@ export function ChatView() {
                                             <Paperclip className="size-3.5 text-muted" />
                                             <span className="max-w-40 truncate">{a.name}</span>
                                             <span className="text-[10px] text-subtle">
-                                              {a.text ? "已读正文" : prettySize(a.size)}
+                                              {attachmentStatus(a)}
                                             </span>
+                                            {a.text && !a.truncated && (/\.html?$/i.test(a.name) || a.mime === "text/html") && (
+                                              <HtmlPreviewButton source={a.text} title={a.name} />
+                                            )}
                                           </span>
                                         ))}
                                       </div>

@@ -17,6 +17,7 @@ import { IS_APP } from "@/lib/platform";
  */
 
 type DeviceApi = {
+  saveFile: (o: { name: string; mime: string; base64: string }) => Promise<{ ok: boolean }>;
   saveTextFile: (o: { name: string; contents: string }) => Promise<{ ok: boolean }>;
   listApps: () => Promise<{ ok: boolean; apps?: { pkg: string; label: string }[]; total?: number }>;
   openApp: (o: { query: string }) => Promise<{
@@ -286,4 +287,17 @@ export async function saveNativeTextFile(name: string, contents: string): Promis
   const device = api();
   if (!device) throw new Error("原生文件保存通道未就绪，请更新 App");
   return (await device.saveTextFile({ name, contents })).ok;
+}
+
+/** Save a binary export through the same Android system file picker. */
+export async function saveNativeFile(name: string, file: Blob): Promise<boolean> {
+  const device = api();
+  if (!device) throw new Error("原生文件保存通道未就绪，请更新 App");
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+  return (await device.saveFile({ name, mime: file.type, base64: dataUrl.split(",", 2)[1] ?? "" })).ok;
 }

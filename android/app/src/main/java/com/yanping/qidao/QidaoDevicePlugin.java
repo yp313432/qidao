@@ -13,6 +13,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.provider.CalendarContract;
+import android.util.Base64;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -76,6 +77,41 @@ public class QidaoDevicePlugin extends Plugin {
     try (OutputStream stream = getContext().getContentResolver().openOutputStream(uri, "wt")) {
       if (stream == null) throw new Exception("文件不可写");
       stream.write(call.getString("contents", "").getBytes(StandardCharsets.UTF_8));
+      call.resolve(new JSObject().put("ok", true));
+    } catch (Exception error) { call.reject("file_write_failed: 保存失败，请检查位置和空间", error); }
+  }
+
+  @PluginMethod
+  public void saveFile(PluginCall call) {
+    String name = call.getString("name", "");
+    String mime = call.getString("mime", "");
+    String base64 = call.getString("base64", "");
+    if (name.isEmpty() || name.contains("/") || name.contains("\\") || base64.isEmpty() || base64.length() > 24_000_000) {
+      call.reject("invalid_file: 文件名或内容无效"); return;
+    }
+    if (!mime.equals("application/pdf") &&
+        !mime.equals("application/vnd.openxmlformats-officedocument.wordprocessingml.document") &&
+        !mime.equals("text/html")) {
+      call.reject("invalid_file: 文件类型无效"); return;
+    }
+    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+    intent.addCategory(Intent.CATEGORY_OPENABLE);
+    intent.setType(mime);
+    intent.putExtra(Intent.EXTRA_TITLE, name);
+    try { startActivityForResult(call, intent, "binaryFileSelected"); }
+    catch (Exception error) { call.reject("file_picker_unavailable: 无法打开保存文件界面", error); }
+  }
+
+  @ActivityCallback
+  private void binaryFileSelected(PluginCall call, ActivityResult result) {
+    if (call == null) return;
+    if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+      call.resolve(new JSObject().put("ok", false)); return;
+    }
+    Uri uri = result.getData().getData();
+    try (OutputStream stream = getContext().getContentResolver().openOutputStream(uri, "wt")) {
+      if (stream == null) throw new Exception("文件不可写");
+      stream.write(Base64.decode(call.getString("base64", ""), Base64.DEFAULT));
       call.resolve(new JSObject().put("ok", true));
     } catch (Exception error) { call.reject("file_write_failed: 保存失败，请检查位置和空间", error); }
   }

@@ -5,6 +5,8 @@ import { openPluginWeb } from "@/lib/plugin-open";
 import { pushToast } from "@/lib/toast";
 import { WebSourcesContext, type WebSourcesContextValue } from "@/components/chat/web-sources-context";
 import { sourceForUrl } from "@/lib/web-sources";
+import { fileBlocks } from "@/lib/file-blocks";
+import { GeneratedDocument, HtmlPreviewButton } from "./file-preview";
 
 function linkedText(text: string, key: string, context: WebSourcesContextValue | null): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -73,6 +75,29 @@ function inline(text: string, key: string, context: WebSourcesContextValue | nul
  * `memo` 之后只有**内容真的变了的那一条**（正在流式输出的那条）才会重新解析。
  */
 export const Markdown = memo(function Markdown({ text, className }: { text: string; className?: string }) {
+  const files = fileBlocks(text).filter((file) => file.closed && file.content.length);
+  if (!files.length) return <PlainMarkdown text={text} className={className} />;
+  let offset = 0;
+  return (
+    <div className={cn("min-w-0 space-y-2.5 [overflow-wrap:anywhere]", className)}>
+      {files.map((file) => {
+        const previous = text.slice(offset, file.index).trim();
+        offset = file.index + file.raw.length;
+        return (
+          <div key={file.index} className="min-w-0 space-y-2.5">
+            {previous && <PlainMarkdown text={previous} />}
+            {file.format === "document"
+              ? <GeneratedDocument title={file.title || "Yisle 文档"} body={file.content} />
+              : <HtmlPreviewButton source={file.content} title={file.title || undefined} />}
+          </div>
+        );
+      })}
+      {text.slice(offset).trim() && <PlainMarkdown text={text.slice(offset).trim()} />}
+    </div>
+  );
+});
+
+const PlainMarkdown = memo(function PlainMarkdown({ text, className }: { text: string; className?: string }) {
   const sourcesContext = useContext(WebSourcesContext);
   const blocks = text.split(/```/);
   return (
