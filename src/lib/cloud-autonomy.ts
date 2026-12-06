@@ -157,13 +157,15 @@ export function setCloudAutonomyEnabled(enabled: boolean, disconnect = false) {
   });
 }
 
-export function testCloudAutonomy() {
+export type CloudTestResult = { result: string; detail?: { code: string; status?: number } };
+
+export function testCloudAutonomy(): Promise<CloudTestResult> {
   return enqueue(async () => {
     const { connection } = useCloudAutonomy.getState();
     if (!connection?.enabled) return { result: "paused" };
     await refreshPushToken();
     await updateProfile(connection, true);
-    return request<{ result: string }>(connection, "/v1/test", "POST");
+    return request<CloudTestResult>(connection, "/v1/test", "POST");
   });
 }
 

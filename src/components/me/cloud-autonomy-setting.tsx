@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { KButton } from "@/components/ui-kit";
-import { connectCloudAutonomy, setCloudAutonomyEnabled, testCloudAutonomy, useCloudAutonomy } from "@/lib/cloud-autonomy";
+import { connectCloudAutonomy, setCloudAutonomyEnabled, testCloudAutonomy, useCloudAutonomy, type CloudTestResult } from "@/lib/cloud-autonomy";
 import { IS_APP } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { Row } from "./me-widgets";
@@ -15,6 +15,27 @@ const TEST_RESULTS: Record<string, string> = {
   paused: "当前上游或会话不能在云端运行。",
   busy: "已有一轮在跑，稍等再试。",
 };
+
+function testMessage({ result, detail }: CloudTestResult): string {
+  if (result !== "model_failed") return TEST_RESULTS[result] ?? "测试结果未知。";
+  switch (detail?.code) {
+    case "http_error": {
+      const status = detail.status;
+      if (typeof status === "number" && Number.isInteger(status) && status >= 400 && status <= 599) {
+        return `上游返回 HTTP ${status}。`;
+      }
+      return "上游拒绝了云端请求。";
+    }
+    case "timeout": return "云端等待上游回复超时（timeout）。";
+    case "output_limit": return "模型用完了输出额度，正文仍为空（output_limit）。";
+    case "empty_response": return "上游返回了空正文（empty_response）。";
+    case "invalid_response": return "上游返回了无法解析的内容（invalid_response）。";
+    case "response_error": return "上游在流式回复中报告了错误（response_error）。";
+    case "response_too_large": return "上游的流式回复超过了读取上限（response_too_large）。";
+    case "request_failed": return "云端请求上游失败（request_failed）。";
+    default: return TEST_RESULTS.model_failed;
+  }
+}
 
 export function CloudAutonomySetting() {
   const { connection, status, pushToken, error } = useCloudAutonomy();
@@ -69,8 +90,7 @@ export function CloudAutonomySetting() {
           </p>}
           <div className="k-hstack flex-wrap">
             <KButton disabled={pending || !connection.enabled} onClick={() => void act(async () => {
-              const { result } = await testCloudAutonomy();
-              setNote(TEST_RESULTS[result] ?? "测试结果未知。");
+              setNote(testMessage(await testCloudAutonomy()));
             })}>生成一条测试消息</KButton>
             <KButton disabled={pending} onClick={() => {
               setNote("");
