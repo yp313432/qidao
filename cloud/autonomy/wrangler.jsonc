@@ -2,6 +2,7 @@
   "name": "yisle-autonomy",
   "main": "index.mjs",
   "compatibility_date": "2026-11-29",
+  "compatibility_flags": ["fetch_redirect_error"],
   "keep_vars": true,
   "secrets": { "required": ["SYNC_KEY", "STORAGE_KEY"] },
   "triggers": { "crons": ["*/5 * * * *"] },
