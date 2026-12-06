@@ -2,6 +2,8 @@
   "name": "yisle-autonomy",
   "main": "index.mjs",
   "compatibility_date": "2026-11-29",
+  "keep_vars": true,
+  "secrets": { "required": ["SYNC_KEY", "STORAGE_KEY"] },
   "triggers": { "crons": ["*/5 * * * *"] },
   "durable_objects": {
     "bindings": [{ "name": "AUTONOMY", "class_name": "AutonomyObject" }]

@@ -240,3 +240,19 @@ jobs:
           path: out/qidao-latest.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: 发布实机验证包
+        if: github.ref == 'refs/heads/codex/yisle-android-preview'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: yisle-android-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Yisle Android ${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          body: |
+            Yisle 安卓实机验证包，提交 `${{ github.sha }}`。
+          files: |
+            out/qidao-latest.apk
+            out/SHA256SUMS.txt

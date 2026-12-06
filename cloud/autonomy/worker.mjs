@@ -12,6 +12,14 @@ const ROUTES = new Map([
 
 class RequestError extends Error {}
 
+class UpstreamError extends Error {
+  constructor(code, status) {
+    super(code);
+    this.code = code;
+    this.status = status;
+  }
+}
+
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
@@ -110,6 +118,41 @@ class PrivateStorage {
   }
 }
 
+async function readUpstreamStream(response) {
+  if (!response.body) throw new UpstreamError("empty_response");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffered = "", content = "", received = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      received += value?.byteLength ?? 0;
+      if (received > 1024 * 1024) throw new UpstreamError("response_too_large");
+      buffered += decoder.decode(value, { stream: !done });
+      const lines = buffered.split("\n");
+      buffered = done ? "" : lines.pop();
+      for (const raw of lines) {
+        const line = raw.trimStart();
+        if (!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim();
+        if (data === "[DONE]") return content;
+        if (!data) continue;
+        const event = JSON.parse(data);
+        if (event.error) throw new UpstreamError("response_error");
+        const choice = event.choices?.[0];
+        if (typeof choice?.delta?.content === "string") content += choice.delta.content;
+        else if (typeof choice?.message?.content === "string") content = choice.message.content;
+        if (choice?.finish_reason && content.trim()) return content;
+        if (choice?.finish_reason === "length") throw new UpstreamError("output_limit");
+      }
+      if (done) return content;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 async function askModel(context, inbox) {
   const ids = new Set(context.messages.map((m) => m.id));
   const messages = context.messages.map(({ role, content }) => ({ role, content }));
@@ -118,17 +161,35 @@ async function askModel(context, inbox) {
   }
   const now = new Intl.DateTimeFormat("zh-CN", { timeZone: context.timezone,
     month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format();
-  const response = await fetch(context.url, {
-    method: "POST", redirect: "error", signal: AbortSignal.timeout(45_000),
+  const payload = { model: context.model, ...completionTokenLimit(context.url, 360), messages: [
+    { role: "system", content: context.system }, ...messages,
+    { role: "user", content: context.userPrompt.replace("{{time}}", now) },
+  ] };
+  const signal = AbortSignal.timeout(45_000);
+  const request = (stream) => fetch(context.url, {
+    method: "POST", redirect: "error", signal,
     headers: { Authorization: `Bearer ${context.key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: context.model, stream: false, ...completionTokenLimit(context.url, 360), messages: [
-      { role: "system", content: context.system }, ...messages,
-      { role: "user", content: context.userPrompt.replace("{{time}}", now) },
-    ] }),
+    body: JSON.stringify({ ...payload, stream }),
   });
-  if (!response.ok) throw new Error("upstream_failed");
-  const content = (await response.json()).choices?.[0]?.message?.content;
-  if (typeof content !== "string" || !content.trim()) throw new Error("upstream_empty");
+  let response = await request(true);
+  if ([400, 422, 501].includes(response.status)) {
+    const rejection = await response.text();
+    if (/stream/i.test(rejection) && /unsupported|not support|must be false|不支持/i.test(rejection)) {
+      response = await request(false);
+    }
+  }
+  if (!response.ok) throw new UpstreamError("http_error", response.status);
+  let content;
+  if (/text\/event-stream/i.test(response.headers.get("content-type") ?? "")) {
+    content = await readUpstreamStream(response);
+  } else {
+    const choice = (await response.json())?.choices?.[0];
+    content = choice?.message?.content;
+    if (choice?.finish_reason === "length" && (typeof content !== "string" || !content.trim())) {
+      throw new UpstreamError("output_limit");
+    }
+  }
+  if (typeof content !== "string" || !content.trim()) throw new UpstreamError("empty_response");
   if (/^\s*(?:SKIP|<silent\s*\/?>)\s*$/i.test(content)) return null;
   return content.trim().slice(0, 2400);
 }
@@ -262,12 +323,17 @@ export class Autonomy {
         } catch { return await this.result("push_failed"); }
       }
       return await this.result("saved");
-    } catch {
+    } catch (error) {
       await this.storage.transaction(async (tx) => {
         const latest = await tx.get("profile");
         if (latest?.version === profile.version && !test) await tx.put("profile", { ...latest, next: now + PERIOD });
       });
-      return await this.result("model_failed");
+      const upstream = error instanceof UpstreamError ? error
+        : new UpstreamError(error?.name === "TimeoutError" ? "timeout"
+          : error instanceof SyntaxError ? "invalid_response" : "request_failed");
+      const detail = { code: upstream.code, ...(upstream.status ? { status: upstream.status } : {}) };
+      console.warn("Yisle cloud generation failed", detail);
+      return await this.result("model_failed", detail);
     } finally {
       await this.storage.transaction(async (tx) => {
         if ((await tx.get("lease"))?.id === id) await tx.delete("lease");
@@ -275,8 +341,9 @@ export class Autonomy {
     }
   }
 
-  async result(result) {
-    await this.storage.put("last", { result, at: Date.now() });
-    return { result };
+  async result(result, detail) {
+    const outcome = detail ? { result, detail } : { result };
+    await this.storage.put("last", { ...outcome, at: Date.now() });
+    return outcome;
   }
 }

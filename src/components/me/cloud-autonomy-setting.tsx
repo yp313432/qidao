@@ -36,24 +36,27 @@ export function CloudAutonomySetting() {
 
   return (
     <div className="flex flex-col gap-2">
-      {!connection ? (
+      {!connection || expanded ? (
         <>
-          <KButton onClick={() => setExpanded(!expanded)}>{expanded ? "收起连接设置" : "连接云端自主活动"}</KButton>
+          <KButton disabled={pending} onClick={() => {
+            setPassword("");
+            setExpanded(!expanded);
+          }}>{expanded ? (connection ? "取消更换口令" : "收起连接设置") : "连接云端自主活动"}</KButton>
           {expanded && <div className="flex flex-col gap-2">
-            <p className="k-hint">连接后可把当前会话和自定义上游交给自己的 Worker。</p>
+            <p className="k-hint">{connection ? "填入 Worker 当前的 SYNC_KEY。" : "连接后可把当前会话和自定义上游交给自己的 Worker。"}</p>
             <label className="k-hint">Worker 地址
-              <input className="k-input w-full" type="url" value={endpoint} autoCapitalize="none" autoCorrect="off"
-                placeholder="https://…workers.dev" onChange={(e) => setEndpoint(e.target.value)} disabled={pending} />
+              <input className="k-input w-full" type="url" value={connection?.endpoint ?? endpoint} autoCapitalize="none" autoCorrect="off"
+                placeholder="https://…workers.dev" onChange={(e) => setEndpoint(e.target.value)} disabled={pending || Boolean(connection)} />
             </label>
             <label className="k-hint">连接口令
               <input className="k-input w-full" type="password" value={password} autoComplete="off"
                 onChange={(e) => setPassword(e.target.value)} disabled={pending} />
             </label>
-            <KButton disabled={pending || !endpoint.trim() || !password.trim()} onClick={() => void act(async () => {
-              await connectCloudAutonomy(endpoint, password);
+            <KButton disabled={pending || !(connection?.endpoint ?? endpoint).trim() || !password.trim()} onClick={() => void act(async () => {
+              await connectCloudAutonomy(connection?.endpoint ?? endpoint, password);
               setPassword("");
               setExpanded(false);
-            })}>连接</KButton>
+            })}>{connection ? "验证并保存" : "连接"}</KButton>
           </div>}
         </>
       ) : (
@@ -69,6 +72,10 @@ export function CloudAutonomySetting() {
               const { result } = await testCloudAutonomy();
               setNote(TEST_RESULTS[result] ?? "测试结果未知。");
             })}>生成一条测试消息</KButton>
+            <KButton disabled={pending} onClick={() => {
+              setNote("");
+              setExpanded(true);
+            }}>更换连接口令</KButton>
             <KButton disabled={pending} onClick={() => void act(() => setCloudAutonomyEnabled(false, true))}>断开连接</KButton>
           </div>
         </>

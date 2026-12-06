@@ -102,6 +102,54 @@ test("pauses unsupported selections and discards work superseded by a new upstre
   assert.equal(fetcher.mock.callCount(), 1);
 });
 
+test("generates an inbox message from a streaming-only upstream", async (t) => {
+  const { request } = setup();
+  const encoder = new TextEncoder();
+  const stream = ['data: {"choices":[{"delta":{"reasoning_content":"思考"}}]}\r\n\r\n',
+    'data: {"choices":[{"delta":{"content":"云端"}}]}\r\n\r\n',
+    'data: {"choices":[{"delta":{"content":"消息"},"finish_reason":"stop"}]}\r\n\r\n'].join("");
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    assert.equal(JSON.parse(init.body).stream, true);
+    const bytes = encoder.encode(stream);
+    return new Response(new ReadableStream({
+      start(controller) {
+        for (let i = 0; i < bytes.length; i += 2) controller.enqueue(bytes.slice(i, i + 2));
+        controller.close();
+      },
+    }), { headers: { "content-type": "text/event-stream" } });
+  });
+  await request("/v1/profile", "PUT", profile("https://api.example.org", "stream-key", false));
+  assert.deepEqual(await (await request("/v1/test", "POST")).json(), { result: "saved" });
+  assert.equal((await (await request("/v1/messages")).json()).messages[0].text, "云端消息");
+});
+
+test("retries without streaming when the upstream explicitly rejects streaming", async (t) => {
+  const { request } = setup();
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    const { stream } = JSON.parse(init.body);
+    calls.push(stream);
+    if (stream) return Response.json({ error: "Streaming is not supported" }, { status: 400 });
+    return Response.json({ choices: [{ message: { content: "A non-streamed reply." } }] });
+  });
+  await request("/v1/profile", "PUT", profile("https://api.example.org", "json-key", false));
+  assert.deepEqual(await (await request("/v1/test", "POST")).json(), { result: "saved" });
+  assert.deepEqual(calls, [true, false]);
+});
+
+test("reports upstream failure codes without returning the upstream body or credentials", async (t) => {
+  const { request } = setup();
+  const fetcher = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ error: "The upstream reflected private-key" }, { status: 403 }));
+  const log = t.mock.method(console, "warn", () => {});
+  await request("/v1/profile", "PUT", profile("https://api.example.org", "private-key", false));
+  const result = await (await request("/v1/test", "POST")).json();
+  assert.deepEqual(result, { result: "model_failed", detail: { code: "http_error", status: 403 } });
+  assert.equal((await (await request("/v1/status")).json()).last.detail.status, 403);
+  assert.equal(fetcher.mock.callCount(), 1);
+  assert.doesNotMatch(JSON.stringify(log.mock.calls[0].arguments), /private-key/);
+});
+
 test("keeps a generated message when push fails and the next cron fires only when due", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1760000000000 });
   t.mock.method(Math, "random", () => 0.75);
