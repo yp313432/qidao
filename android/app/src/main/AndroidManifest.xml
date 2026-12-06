@@ -67,6 +67,9 @@
     -->
     <queries>
         <intent>
+            <action android:name="com.hihonor.push.action.BIND_PUSH_SERVICE" />
+        </intent>
+        <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
         <!--
@@ -130,6 +133,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="qidao" android:host="oauth" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="qidao" android:host="cloud-message" />
+            </intent-filter>
 
         </activity>
 
@@ -165,6 +174,12 @@
         <service android:name=".BackgroundAutonomyJob"
             android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service android:name=".YisleHonorPushService" android:enabled="${honorPushEnabled}" android:exported="false">
+            <intent-filter>
+                <action android:name="com.honor.push.action.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <!--
           ───── 用户闹钟（2026-11 这一批）─────

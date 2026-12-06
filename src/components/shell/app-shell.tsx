@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import { WORLD_TICK_MS, tickWorld } from "@/lib/world-clock";
 import { startAwakeLoop } from "@/lib/awake";
 import { registerBackgroundAutonomy } from "@/lib/background-autonomy";
+import { registerCloudAutonomy } from "@/lib/cloud-autonomy";
 import { watchWakeForeground } from "@/lib/foreground-wake";
-import { Outlet, useRouterState } from "@tanstack/react-router";
+import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { hasPageHeader, subscribePageHeader } from "@/lib/header-registry";
 import { ActionGate } from "@/components/shared/action-gate";
 import { AppBack } from "@/components/shell/app-back";
@@ -55,12 +56,14 @@ function usesSharedPaper(path: string): boolean {
 }
 
 export function AppShell() {
+  const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const path = pathname.replace(/\/+$/, "") || "/";
   const sharedPaper = usesSharedPaper(path);
   const hydrated = useApp((s) => s.hydrated);
   const solidPaper = useApp((s) => isSolid(s.settings));
   const liquidWorld = useApp((s) => materialOf(s.settings) === "liquid");
+  useEffect(() => registerCloudAutonomy(() => { void navigate({ to: "/" }); }), [navigate]);
 
   /**
    * 哪些页能穿液态这层皮（用户 m08509："能做液态玻璃的做液态…像原来的花园，

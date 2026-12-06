@@ -8,6 +8,7 @@ import android.view.View;
 import android.webkit.WebView;
 
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.Plugin;
 
 public class MainActivity extends BridgeActivity {
   private static MainActivity stoppedActivity;
@@ -24,6 +25,11 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(QidaoMcpNetworkPlugin.class);
     registerPlugin(ChatGptPlanPlugin.class);
     registerPlugin(BackgroundAutonomyPlugin.class);
+    try {
+      registerPlugin(Class.forName("com.yanping.qidao.YisleHonorPushPlugin").asSubclass(Plugin.class));
+    } catch (ClassNotFoundException ignored) {
+      // The push SDK is included only in builds configured with mcs-services.json.
+    }
     // 注册自定义插件：把闹钟交给系统时钟（见 SystemAlarmPlugin）
     registerPlugin(SystemAlarmPlugin.class);
     // 注册自定义插件：**主动感知的原生入口**（见 SenseBridgePlugin）

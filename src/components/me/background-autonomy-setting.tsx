@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { backgroundAutonomy, backgroundAutonomyAvailable } from "@/lib/background-autonomy-bridge";
+import { useCloudAutonomy } from "@/lib/cloud-autonomy";
+import { CloudAutonomySetting } from "./cloud-autonomy-setting";
 import { Row } from "./me-widgets";
 
 export function BackgroundAutonomySetting() {
@@ -7,6 +9,7 @@ export function BackgroundAutonomySetting() {
   const [enabled, setEnabled] = useState(false);
   const [pending, setPending] = useState(true);
   const [error, setError] = useState("");
+  const cloudEnabled = useCloudAutonomy((s) => s.connection?.enabled === true);
 
   useEffect(() => {
     if (!backgroundAutonomyAvailable()) return;
@@ -20,7 +23,7 @@ export function BackgroundAutonomySetting() {
       if (mounted) setPending(false);
     });
     return () => { mounted = false; };
-  }, []);
+  }, [cloudEnabled]);
 
   if (!available) return null;
 
@@ -39,9 +42,10 @@ export function BackgroundAutonomySetting() {
 
   return (
     <>
-      <Row label="后台自主活动" hint="切到后台后，约每两小时尝试一次。App 被系统停止时会跳过。"
-        checked={enabled} onChange={(value) => void change(value)} disabled={pending} />
+      <Row label="后台自主活动" hint={cloudEnabled ? "当前由云端执行。" : "切到后台后，约每两小时尝试一次。App 被系统停止时会跳过。"}
+        checked={enabled && !cloudEnabled} onChange={(value) => void change(value)} disabled={pending || cloudEnabled} />
       {error && <p role="status" className="k-hint">{error}</p>}
+      <CloudAutonomySetting />
     </>
   );
 }

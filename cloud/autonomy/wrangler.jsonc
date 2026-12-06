@@ -1,0 +1,10 @@
+{
+  "name": "yisle-autonomy",
+  "main": "index.mjs",
+  "compatibility_date": "2026-11-29",
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "durable_objects": {
+    "bindings": [{ "name": "AUTONOMY", "class_name": "AutonomyObject" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AutonomyObject"] }]
+}

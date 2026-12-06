@@ -1,0 +1,284 @@
+import { CapacitorHttp, registerPlugin } from "@capacitor/core";
+import { App } from "@capacitor/app";
+import { create } from "zustand";
+import { backgroundAutonomy, backgroundAutonomyAvailable } from "./background-autonomy-bridge";
+import { resolveAiName } from "./branding";
+import { chatRequestUpstream } from "./chatgpt-plan";
+import { readFailedThisSession } from "./idb-storage";
+import { IS_APP, isNativeApp } from "./platform";
+import { proactiveEvent } from "./proactive";
+import { partsFor, stripInvisible } from "./segment";
+import { commitAppPersistence, useApp } from "./store";
+import { pushToast } from "./toast";
+
+const STORAGE = "qidao:cloud-autonomy";
+const ID = /^[A-Za-z0-9_-]{1,120}$/;
+const STYLE = { default: "自然", concise: "简短", explanatory: "可以适度展开" };
+const honorPush = registerPlugin<{ getToken(): Promise<{ token: string }> }>("YisleHonorPush");
+type Connection = { endpoint: string; key: string; enabled: boolean };
+type CloudMessage = { id: string; text: string; conversationId: string; createdAt: number };
+type CloudStatus = { enabled: boolean; configured: boolean; pushReady: boolean };
+type CloudState = { connection: Connection | null; status: CloudStatus | null; pushToken: string; error: string };
+
+function readConnection(): Connection | null {
+  if (!IS_APP) return null;
+  try { return JSON.parse(localStorage.getItem(STORAGE) ?? "null") as Connection | null; }
+  catch { return null; }
+}
+
+export const useCloudAutonomy = create<CloudState>(() => ({
+  connection: readConnection(), status: null, pushToken: "", error: "",
+}));
+
+let syncQueue = Promise.resolve<unknown>(undefined);
+let lastSnapshot = "";
+
+function enqueue<T>(operation: () => Promise<T>): Promise<T> {
+  const next = syncQueue.then(operation);
+  syncQueue = next.catch(() => {});
+  return next;
+}
+
+function saveConnection(connection: Connection | null) {
+  if (connection) localStorage.setItem(STORAGE, JSON.stringify(connection));
+  else localStorage.removeItem(STORAGE);
+  lastSnapshot = "";
+  useCloudAutonomy.setState({ connection, error: "" });
+}
+
+async function request<T>(connection: Connection, path: string, method: "GET" | "POST" | "PUT" = "GET", data?: unknown): Promise<T> {
+  const response = await CapacitorHttp.request({
+    url: connection.endpoint + path, method, disableRedirects: true, responseType: "json",
+    connectTimeout: 10_000, readTimeout: path === "/v1/test" ? 80_000 : 15_000,
+    headers: { Authorization: `Bearer ${connection.key}`, "Content-Type": "application/json" }, data,
+  });
+  if (response.status === 401) throw new Error("连接口令不对，请检查 Worker 的 SYNC_KEY。");
+  if (response.status === 404) throw new Error("这个地址没有 Yisle 云端自主活动接口。");
+  if (response.status === 400) {
+    const code = (response.data as { error?: string } | null)?.error;
+    if (code === "invalid_upstream") throw new Error("云端需要公开的 HTTPS 上游地址，请检查当前中转站。");
+  }
+  if (response.status < 200 || response.status >= 300) throw new Error("云端请求失败，请检查 Worker 配置后再试。");
+  return response.data as T;
+}
+
+function snapshot(enabled: boolean) {
+  const state = useApp.getState();
+  const { settings } = state;
+  const active = state.conversations.find((c) => c.id === state.activeId) ?? state.conversations[0];
+  const upstream = chatRequestUpstream(settings);
+  if (!enabled || !state.hydrated || !active || active.incognito || !upstream.customBaseUrl ||
+      !upstream.customApiKey || !upstream.upstreamModel) return { enabled, context: null };
+
+  const summary = active.summary?.text?.trim();
+  const keep = Math.min(16, Math.max(2, settings.keepRecent ?? 16));
+  const messages = active.messages.slice(Math.max(active.summary?.upToIndex ?? 0, active.messages.length - keep))
+    .flatMap((m) => {
+      if (m.role !== "user" && m.role !== "assistant") return [];
+      const content = stripInvisible(m.content).trim().slice(0, 1400);
+      return content ? [{ id: m.id, role: m.role, content }] : [];
+    });
+  const aiName = resolveAiName(settings.aiName);
+  const system = [
+    `你是${aiName}，正在和${settings.displayName || "用户"}延续同一段对话。`,
+    settings.persona?.trim() && `人设：${settings.persona.trim().slice(0, 2800)}`,
+    `回复风格：${STYLE[settings.replyStyle] ?? STYLE.default}。`,
+    summary && `更早的对话摘要：${summary.slice(0, 2600)}`,
+    "只输出一条可以直接发到聊天里的简短消息。不要声称执行了动作，不输出工具指令，不提定时、后台或系统。",
+  ].filter(Boolean).join("\n\n");
+  return { enabled, context: {
+    baseUrl: upstream.customBaseUrl, key: upstream.customApiKey, model: upstream.upstreamModel,
+    conversationId: active.id, system, messages, notify: settings.notifications === true,
+    device: useCloudAutonomy.getState().pushToken,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    userPrompt: proactiveEvent({ timeText: "{{time}}", who: settings.displayName, allowSilent: false,
+      actionLimit: 0, intent: "结合刚才的对话，自然地主动留一句话。" }),
+  } };
+}
+
+async function updateProfile(connection: Connection, enabled: boolean, refresh = false) {
+  if (enabled && readFailedThisSession) throw new Error("本机对话读取失败，稍后重开 Yisle 再同步。");
+  const body = snapshot(enabled);
+  const serialized = JSON.stringify(body);
+  if (!refresh && serialized === lastSnapshot) return;
+  const status = await request<CloudStatus>(connection, "/v1/profile", "PUT", body);
+  lastSnapshot = serialized;
+  useCloudAutonomy.setState({ status, error: "" });
+}
+
+async function stopPhoneSchedule() {
+  if (backgroundAutonomyAvailable()) await backgroundAutonomy.setEnabled({ enabled: false });
+}
+
+async function refreshPushToken() {
+  if (!useApp.getState().settings.notifications) return;
+  try {
+    const { token } = await honorPush.getToken();
+    if (token) useCloudAutonomy.setState({ pushToken: token });
+  } catch { /* A build without Honor configuration can still sync cloud messages. */ }
+}
+
+export function connectCloudAutonomy(endpoint: string, key: string) {
+  return enqueue(async () => {
+    let url: URL;
+    try { url = new URL(endpoint.trim()); } catch { throw new Error("填一个有效的 HTTPS Worker 地址。"); }
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/") {
+      throw new Error("填 Worker 的 HTTPS 根地址，地址后面不用加路径。");
+    }
+    const password = key.trim();
+    if (password.length < 32 || password.length > 256 || !/^\S+$/.test(password)) throw new Error("连接口令至少 32 个字符，不能有空格。");
+    const connection = { endpoint: url.origin, key: password, enabled: false };
+    const status = await request<CloudStatus>(connection, "/v1/status");
+    if (typeof status.enabled !== "boolean" || typeof status.pushReady !== "boolean") throw new Error("这个地址没有 Yisle 云端自主活动接口。");
+    if (status.enabled) await stopPhoneSchedule();
+    saveConnection({ ...connection, enabled: status.enabled });
+    useCloudAutonomy.setState({ status });
+    await refreshPushToken();
+    if (status.enabled) await updateProfile(connection, true);
+  });
+}
+
+export function setCloudAutonomyEnabled(enabled: boolean, disconnect = false) {
+  return enqueue(async () => {
+    const { connection } = useCloudAutonomy.getState();
+    if (!connection) return;
+    if (enabled) {
+      if (!snapshot(true).context) throw new Error("请先打开一个普通对话，并选好支持 HTTPS 的自定义 API 上游。");
+      await refreshPushToken();
+      await stopPhoneSchedule();
+      // If a response is lost after the Worker saves it, the phone must stay off until reconnection.
+      saveConnection({ ...connection, enabled: true });
+    }
+    await updateProfile(connection, enabled, true);
+    if (disconnect) {
+      saveConnection(null);
+      useCloudAutonomy.setState({ status: null, pushToken: "" });
+    } else if (!enabled) saveConnection({ ...connection, enabled: false });
+  });
+}
+
+export function testCloudAutonomy() {
+  return enqueue(async () => {
+    const { connection } = useCloudAutonomy.getState();
+    if (!connection?.enabled) return { result: "paused" };
+    await refreshPushToken();
+    await updateProfile(connection, true);
+    return request<{ result: string }>(connection, "/v1/test", "POST");
+  });
+}
+
+function validMessage(item: CloudMessage) {
+  return typeof item?.id === "string" && ID.test(item.id) && typeof item.conversationId === "string" &&
+    ID.test(item.conversationId) && typeof item.text === "string" && item.text.length <= 2400 && Number.isFinite(item.createdAt);
+}
+
+async function importInbox(connection: Connection, openId?: string) {
+  if (!useApp.getState().hydrated || readFailedThisSession) return false;
+  const { messages } = await request<{ messages: CloudMessage[] }>(connection, "/v1/messages");
+  if (!Array.isArray(messages)) return false;
+  const incoming = messages.filter(validMessage);
+  const byConversation = new Map<string, CloudMessage[]>();
+  for (const item of incoming) {
+    const group = byConversation.get(item.conversationId) ?? [];
+    group.push(item);
+    byConversation.set(item.conversationId, group);
+  }
+  if (incoming.length) {
+    useApp.setState((state) => ({ conversations: state.conversations.map((c) => {
+      const group = byConversation.get(c.id);
+      if (!group || c.incognito) return c;
+      const ids = new Set(c.messages.map((m) => m.id));
+      const added = group.flatMap((m) => {
+        const id = `cloud_${m.id}`;
+        if (ids.has(id)) return [];
+        ids.add(id);
+        const content = stripInvisible(m.text);
+        return [{ id, role: "assistant" as const, content, thinking: "",
+          thinkingDurationMs: 0, createdAt: m.createdAt, scheduled: true, origin: "wake" as const,
+          parts: partsFor(content, { enabled: state.settings.segmentReply !== false,
+            maxParts: state.settings.segmentMaxParts, maxSentences: state.settings.segmentMaxSentences }) }];
+      });
+      if (!added.length) return c;
+      return { ...c, updatedAt: Math.max(c.updatedAt, ...added.map((m) => m.createdAt)),
+        messages: [...c.messages, ...added].sort((a, b) => a.createdAt - b.createdAt) };
+    }) }));
+    if (!await commitAppPersistence()) throw new Error("主动消息还没写入本机，下次打开会再试。");
+    // Keep unclaimed messages on the Worker so another device can still recover that conversation.
+    const imported = new Set(useApp.getState().conversations.flatMap((c) => c.messages.map((m) => m.id)));
+    const ids = incoming.filter((m) => imported.has(`cloud_${m.id}`)).map((m) => m.id);
+    if (ids.length) {
+      // A lost acknowledgement can be retried on resume; the local message ID prevents duplicate imports.
+      await request(connection, "/v1/messages/ack", "POST", { ids }).catch(() => {});
+    }
+  }
+  if (!openId) return false;
+  const conversation = useApp.getState().conversations.find((c) => c.messages.some((m) => m.id === `cloud_${openId}`));
+  if (!conversation) return false;
+  useApp.getState().setActive(conversation.id);
+  return true;
+}
+
+export function registerCloudAutonomy(openChat: () => void) {
+  if (!IS_APP || !isNativeApp()) return () => {};
+  let disposed = false;
+  let pendingMessage: string | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const fail = (e: unknown) => useCloudAutonomy.setState({ error: e instanceof Error ? e.message : "云端同步失败。" });
+  const sync = (pull: boolean, refreshDevice = false) => {
+    void enqueue(async () => {
+      const { connection } = useCloudAutonomy.getState();
+      if (!connection || disposed || !useApp.getState().hydrated) return;
+      if (refreshDevice && connection.enabled) await refreshPushToken();
+      const messageId = pendingMessage;
+      if (pull) {
+        const opened = await importInbox(connection, messageId);
+        if (messageId && pendingMessage === messageId) {
+          pendingMessage = undefined;
+          if (!disposed) {
+            if (opened) openChat();
+            else pushToast("这条主动消息所在的会话不在本机。");
+          }
+        }
+      }
+      if (connection.enabled) await updateProfile(connection, true);
+    }).catch(fail);
+  };
+  const onLink = (href?: string) => {
+    if (disposed || !href) return;
+    try {
+      const url = new URL(href);
+      const id = url.pathname.slice(1);
+      if (url.protocol !== "qidao:" || url.hostname !== "cloud-message" || !ID.test(id)) return;
+      pendingMessage = id;
+      sync(true);
+    } catch { /* Ignore unrelated or malformed deep links. */ }
+  };
+  const stateListener = App.addListener("appStateChange", ({ isActive }) => sync(isActive, isActive));
+  const urlListener = App.addListener("appUrlOpen", ({ url }) => onLink(url));
+  void App.getLaunchUrl().then((launch) => onLink(launch?.url)).catch(() => {});
+  sync(true, true);
+  // Import after hydration or a new connection; publish changed inputs promptly, with a debounce for streaming.
+  const unsubscribe = useApp.subscribe((current, previous) => {
+    if (!previous.hydrated && current.hydrated) sync(true, true);
+    if (!useCloudAutonomy.getState().connection?.enabled || (current.settings === previous.settings &&
+        current.activeId === previous.activeId && current.conversations === previous.conversations)) return;
+    clearTimeout(timer);
+    if (current.settings.customBaseUrl !== previous.settings.customBaseUrl ||
+        current.settings.customApiKey !== previous.settings.customApiKey ||
+        current.settings.upstreamModel !== previous.settings.upstreamModel ||
+        current.settings.chatGptPlanEnabled !== previous.settings.chatGptPlanEnabled ||
+        current.settings.notifications !== previous.settings.notifications) {
+      sync(false, current.settings.notifications && !previous.settings.notifications);
+    } else timer = setTimeout(() => sync(false), 350);
+  });
+  const unsubscribeConnection = useCloudAutonomy.subscribe((current, previous) => {
+    if (current.connection?.endpoint !== previous.connection?.endpoint) sync(true);
+  });
+  return () => {
+    disposed = true;
+    clearTimeout(timer);
+    unsubscribe();
+    unsubscribeConnection();
+    for (const subscription of [stateListener, urlListener]) void subscription.then((handle) => handle.remove()).catch(() => {});
+  };
+}

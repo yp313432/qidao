@@ -110,6 +110,14 @@ jobs:
           # （那些文件被 .gitignore 排除了，CI 上必须现生成）
           npx cap sync android
 
+      - name: 配置荣耀推送（可选）
+        env:
+          YISLE_HONOR_CONFIG: ${{ secrets.HONOR_MCS_SERVICES_JSON }}
+        run: |
+          if [ -n "$YISLE_HONOR_CONFIG" ]; then
+            printf '%s' "$YISLE_HONOR_CONFIG" > android/app/mcs-services.json
+          fi
+
       - name: 构建前自检（把事实打成注释，日志我读不到）
         run: |
           echo "::error::自检 ANDROID_HOME=$ANDROID_HOME"

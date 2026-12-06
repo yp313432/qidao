@@ -1,10 +1,13 @@
 apply plugin: 'com.android.application'
+def honorPushEnabled = file('mcs-services.json').isFile()
+if (honorPushEnabled) apply plugin: 'com.hihonor.mcs.asplugin'
 
 android {
     namespace = "com.yanping.qidao"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.yanping.qidao"
+        manifestPlaceholders.honorPushEnabled = honorPushEnabled.toString()
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // 版本号写死。
@@ -22,6 +25,7 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    if (honorPushEnabled) sourceSets.main.java.srcDir 'src/honorPush/java'
     /**
      * 固定签名。
      *
@@ -58,6 +62,7 @@ repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
+    if (honorPushEnabled) maven { url 'https://developer.hihonor.com/repo' }
 }
 
 dependencies {
@@ -66,6 +71,7 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    if (honorPushEnabled) implementation 'com.hihonor.mcs:push:10.0.31.302'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
