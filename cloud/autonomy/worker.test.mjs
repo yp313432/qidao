@@ -17,6 +17,8 @@ function setup() {
     put: async (key, value) => { data.set(key, structuredClone(value)); },
     delete: async (keys) => { for (const key of [].concat(keys)) data.delete(key); },
     list: async ({ prefix }) => new Map([...data].filter(([key]) => key.startsWith(prefix))),
+    setAlarm: async (at) => { data.set("alarm", at); },
+    deleteAlarm: async () => { data.delete("alarm"); },
     transaction(callback) {
       const next = txQueue.then(() => callback(this));
       txQueue = next.catch(() => {});
@@ -33,7 +35,7 @@ function setup() {
     method, body: body ? JSON.stringify(body) : undefined,
     headers: { Authorization: `Bearer ${key}` },
   }), env);
-  return { request, data, env };
+  return { request, data, env, instance };
 }
 
 function profile(host, key, notify = true) {
@@ -169,4 +171,57 @@ test("keeps a generated message when push fails and the next cron fires only whe
   assert.equal((await (await request("/v1/messages")).json()).messages[0].text, "Scheduled reply.");
   await worker.scheduled({}, env);
   assert.equal(fetcher.mock.callCount(), 3);
+});
+
+test("runs one timed message in its assigned conversation and never fires it again on sync", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1760000000000 });
+  const { request, instance, data } = setup();
+  const fetcher = t.mock.method(globalThis, "fetch", async (_url, init) => {
+    const payload = JSON.parse(init.body);
+    assert.doesNotMatch(JSON.stringify(payload), /See you in the evening/);
+    assert.match(payload.messages.at(-1).content, /Say good morning/);
+    return Response.json({ choices: [{ message: { content: "Good morning." } }] });
+  });
+  assert.equal((await request("/v1/tasks", "PUT", { timezone: "Asia/Shanghai", tasks: [] }, "bad-key")).status, 401);
+  await request("/v1/profile", "PUT", profile("https://api.example.org/v1", "model-key", false));
+  const at = Date.now() + 60_000;
+  const task = { id: "task_one", at, conversationId: "chat_target", prompt: "Say good morning" };
+  const sync = (tasks) => request("/v1/tasks", "PUT", { timezone: "Asia/Shanghai", tasks });
+  assert.equal((await sync([task])).status, 200);
+  assert.equal(data.get("alarm"), at);
+  assert.equal(JSON.stringify(data.get("timed:task_one")).includes(task.prompt), false);
+  await instance.runTimedTask();
+  assert.equal(fetcher.mock.callCount(), 0);
+  t.mock.timers.tick(60_000);
+  await instance.runTimedTask();
+  await instance.runTimedTask();
+  assert.equal(fetcher.mock.callCount(), 1);
+  const { messages } = await (await request("/v1/messages")).json();
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].conversationId, "chat_target");
+  assert.equal(messages[0].taskId, task.id);
+  assert.equal(messages[0].text, "Good morning.");
+  const { tasks } = await (await sync([task])).json();
+  assert.equal(tasks[0].next, null);
+  assert.equal(tasks[0].last.result, "saved");
+  assert.equal(data.has("alarm"), false);
+});
+
+test("reschedules a timed message on edit and cancels it on delete", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1760000000000 });
+  const { request, instance, data } = setup();
+  const fetcher = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected upstream call"); });
+  await request("/v1/profile", "PUT", profile("https://api.example.org/v1", "model-key", false));
+  const task = { id: "task_edit", at: Date.now() + 60_000, conversationId: "chat_original", prompt: "First time" };
+  const sync = (tasks) => request("/v1/tasks", "PUT", { timezone: "Asia/Shanghai", tasks });
+  await sync([task]);
+  await sync([{ ...task, at: task.at + 60_000 }]);
+  assert.equal(data.get("alarm"), task.at + 60_000);
+  t.mock.timers.tick(60_000);
+  await instance.runTimedTask();
+  await sync([]);
+  assert.equal(data.has("alarm"), false);
+  t.mock.timers.tick(60_000);
+  await instance.runTimedTask();
+  assert.equal(fetcher.mock.callCount(), 0);
 });

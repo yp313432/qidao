@@ -5,9 +5,10 @@ const LEASE = 90_000;
 const RETAIN = 7 * 24 * 60 * 60_000;
 const LIMIT = 48_000;
 const ID = /^[A-Za-z0-9_-]{1,120}$/;
+const TASK_PREFIX = "timed:";
 const ROUTES = new Map([
   ["/v1/profile", "PUT"], ["/v1/status", "GET"], ["/v1/messages", "GET"],
-  ["/v1/messages/ack", "POST"], ["/v1/test", "POST"],
+  ["/v1/messages/ack", "POST"], ["/v1/test", "POST"], ["/v1/tasks", "PUT"],
 ]);
 
 class RequestError extends Error {}
@@ -92,6 +93,7 @@ function checkedProfile(value) {
   return { enabled: true, context: {
     url: completionUrl(c.baseUrl), key: required(c.key, 1500), model: required(c.model, 160),
     conversationId: c.conversationId, system: required(c.system, 6000), userPrompt: required(c.userPrompt, 1200), timezone,
+    taskSystem: c.taskSystem == null ? null : required(c.taskSystem, 3400),
     messages: c.messages.map((m) => {
       if (m?.role !== "user" && m?.role !== "assistant") throw new RequestError("invalid_config");
       if (typeof m.id !== "string" || !ID.test(m.id)) throw new RequestError("invalid_config");
@@ -99,6 +101,53 @@ function checkedProfile(value) {
     }),
     notify: c.notify, device: c.notify && c.device ? required(c.device, 2048) : null,
   } };
+}
+
+function checkedTasks(value) {
+  if (!Array.isArray(value?.tasks) || value.tasks.length > 20) throw new RequestError("invalid_tasks");
+  let timezone;
+  try {
+    if (typeof value.timezone !== "string" || !value.timezone) throw new Error();
+    timezone = new Intl.DateTimeFormat("en", { timeZone: value.timezone }).resolvedOptions().timeZone;
+  } catch { throw new RequestError("invalid_timezone"); }
+  const seen = new Set();
+  return value.tasks.map((task) => {
+    if (typeof task?.id !== "string" || !ID.test(task.id) || seen.has(task.id) ||
+        typeof task.conversationId !== "string" || !ID.test(task.conversationId)) throw new RequestError("invalid_task");
+    seen.add(task.id);
+    const at = task.at;
+    const time = task.time;
+    if ((at == null) === (time == null) ||
+        (at != null && (!Number.isSafeInteger(at) || at <= 0 || at > 8_640_000_000_000_000)) ||
+        (time != null && (typeof time !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)))) {
+      throw new RequestError("invalid_task_time");
+    }
+    return { id: task.id, conversationId: task.conversationId, prompt: required(task.prompt, 1200),
+      time: time ?? null, at: at ?? null, timezone };
+  });
+}
+
+function nextTaskTime(task, now) {
+  if (task.at != null) return task.at > now ? task.at : null;
+  const local = Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(task.timezone);
+  const [hour, minute] = task.time.split(":").map(Number);
+  const time = { hour, minute, second: 0, millisecond: 0, microsecond: 0, nanosecond: 0 };
+  const due = local.toPlainDate().toPlainDateTime(time).toZonedDateTime(task.timezone);
+  if (due.epochMilliseconds > now) return due.epochMilliseconds;
+  return local.toPlainDate().add({ days: 1 }).toPlainDateTime(time).toZonedDateTime(task.timezone).epochMilliseconds;
+}
+
+function taskWakeAt(row) {
+  return row.next === null ? Infinity : Math.max(row.next, row.retryAt ?? 0, row.lease?.until ?? 0);
+}
+
+async function armNextTask(storage) {
+  const profile = await storage.get("profile");
+  const rows = profile?.enabled && profile.data ? await storage.list({ prefix: TASK_PREFIX }) : [];
+  let next = Infinity;
+  for (const [, row] of rows) next = Math.min(next, taskWakeAt(row));
+  if (Number.isFinite(next)) await storage.setAlarm(Math.max(Date.now() + 1, next));
+  else await storage.deleteAlarm();
 }
 
 class PrivateStorage {
@@ -234,6 +283,7 @@ export class Autonomy {
     try {
       if (path === "/v1/profile") return await this.updateProfile(checkedProfile(await readJson(request)));
       if (path === "/v1/status") return json(await this.status());
+      if (path === "/v1/tasks") return json(await this.updateTimedTasks(checkedTasks(await readJson(request))));
       if (path === "/v1/messages") return json({ messages: await this.inbox() });
       if (path === "/v1/messages/ack") {
         const { ids } = await readJson(request) ?? {};
@@ -257,6 +307,7 @@ export class Autonomy {
       const old = await tx.get("profile");
       await tx.put("profile", { enabled: profile.enabled, data, version: (old?.version ?? 0) + 1,
         next: old?.enabled && old?.data && data ? old.next : Date.now() + PERIOD });
+      if (Boolean(old?.enabled && old.data) !== Boolean(profile.enabled && data)) await armNextTask(tx);
     });
     return json(await this.status());
   }
@@ -264,7 +315,7 @@ export class Autonomy {
   async status() {
     const profile = await this.storage.get("profile");
     return { enabled: profile?.enabled ?? false, configured: Boolean(profile?.data),
-      pushReady: honorConfigured(this.env), last: await this.storage.get("last") ?? null };
+      timedTasks: true, pushReady: honorConfigured(this.env), last: await this.storage.get("last") ?? null };
   }
 
   async inbox() {
@@ -277,6 +328,84 @@ export class Autonomy {
     }
     if (stale.length) await this.storage.delete(stale);
     return active.sort((a, b) => a.createdAt - b.createdAt);
+  }
+
+  async updateTimedTasks(tasks) {
+    const now = Date.now();
+    return this.storage.transaction(async (tx) => {
+      const old = await tx.list({ prefix: TASK_PREFIX });
+      const statuses = [];
+      for (const task of tasks) {
+        const key = TASK_PREFIX + task.id;
+        const prior = old.get(key);
+        old.delete(key);
+        const previous = prior ? await this.vault.open(prior.data) : null;
+        let row = prior;
+        if (!previous || JSON.stringify(task) !== JSON.stringify(previous)) {
+          const sameTime = previous?.at === task.at && previous?.time === task.time &&
+            (task.at !== null || previous?.timezone === task.timezone);
+          row = { data: await this.vault.seal(task), next: sameTime ? prior.next : nextTaskTime(task, now),
+            last: sameTime ? prior.last : null };
+          await tx.put(key, row);
+        }
+        statuses.push({ id: task.id, next: row.next, last: row.last ?? null });
+      }
+      if (old.size) await tx.delete([...old.keys()]);
+      await armNextTask(tx);
+      return { tasks: statuses };
+    });
+  }
+
+  async runTimedTask() {
+    const claim = await this.storage.transaction(async (tx) => {
+      const now = Date.now();
+      const profile = await tx.get("profile");
+      if (!profile?.enabled || !profile.data) return null;
+      const pending = await tx.list({ prefix: TASK_PREFIX });
+      const due = [...pending].filter(([, item]) => taskWakeAt(item) <= now)
+        .sort(([, a], [, b]) => a.next - b.next)[0];
+      if (!due) { await armNextTask(tx); return null; }
+      const [key, task] = due;
+      const id = crypto.randomUUID();
+      await tx.put(key, { ...task, lease: { id, until: now + LEASE } });
+      await armNextTask(tx);
+      return { key, task, id, profile };
+    });
+    if (!claim) return;
+
+    const { key, id, profile, task } = claim;
+    let message, error;
+    try {
+      const spec = await this.vault.open(task.data);
+      const context = await this.vault.open(profile.data);
+      const sameConversation = context.conversationId === spec.conversationId;
+      const text = await askModel({ ...context, conversationId: spec.conversationId, timezone: spec.timezone,
+        system: sameConversation ? context.system : context.taskSystem ?? "你是 Yisle 的对话助手。只输出一条简短消息。",
+        messages: sameConversation ? context.messages : [],
+        userPrompt: `现在是{{time}}。根据用户预先留下的要求发一条消息：\n${spec.prompt}`,
+      }, await this.inbox());
+      if (!text) throw new UpstreamError("empty_response");
+      message = await this.vault.seal({ id, text, conversationId: spec.conversationId, taskId: spec.id });
+    } catch (failure) {
+      error = failure instanceof UpstreamError ? failure : new UpstreamError("request_failed");
+    }
+    await this.storage.transaction(async (tx) => {
+      const row = await tx.get(key);
+      if (row?.lease?.id !== id) return;
+      const latest = await tx.get("profile");
+      const spec = await this.vault.open(row.data);
+      const now = Date.now();
+      if (!latest?.enabled || !latest.data) {
+        await tx.put(key, { data: row.data, next: row.next, last: row.last });
+      } else if (!message && !row.retryAt && (error.code === "request_failed" || error.status === 429 || error.status >= 500)) {
+        await tx.put(key, { data: row.data, next: row.next, retryAt: now + 60_000, last: row.last });
+      } else {
+        if (message) await tx.put(`message:${id}`, { ...message, createdAt: now });
+        await tx.put(key, { data: row.data, next: nextTaskTime(spec, now),
+          last: { at: now, result: message ? "saved" : "failed" } });
+      }
+      await armNextTask(tx);
+    });
   }
 
   async run(test) {
