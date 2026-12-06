@@ -99,19 +99,29 @@ export function Splash() {
 
     if (heartbeat) {
       host.querySelector("button")?.focus({ preventScroll: true });
+      let readyFrame = 0;
       let fade: number | undefined;
       const firstFrame = requestAnimationFrame(() => {
-        if (document.hidden || !host.getBoundingClientRect().width || !gate.current?.presented()) {
+        if (document.hidden || !host.clientWidth) {
           gate.current?.cancel();
           return;
         }
-        fade = window.setTimeout(() => {
-          gate.current?.finish();
-          setPhase("out");
-        }, 2950);
+        // Give the static layers a paint before starting all the first-pulse clocks together.
+        readyFrame = requestAnimationFrame(() => {
+          if (document.hidden || !gate.current?.presented()) {
+            gate.current?.cancel();
+            return;
+          }
+          host.dataset.heartbeatReady = "";
+          fade = window.setTimeout(() => {
+            gate.current?.finish();
+            setPhase("out");
+          }, 2950);
+        });
       });
       return () => {
         cancelAnimationFrame(firstFrame);
+        cancelAnimationFrame(readyFrame);
         window.clearTimeout(fade);
       };
     }

@@ -17,9 +17,38 @@
 }
 .heartbeat {
   width: 100%;
-  height: auto;
-  overflow: visible;
+  position: relative;
+  aspect-ratio: 400 / 244;
   animation: splash-appear 0.35s ease-out both;
+}
+.heartbeat-ring,
+.heartbeat-heart {
+  position: absolute;
+  aspect-ratio: 1;
+  will-change: transform, opacity;
+}
+.heartbeat-ring > svg,
+.heartbeat-heart > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.heartbeat-heart {
+  left: 35.5%;
+  top: 19.672131%;
+  width: 29%;
+}
+.heartbeat-ecg-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  will-change: clip-path;
+  animation: heartbeat-draw 1.7s 0.1s linear both;
+}
+/* Paint the resting layers before starting the first pulse. */
+.k-splash--heartbeat:not([data-heartbeat-ready]) :is(.heartbeat, .heartbeat-ring, .heart-outline, .heart-core, .heartbeat-ecg-layer, .splash-wordmark) {
+  animation-play-state: paused;
 }
 .heartbeat-ink stop {
   stop-color: var(--splash-line);
@@ -28,17 +57,11 @@
   stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  filter: drop-shadow(0 0 1px color-mix(in srgb, white 60%, transparent));
-  animation: heartbeat-draw 1.7s 0.1s linear both;
-}
-.heartbeat-ring,
-.heart-outline,
-.heart-core {
-  transform-origin: 0 0;
 }
 .heartbeat-ring {
+  left: 22%;
+  top: -0.409836%;
+  width: 56%;
   stroke: var(--splash-ring);
   stroke-linecap: round;
   animation: heartbeat-ring var(--pulse-period) calc(var(--pulse-start) + var(--delay)) ease-out
@@ -107,7 +130,7 @@
 }
 @keyframes splash-appear {
   from {
-    opacity: 0;
+    opacity: 0.56;
     transform: translateY(4px);
   }
   to {
@@ -177,7 +200,6 @@
   }
 }
 @keyframes heartbeat-draw {
-  to {
-    stroke-dashoffset: 0;
-  }
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
 }
