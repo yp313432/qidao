@@ -8,7 +8,7 @@ name: 构建安卓 App（栖岛）
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/yisle-android-preview]
     paths:
       - "src/**"
       - "public/**"
@@ -111,6 +111,7 @@ jobs:
           npx cap sync android
 
       - name: 配置荣耀推送（可选）
+        if: github.ref == 'refs/heads/main'
         env:
           YISLE_HONOR_CONFIG: ${{ secrets.HONOR_MCS_SERVICES_JSON }}
         run: |
@@ -201,10 +202,15 @@ jobs:
             echo "- SHA-256：\`${sha}\`"
             echo "- 提交：\`${GITHUB_SHA}\`"
             echo "- 直链（固定不变，可收藏）："
-            echo "  https://github.com/${GITHUB_REPOSITORY}/releases/download/apk-latest/qidao-latest.apk"
+            if [ "$GITHUB_REF" = refs/heads/main ]; then
+              echo "  https://github.com/${GITHUB_REPOSITORY}/releases/download/apk-latest/qidao-latest.apk"
+            else
+              echo "  在本次构建的 Artifacts 中下载测试包。"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 发成 Release 直链（.apk 原文件，不再发 zip）
+        if: github.ref == 'refs/heads/main'
         # permissions: contents: write 在 job 顶部声明（见文件开头），否则建不了 release。
         uses: softprops/action-gh-release@v2
         with:
