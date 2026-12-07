@@ -356,6 +356,8 @@ export type EmotionEventRecord = {
  */
 export type ScheduledTask = {
   id: string;
+  /** 云端只生成一条消息，结果写入这里指定的普通对话。 */
+  cloudConversationId?: string;
   /** 让他做什么：自由描述，例如「跟我说句早安，顺便提一下今天该干的事」 */
   prompt: string;
   /** 每天几点（HH:MM）。空表示"一次性"，用 at 字段 */

@@ -520,7 +520,7 @@ export type AppState = {
   updateWorldEntry: (id: string, patch: Partial<WorldEntry>) => void;
   removeWorldEntry: (id: string) => void;
   toggleWorldEntry: (id: string) => void;
-  addTask: (t: { prompt: string; time?: string; at?: number; notify?: boolean }) => string;
+  addTask: (t: { prompt: string; time?: string; at?: number; notify?: boolean; cloudConversationId?: string }) => string;
   updateTask: (id: string, patch: Partial<ScheduledTask>) => void;
   removeTask: (id: string) => void;
   toggleTask: (id: string) => void;
@@ -1301,13 +1301,14 @@ export const useApp = create<AppState>()(
         set((st) => ({ emotionEvents: st.emotionEvents.filter((e) => e.at < from) }));
       },
       setKeyboardUp: (v) => set((s) => (s.keyboardUp === v ? {} : { keyboardUp: v })),
-      addTask: ({ prompt, time, at, notify }) => {
+      addTask: ({ prompt, time, at, notify, cloudConversationId }) => {
         const id = uid("task");
         const task: ScheduledTask = {
           id,
           prompt: prompt.trim(),
           time: time?.trim() || undefined,
           at,
+          cloudConversationId,
           enabled: true,
           notify: notify ?? true,
           createdAt: Date.now(),

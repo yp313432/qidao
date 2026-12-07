@@ -10,15 +10,19 @@ import { proactiveEvent } from "./proactive";
 import { partsFor, stripInvisible } from "./segment";
 import { commitAppPersistence, useApp } from "./store";
 import { pushToast } from "./toast";
+import type { ScheduledTask } from "./types";
+import { dayKey } from "./wake-schedule";
 
 const STORAGE = "qidao:cloud-autonomy";
 const ID = /^[A-Za-z0-9_-]{1,120}$/;
 const STYLE = { default: "自然", concise: "简短", explanatory: "可以适度展开" };
 const honorPush = registerPlugin<{ getToken(): Promise<{ token: string }> }>("YisleHonorPush");
 type Connection = { endpoint: string; key: string; enabled: boolean };
-type CloudMessage = { id: string; text: string; conversationId: string; createdAt: number };
-type CloudStatus = { enabled: boolean; configured: boolean; pushReady: boolean };
-type CloudState = { connection: Connection | null; status: CloudStatus | null; pushToken: string; error: string };
+type CloudMessage = { id: string; text: string; conversationId: string; createdAt: number; taskId?: string };
+type TimedStatus = { id: string; next: number | null; last: { at: number; result: "saved" | "failed" } | null };
+type CloudStatus = { enabled: boolean; configured: boolean; pushReady: boolean; timedTasks?: boolean };
+type CloudState = { connection: Connection | null; status: CloudStatus | null; pushToken: string; error: string;
+  timed: Record<string, TimedStatus & { signature: string }> };
 
 function readConnection(): Connection | null {
   if (!IS_APP) return null;
@@ -27,11 +31,12 @@ function readConnection(): Connection | null {
 }
 
 export const useCloudAutonomy = create<CloudState>(() => ({
-  connection: readConnection(), status: null, pushToken: "", error: "",
+  connection: readConnection(), status: null, pushToken: "", error: "", timed: {},
 }));
 
 let syncQueue = Promise.resolve<unknown>(undefined);
 let lastSnapshot = "";
+let lastTimedSnapshot = "";
 
 function enqueue<T>(operation: () => Promise<T>): Promise<T> {
   const next = syncQueue.then(operation);
@@ -43,7 +48,8 @@ function saveConnection(connection: Connection | null) {
   if (connection) localStorage.setItem(STORAGE, JSON.stringify(connection));
   else localStorage.removeItem(STORAGE);
   lastSnapshot = "";
-  useCloudAutonomy.setState({ connection, error: "" });
+  lastTimedSnapshot = "";
+  useCloudAutonomy.setState({ connection, error: "", timed: {} });
 }
 
 async function request<T>(connection: Connection, path: string, method: "GET" | "POST" | "PUT" = "GET", data?: unknown): Promise<T> {
@@ -79,21 +85,55 @@ function snapshot(enabled: boolean) {
       return content ? [{ id: m.id, role: m.role, content }] : [];
     });
   const aiName = resolveAiName(settings.aiName);
-  const system = [
+  const identity = [
     `你是${aiName}，正在和${settings.displayName || "用户"}延续同一段对话。`,
     settings.persona?.trim() && `人设：${settings.persona.trim().slice(0, 2800)}`,
     `回复风格：${STYLE[settings.replyStyle] ?? STYLE.default}。`,
-    summary && `更早的对话摘要：${summary.slice(0, 2600)}`,
-    "只输出一条可以直接发到聊天里的简短消息。不要声称执行了动作，不输出工具指令，不提定时、后台或系统。",
-  ].filter(Boolean).join("\n\n");
+  ];
+  const voice = "只输出一条可以直接发到聊天里的简短消息。不要声称执行了动作，不输出工具指令，不提定时、后台或系统。";
+  const system = [...identity, summary && `更早的对话摘要：${summary.slice(0, 2600)}`, voice].filter(Boolean).join("\n\n");
   return { enabled, context: {
     baseUrl: upstream.customBaseUrl, key: upstream.customApiKey, model: upstream.upstreamModel,
-    conversationId: active.id, system, messages, notify: settings.notifications === true,
+    conversationId: active.id, system, taskSystem: [...identity, voice].filter(Boolean).join("\n").slice(0, 3400),
+    messages, notify: settings.notifications === true,
     device: useCloudAutonomy.getState().pushToken,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     userPrompt: proactiveEvent({ timeText: "{{time}}", who: settings.displayName, allowSilent: false,
       actionLimit: 0, intent: "结合刚才的对话，自然地主动留一句话。" }),
   } };
+}
+
+function timedTaskSpec(task: ScheduledTask) {
+  const time = task.time?.match(/^(\d{1,2}):([0-5]\d)$/);
+  const when = task.at ? { at: task.at } : time && Number(time[1]) <= 23
+    ? { time: `${time[1].padStart(2, "0")}:${time[2]}` } : null;
+  if (!task.enabled || !task.cloudConversationId || !when || !task.prompt.trim() || task.prompt.trim().length > 1200) return null;
+  return { id: task.id, conversationId: task.cloudConversationId, prompt: task.prompt.trim(), ...when };
+}
+
+export function timedTaskSignature(task: ScheduledTask) {
+  return JSON.stringify(timedTaskSpec(task));
+}
+
+async function syncTimedTasks(connection: Connection, refresh: boolean) {
+  if (!useCloudAutonomy.getState().status?.timedTasks) return;
+  const state = useApp.getState();
+  const conversations = new Set(state.conversations.filter((item) => !item.incognito).map((item) => item.id));
+  const tasks = state.tasks.flatMap((task) => {
+    const spec = timedTaskSpec(task);
+    return spec && conversations.has(spec.conversationId) ? [spec] : [];
+  });
+  const payload = { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, tasks };
+  const serialized = JSON.stringify(payload);
+  if (!refresh && serialized === lastTimedSnapshot) return;
+  const { tasks: confirmed } = await request<{ tasks: TimedStatus[] }>(connection, "/v1/tasks", "PUT", payload);
+  const byId = new Map(tasks.map((task) => [task.id, JSON.stringify(task)]));
+  const timed = Object.fromEntries(confirmed.flatMap((item) => {
+    const signature = byId.get(item.id);
+    return signature ? [[item.id, { ...item, signature }] as const] : [];
+  }));
+  lastTimedSnapshot = serialized;
+  useCloudAutonomy.setState({ timed, error: "" });
 }
 
 async function updateProfile(connection: Connection, enabled: boolean, refresh = false) {
@@ -196,7 +236,7 @@ async function importInbox(connection: Connection, openId?: string) {
         ids.add(id);
         const content = stripInvisible(m.text);
         return [{ id, role: "assistant" as const, content, thinking: "",
-          thinkingDurationMs: 0, createdAt: m.createdAt, scheduled: true, origin: "wake" as const,
+          thinkingDurationMs: 0, createdAt: m.createdAt, scheduled: true, origin: m.taskId ? "cron" as const : "wake" as const,
           parts: partsFor(content, { enabled: state.settings.segmentReply !== false,
             maxParts: state.settings.segmentMaxParts, maxSentences: state.settings.segmentMaxSentences }) }];
       });
@@ -204,10 +244,21 @@ async function importInbox(connection: Connection, openId?: string) {
       return { ...c, updatedAt: Math.max(c.updatedAt, ...added.map((m) => m.createdAt)),
         messages: [...c.messages, ...added].sort((a, b) => a.createdAt - b.createdAt) };
     }) }));
+    const imported = new Set(useApp.getState().conversations.flatMap((c) => c.messages.map((m) => m.id)));
+    const received = incoming.filter((m) => imported.has(`cloud_${m.id}`));
+    const runs = new Map<string, number>();
+    for (const item of received) {
+      if (typeof item.taskId === "string" && ID.test(item.taskId)) {
+        runs.set(item.taskId, Math.max(runs.get(item.taskId) ?? 0, item.createdAt));
+      }
+    }
+    if (runs.size) useApp.setState((state) => ({ tasks: state.tasks.map((task) => {
+      const at = runs.get(task.id);
+      return at && at > (task.lastRunAt ?? 0) ? { ...task, lastRunAt: at, lastRunDay: dayKey(new Date(at)) } : task;
+    }) }));
     if (!await commitAppPersistence()) throw new Error("主动消息还没写入本机，下次打开会再试。");
     // Keep unclaimed messages on the Worker so another device can still recover that conversation.
-    const imported = new Set(useApp.getState().conversations.flatMap((c) => c.messages.map((m) => m.id)));
-    const ids = incoming.filter((m) => imported.has(`cloud_${m.id}`)).map((m) => m.id);
+    const ids = received.map((m) => m.id);
     if (ids.length) {
       // A lost acknowledgement can be retried on resume; the local message ID prevents duplicate imports.
       await request(connection, "/v1/messages/ack", "POST", { ids }).catch(() => {});
@@ -242,7 +293,10 @@ export function registerCloudAutonomy(openChat: () => void) {
           }
         }
       }
-      if (connection.enabled) await updateProfile(connection, true);
+      if (connection.enabled) {
+        await updateProfile(connection, true);
+        await syncTimedTasks(connection, pull);
+      }
     }).catch(fail);
   };
   const onLink = (href?: string) => {
@@ -263,7 +317,8 @@ export function registerCloudAutonomy(openChat: () => void) {
   const unsubscribe = useApp.subscribe((current, previous) => {
     if (!previous.hydrated && current.hydrated) sync(true, true);
     if (!useCloudAutonomy.getState().connection?.enabled || (current.settings === previous.settings &&
-        current.activeId === previous.activeId && current.conversations === previous.conversations)) return;
+        current.activeId === previous.activeId && current.conversations === previous.conversations &&
+        current.tasks === previous.tasks)) return;
     clearTimeout(timer);
     if (current.settings.customBaseUrl !== previous.settings.customBaseUrl ||
         current.settings.customApiKey !== previous.settings.customApiKey ||
@@ -274,7 +329,8 @@ export function registerCloudAutonomy(openChat: () => void) {
     } else timer = setTimeout(() => sync(false), 350);
   });
   const unsubscribeConnection = useCloudAutonomy.subscribe((current, previous) => {
-    if (current.connection?.endpoint !== previous.connection?.endpoint) sync(true);
+    if (current.connection?.endpoint !== previous.connection?.endpoint ||
+        (current.connection?.enabled && !previous.connection?.enabled)) sync(true);
   });
   return () => {
     disposed = true;

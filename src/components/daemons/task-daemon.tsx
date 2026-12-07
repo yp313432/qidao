@@ -128,7 +128,7 @@ export function TaskDaemon() {
     const sync = () => {
       const { tasks, settings } = useApp.getState();
       const reminders = settings.notifications
-        ? tasks.filter((task) => task.notify && !isSystemWake(task))
+        ? tasks.filter((task) => task.notify && !task.cloudConversationId && !isSystemWake(task))
         : [];
       const signature = JSON.stringify(reminders.map(({ id, enabled, time, at }) => [id, enabled, time, at]));
       if (signature === lastSignature) return;
@@ -160,6 +160,7 @@ export function TaskDaemon() {
       const ranToday = st.tasks.filter((task) => task.lastRunDay === today && !isSystemWake(task)).length;
 
       for (const task of st.tasks) {
+        if (task.cloudConversationId) continue;
         if ((!task.lastRunDay && isStaleOneOff(task.at, nowMs)) ||
             isEchoWake(task) ||
             (isDiaryWake(task) && !task.lastRunDay && st.diary.some((entry) => entry.by === "ai" && dayKey(new Date(entry.createdAt)) === today))) {
@@ -176,6 +177,7 @@ export function TaskDaemon() {
         proactiveCountToday(messages, now) < DAILY_PROACTIVE_CAP;
 
       const due = useApp.getState().tasks.find((task) => {
+        if (task.cloudConversationId) return false;
         if (!task.enabled || task.lastRunDay === today || (retryAt.current.get(task.id) ?? 0) > nowMs) return false;
         if (isSystemWake(task)) {
           if (isChatPageActive() || conv?.incognito || !taskAllowed(task)) return false;

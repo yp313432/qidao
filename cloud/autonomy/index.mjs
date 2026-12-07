@@ -12,6 +12,10 @@ export class AutonomyObject extends DurableObject {
     this.ctx.waitUntil(operation);
     return operation;
   }
+
+  alarm() {
+    return this.autonomy.runTimedTask();
+  }
 }
 
 export default worker;

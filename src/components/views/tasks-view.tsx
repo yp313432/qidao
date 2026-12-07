@@ -4,19 +4,12 @@ import { AlarmClock, Plus, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { PromptDialog } from "@/components/shared/prompt-dialog";
 import { resolveAiName } from "@/lib/branding";
+import { timedTaskSignature, useCloudAutonomy } from "@/lib/cloud-autonomy";
 import { useApp } from "@/lib/store";
 import { useActivity } from "@/lib/use-activity";
 import { useScrollMemory } from "@/lib/ux";
 import { cn } from "@/lib/utils";
 
-/**
- * 定时任务：让他到点自己开口。
- *
- * 说清边界（别让人以为它像闹钟那样绝对可靠）：
- *   App 活着 → 真的到点他会说话 ✅
- *   App 完全关闭 → 只有系统通知；点开 App 时补上那句话 ✅
- * 另外有三条护栏：每天最多 3 条、23:00–07:00 不说话、同一天同一任务只跑一次。
- */
 export function TasksView() {
   useActivity("在看定时任务");
   const scrollRef = useScrollMemory("tasks");
@@ -26,10 +19,16 @@ export function TasksView() {
   const toggleTask = useApp((s) => s.toggleTask);
   const updateTask = useApp((s) => s.updateTask);
   const aiName = useApp((s) => resolveAiName(s.settings.aiName));
+  const target = useApp((s) => s.conversations.find((c) => c.id === s.activeId && !c.incognito));
+  const { connection, status, timed, error } = useCloudAutonomy();
+  const cloudReady = Boolean(connection?.enabled && status?.timedTasks);
 
   const [adding, setAdding] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [time, setTime] = useState("08:00");
+  const [onCloud, setOnCloud] = useState(false);
+  const [once, setOnce] = useState(false);
+  const [inputError, setInputError] = useState("");
   /** 改时间走 App 内弹层（用户 m11475："把 app 里所有的安卓原生弹层都找出来做好适配"） */
   const [timeEdit, setTimeEdit] = useState<null | { id: string; value: string }>(null);
 
@@ -37,12 +36,28 @@ export function TasksView() {
     const d = new Date();
     return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
   })();
-  const ranToday = tasks.filter((t) => t.lastRunDay === today).length;
 
   function add() {
     if (!prompt.trim()) return;
-    addTask({ prompt, time, notify: true });
+    const parts = /^(\d{1,2}):([0-5]\d)$/.exec(time.trim());
+    if (!parts || Number(parts[1]) > 23) {
+      setInputError("时间请用 24 小时格式，例如 08:00。");
+      return;
+    }
+    if (onCloud && (!cloudReady || !target || prompt.trim().length > 1200)) {
+      setInputError("云端任务需要普通对话和已连通的 Worker，内容最多 1200 字。");
+      return;
+    }
+    const normalized = `${parts[1].padStart(2, "0")}:${parts[2]}`;
+    const next = new Date();
+    next.setHours(Number(parts[1]), Number(parts[2]), 0, 0);
+    if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
+    const single = onCloud && once;
+    addTask({ prompt, time: single ? undefined : normalized, at: single ? next.getTime() : undefined,
+      notify: !onCloud, cloudConversationId: onCloud ? target?.id : undefined });
     setPrompt("");
+    setInputError("");
+    setOnce(false);
     setAdding(false);
   }
 
@@ -69,12 +84,12 @@ export function TasksView() {
             是他按你的交代现想的话。
           </p>
           <p className="mt-2 text-[11px] leading-4 text-subtle">
-            App 开着时他<span className="text-fg">真的会说</span>；App 完全关掉时只能发系统通知，
-            点开才补上那句话。今天已经主动说了 {ranToday} 次（每天最多 3 次，23:00–07:00 不说话）。
+            手机任务到点发提醒，打开 Yisle 后可补执行。
           </p>
           <p className="mt-2 text-[11px] leading-4 text-subtle">
-            想更可靠：系统设置 → 应用 → Yisle → 电池 → 选「不受限制 / 不优化」。
-            能明显减少被杀，但安卓仍可能在深度省电时推迟它 —— 真正稳的是常驻前台服务（以后做）。
+            {cloudReady
+              ? "云端任务到点生成消息，打开 Yisle 后同步到指定对话。"
+              : "在「主动与通知」里连接并开启云端自主活动，即可设置云端任务。"}
           </p>
         </div>
       </section>
@@ -91,7 +106,7 @@ export function TasksView() {
               className="w-full resize-none rounded-2xl bg-chip px-3 py-2.5 text-[13px] leading-5 outline-none"
             />
             <div className="mt-2 flex items-center gap-2">
-              <span className="text-[12px] text-muted">每天</span>
+              <span className="text-[12px] text-muted">{onCloud && once ? "下次" : "每天"}</span>
               <input
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
@@ -107,6 +122,16 @@ export function TasksView() {
                 设好
               </button>
             </div>
+            {cloudReady && target && <label className="mt-3 flex items-center gap-2 text-[12px] text-muted">
+              <input type="checkbox" checked={onCloud} onChange={(e) => setOnCloud(e.target.checked)} />
+              云端按时发消息
+            </label>}
+            {onCloud && <label className="mt-2 flex items-center gap-2 text-[12px] text-muted">
+              <input type="checkbox" checked={once} onChange={(e) => setOnce(e.target.checked)} />
+              只执行一次
+            </label>}
+            {cloudReady && !target && <p className="mt-2 text-[12px] text-subtle">先打开一个普通对话，再设云端任务。</p>}
+            {inputError && <p className="mt-2 text-[12px] text-subtle" role="status">{inputError}</p>}
           </div>
         </section>
       )}
@@ -118,7 +143,14 @@ export function TasksView() {
             {"\n"}你可以直接跟他说「每天早上八点跟我说句早安」，他会自己设好。
           </p>
         ) : (
-          tasks.map((t) => (
+          tasks.map((t) => {
+            const info = timed[t.id];
+            const cloudState = !t.enabled ? "已暂停" : !cloudReady ? "等待连接云端" :
+              !status?.enabled || !status.configured ? "等待上游" :
+              info?.signature !== timedTaskSignature(t) ? "待同步" :
+              info.last?.result === "failed" ? "上次生成失败" :
+              info.next === null ? (info.last?.result === "saved" ? "已生成" : "已过期") : "已同步";
+            return (
             <article key={t.id} className="rounded-3xl border border-line bg-surface px-4 py-3.5">
               <div className="flex items-start gap-2.5">
                 <AlarmClock
@@ -132,8 +164,11 @@ export function TasksView() {
                       ? `一次性 · ${new Date(t.at).toLocaleString("zh-CN", { hour12: false })}`
                       : `每天 ${t.time ?? "08:00"}`}
                     {t.lastRunDay === today && " · 今天已经说过"}
+                    {t.cloudConversationId && ` · 云端${cloudState}`}
                   </p>
-                  <div className="mt-2.5 flex items-center gap-1.5">
+                  {t.cloudConversationId && t.enabled && cloudState === "待同步" && error &&
+                    <p className="mt-1 text-[11px] text-subtle">{error}</p>}
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => toggleTask(t.id)}
@@ -144,6 +179,12 @@ export function TasksView() {
                     >
                       {t.enabled ? "开着" : "已关"}
                     </button>
+                    {!t.cloudConversationId && cloudReady && target && t.prompt.trim() && t.prompt.trim().length <= 1200 && (
+                      <button type="button" onClick={() => updateTask(t.id, { cloudConversationId: target.id })}
+                        className="rounded-full bg-chip px-2.5 py-1 text-[11px] text-muted">
+                        改为云端发消息
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setTimeEdit({ id: t.id, value: t.time ?? "08:00" })}
@@ -164,7 +205,8 @@ export function TasksView() {
                 </div>
               </div>
             </article>
-          ))
+            );
+          })
         )}
       </section>
 
@@ -181,7 +223,8 @@ export function TasksView() {
           setTimeEdit(null);
           if (!id) return;
           const v = next.trim();
-          if (/^\d{1,2}:\d{2}$/.test(v)) updateTask(id, { time: v, at: undefined });
+          const parts = /^(\d{1,2}):([0-5]\d)$/.exec(v);
+          if (parts && Number(parts[1]) <= 23) updateTask(id, { time: v, at: undefined });
         }}
       />
     </div>
