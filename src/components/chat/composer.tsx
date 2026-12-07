@@ -37,6 +37,8 @@ type Props = {
   streaming?: boolean;
   queuedCount?: number;
   onStop?: () => void;
+  storyId?: string;
+  roleName?: string;
   /**
    * 正在**修改**的那一条的正文（null = 没在改）。
    *
@@ -48,7 +50,7 @@ type Props = {
   onCancelEdit?: () => void;
 };
 
-export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop, editingText, onCancelEdit }: Props) {
+export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop, editingText, onCancelEdit, storyId, roleName }: Props) {
   const [value, setValue] = useState("");
   /**
    * 草稿保存。
@@ -64,7 +66,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
    * 于是"存进去的键"和"回来取的键"不是一个 —— 字看起来还是丢了，
    * 而且卸载时还会把旧键擦成空。输入框只有一个，一份草稿就够了。
    */
-  const draftKey = "composer";
+  const draftKey = storyId ? `composer:story:${storyId}` : "composer";
   /** 最新值的镜像：卸载时要用它，不能用闭包里可能已经过期的 value */
   const valueRef = useRef("");
   valueRef.current = value;
@@ -1087,7 +1089,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
               submit();
             }
           }}
-          placeholder={`和${aiName}聊聊…`}
+          placeholder={roleName ? `对${roleName}说…` : `和${aiName}聊聊…`}
           className="min-h-9 w-full resize-none bg-transparent px-3 py-2 text-[16px] text-fg outline-none placeholder:text-subtle"
         />
         {queuedCount > 0 && <p className="px-3 text-[11px] text-subtle" role="status">已收下 {queuedCount} 条，合并后自动处理</p>}

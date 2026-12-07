@@ -36,7 +36,9 @@ import {
 } from "@/lib/prompt";
 import { useApp } from "@/lib/store";
 import { pushToast } from "@/lib/toast";
-import { maybeSummarize } from "@/lib/summarizer";
+import { maybeSummarize, prepareContinuation } from "@/lib/summarizer";
+import { runStoryTurn } from "@/lib/story-chat";
+import { inConversationScope } from "@/lib/story";
 import {
   buildVoiceAttachment,
   shouldVoiceReply,
@@ -441,6 +443,13 @@ export function useChatStream(opts: UseChatOpts = {}) {
       abortRef.current?.abort();
       const ac = new AbortController();
       abortRef.current = ac;
+      const continuation = await prepareContinuation(conversationId, ac.signal);
+      if (ac.signal.aborted) return;
+      const source = useApp.getState().conversations.find((chat) => chat.id === conversationId);
+      if (source?.storyId) {
+        await runStoryTurn({ conversationId, messageId, history, continuation, summary: summaryText, signal: ac.signal });
+        return;
+      }
       let thinking = "";
       let reasoningContent: string | undefined;
       let content = "";
@@ -505,6 +514,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
       const tools = externalSources.tools;
       const hasExternal = tools.length > 0 || externalSources.skills.length > 0;
       const context: ChatContext = buildContext(false);
+      if (continuation) context.continuation = continuation;
       const app = useApp.getState();
       const current = app.conversations.find((c) => c.id === conversationId);
       if (current) {
@@ -530,7 +540,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         const budget = Math.min(1600, Math.max(400, settings.recallBudget ?? 800));
         /** 单块也按 token 卡（不是字数）：160 tokens ≈ 160 个汉字 */
         const PER_BLOCK_TOKENS = 160;
-        const blockRefs = summaryBlockRefs(app.conversations)
+        const blockRefs = summaryBlockRefs(app.conversations.filter((chat) => inConversationScope(chat)))
           .filter((ref) => !(ref.conversationId === conversationId && ref.latest));
         const blockList = blockRefs.map(blockToRecallable);
         const first = await recallMemories(query, {
@@ -1493,7 +1503,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         const idx = target.messages.findIndex((m) => m.id === messageId);
         if (idx < 0) return;
         st.patchMessage(conversationId, messageId, {
-          parts: undefined, attachments: undefined, steps: undefined, rounds: undefined, requestError: undefined, reasoningContent: undefined,
+          parts: undefined, attachments: undefined, storyWritings: undefined, steps: undefined, rounds: undefined, requestError: undefined, reasoningContent: undefined,
           content: "", thinking: "", thinkingDurationMs: 0, feedback: undefined,
         });
         const kept = target.summary

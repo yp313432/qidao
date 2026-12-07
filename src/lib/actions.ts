@@ -24,6 +24,7 @@ import { usePlayer } from "@/lib/player";
 import { pickStickerByGroup, stickerGroupList } from "@/lib/stickers";
 import { stickerAttachment } from "@/lib/assistant-cleanup";
 import { useApp } from "@/lib/store";
+import { dailyConversation } from "@/lib/story";
 import { countdown } from "@/lib/days";
 import { closeFact, conflictOf, guessKind, isLive } from "@/lib/memory";
 import { cancelNative } from "@/lib/notify";
@@ -296,13 +297,13 @@ const stamp = (t: number): string =>
       return `「${action.feature}」已${action.on ? "打开" : "关闭"}`;
     }
     case "chat.rename": {
-      const id = st.activeId;
+      const id = dailyConversation(st)?.id;
       if (!id) return "现在没有打开的对话，改不了名字";
       st.renameChat(id, action.title);
       return `对话已改名为「${action.title}」`;
     }
     case "chat.pin": {
-      const id = st.activeId;
+      const id = dailyConversation(st)?.id;
       if (!id) return "现在没有打开的对话，置顶不了";
       st.pinChat(id);
       return "对话已置顶";
@@ -313,7 +314,7 @@ const stamp = (t: number): string =>
       st.saveDoc({ title: action.title.trim(), content: action.content, source: "chat" });
       return `文档「${action.title.trim()}」已保存`;
     case "docs.archive": {
-      const conv = st.conversations.find((c) => c.id === st.activeId);
+      const conv = dailyConversation(st);
       if (!conv) return "现在没有打开的对话，没东西可归档";
       if (conv.messages.length === 0) return "这个对话还是空的";
       const body = conv.messages
@@ -591,7 +592,7 @@ const stamp = (t: number): string =>
       st.addDiary("reflect", action.body, "ai");
       return "日记已写入（会挂上「他写的」标记）";
     case "chat.new":
-      st.newChat();
+      st.newChat({ daily: true });
       return "已新建对话";
 
     /* ---------------- L3 破坏性：执行前一定被闸门拦下确认过 ---------------- */
@@ -599,6 +600,7 @@ const stamp = (t: number): string =>
       const id = st.activeId;
       if (!id) return "现在没有打开的对话";
       const conv = st.conversations.find((c) => c.id === id);
+      if (conv?.storyId) return "请在日常对话里删除日常会话";
       st.deleteChat(id);
       return `已删除对话「${conv?.title ?? id}」`;
     }
@@ -877,7 +879,7 @@ const stamp = (t: number): string =>
         return head(lines.length, list.length, "重要日子") + "\n" + lines.join("\n");
       }
       if (what === "chat") {
-        const list = s.conversations ?? [];
+        const list = (s.conversations ?? []).filter((conversation) => !conversation.storyId && !conversation.incognito);
         if (list.length === 0) return "会话是空的。";
         for (const c of list.slice(0, 10)) {
           const o = c as { title?: unknown; name?: unknown; pinned?: unknown };

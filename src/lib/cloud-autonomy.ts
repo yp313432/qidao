@@ -1,3 +1,4 @@
+import { dailyConversation } from "@/lib/story";
 import { CapacitorHttp, registerPlugin } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { create } from "zustand";
@@ -71,7 +72,7 @@ async function request<T>(connection: Connection, path: string, method: "GET" | 
 function snapshot(enabled: boolean) {
   const state = useApp.getState();
   const { settings } = state;
-  const active = state.conversations.find((c) => c.id === state.activeId) ?? state.conversations[0];
+  const active = dailyConversation(state);
   const upstream = chatRequestUpstream(settings);
   if (!enabled || !state.hydrated || !active || active.incognito || !upstream.customBaseUrl ||
       !upstream.customApiKey || !upstream.upstreamModel) return { enabled, context: null };
@@ -118,7 +119,7 @@ export function timedTaskSignature(task: ScheduledTask) {
 async function syncTimedTasks(connection: Connection, refresh: boolean) {
   if (!useCloudAutonomy.getState().status?.timedTasks) return;
   const state = useApp.getState();
-  const conversations = new Set(state.conversations.filter((item) => !item.incognito).map((item) => item.id));
+  const conversations = new Set(state.conversations.filter((item) => !item.incognito && !item.storyId).map((item) => item.id));
   const tasks = state.tasks.flatMap((task) => {
     const spec = timedTaskSpec(task);
     return spec && conversations.has(spec.conversationId) ? [spec] : [];
@@ -230,6 +231,7 @@ async function importInbox(connection: Connection, openId?: string) {
   }
   if (incoming.length) {
     useApp.setState((state) => ({ conversations: state.conversations.map((c) => {
+      if (c.storyId || c.incognito) return c;
       const group = byConversation.get(c.id);
       if (!group || c.incognito) return c;
       const ids = new Set(c.messages.map((m) => m.id));
@@ -247,7 +249,8 @@ async function importInbox(connection: Connection, openId?: string) {
       return { ...c, updatedAt: Math.max(c.updatedAt, ...added.map((m) => m.createdAt)),
         messages: [...c.messages, ...added].sort((a, b) => a.createdAt - b.createdAt) };
     }) }));
-    const imported = new Set(useApp.getState().conversations.flatMap((c) => c.messages.map((m) => m.id)));
+    const imported = new Set(useApp.getState().conversations.filter((c) => !c.storyId && !c.incognito)
+      .flatMap((c) => c.messages.map((m) => m.id)));
     const received = incoming.filter((m) => imported.has(`cloud_${m.id}`));
     const runs = new Map<string, number>();
     for (const item of received) {

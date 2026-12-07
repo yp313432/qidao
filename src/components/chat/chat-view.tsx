@@ -1,8 +1,12 @@
 import { ChatCrab } from "@/components/chat/chat-crab";
+import { StoryPanel, StoryWritingCard, type StoryPanelScreen } from "@/components/story/story-panel";
+import { activeStory } from "@/lib/story";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  BookOpen,
+  Mail,
   ChevronDown,
   ChevronUp,
   Ghost,
@@ -335,7 +339,7 @@ function prepareMessage(raw: ChatMessage): PreparedRow {
   const m = quoted ? { ...base, content: body, parts: stripPartQuote(base.parts) } : base;
   const visibleParts = dedupeParts((m.parts ?? []).filter((p) => hasRenderedText(p) && !isPunctOnly(p)));
   const noBody = m.role !== "user" && !hasRenderedText(m.content) && !m.requestError &&
-    messageWebSources(raw).length === 0 && visibleParts.length === 0 && !(m.attachments && m.attachments.length);
+    messageWebSources(raw).length === 0 && visibleParts.length === 0 && !m.attachments?.length && !m.storyWritings?.length;
   const made: PreparedRow = { m, visibleParts, noBody, quoted };
   preparedRows.set(raw, made);
   return made;
@@ -447,6 +451,10 @@ export function ChatView() {
   const conversations = useApp((s) => s.conversations);
   const activeId = useApp((s) => s.activeId);
   const settings = useApp((s) => s.settings);
+  const story = useApp(activeStory);
+  const roleName = useApp((s) => s.storyRoles.find((role) => role.id === story?.roleId)?.name);
+  const [storyPanel, setStoryPanel] = useState<StoryPanelScreen | null>(null);
+  const [sceneJump, setSceneJump] = useState<{ chat: string; message: string }>();
   const [drawerPage, setDrawerPage] = useState<DrawerPage | null>(null);
   const menu = drawerPage !== null;
   /** 会话列表每行的 ⋯ 菜单（第 3 条：重命名 / 置顶 / 删除 收进一个菜单） */
@@ -517,7 +525,7 @@ export function ChatView() {
     () => (conv?.messages ?? []).filter((x) => x.role === "user").map((x) => x.content).join("\n"),
     [conv?.messages],
   );
-  const aiName = resolveAiName(settings.aiName);
+  const aiName = roleName ?? resolveAiName(settings.aiName);
   const hydrated = useApp((s) => s.hydrated);
   /** 他现在醒着还是打盹（只由 lib/awake.ts 写）—— 用户 m10324 要能一眼看到 */
   const awakeState = useApp((s) => s.awakeState);
@@ -693,6 +701,8 @@ export function ChatView() {
    */
   useEffect(() => {
     setEditing(null);
+    setQuote(null);
+    setThinkSheetId(null);
   }, [activeId]);
   const pressTimer = useRef(0);
   /** 长按时的起点：手指真的滑动过（> 10px）就当"在滚列表"，撤销长按 */
@@ -787,6 +797,17 @@ export function ChatView() {
       .map((m) => m.id);
   }, [query, conv]);
   const hitKey = hits.join(",");
+  useEffect(() => {
+    if (!sceneJump || sceneJump.chat !== activeId) return;
+    stickBottom.current = false;
+    win.reveal(sceneJump.message);
+    const timer = requestAnimationFrame(() => {
+      document.getElementById(`msg-${sceneJump.message}`)?.scrollIntoView({ block: "center" });
+      setFlashId(sceneJump.message);
+      setSceneJump(undefined);
+    });
+    return () => cancelAnimationFrame(timer);
+  }, [activeId, sceneJump, win.reveal]);
 
   /** 命中集合或游标一变，就滚过去并闪一下 */
   useEffect(() => {
@@ -836,7 +857,8 @@ export function ChatView() {
           <Menu className="size-6" strokeWidth={1.6} />
         </button>
 
-        {!solidPaper && hasWire && (
+        {story && <span className="min-w-0 flex-1 truncate text-sm font-medium" title={story.title}>{story.title}<span className="text-xs text-muted"> · 第 {conv?.chapter ?? 1} 章</span></span>}
+        {!story && !solidPaper && hasWire && (
           <Ticker className="min-w-0 flex-1 px-1" prefix={`${aiName} 知道`} text={wireText} />
         )}
 
@@ -857,19 +879,19 @@ export function ChatView() {
           </button>
           <button
             type="button"
-            aria-label="语音模式"
+            aria-label={story ? "日记与信件" : "语音模式"}
             className="flex size-11 items-center justify-center"
-            onClick={() => void navigate({ to: "/voice" })}
+            onClick={() => story ? setStoryPanel("writings") : void navigate({ to: "/voice" })}
           >
-            <Mic className="size-6" strokeWidth={1.6} />
+            {story ? <Mail className="size-5" strokeWidth={1.6} /> : <Mic className="size-6" strokeWidth={1.6} />}
           </button>
           <button
             type="button"
-            aria-label="临时对话"
+            aria-label="切换剧本"
             className="flex size-11 items-center justify-center"
-            onClick={() => useApp.getState().newChat({ incognito: true })}
+            onClick={() => setStoryPanel("list")}
           >
-            <Ghost className="size-6" strokeWidth={1.6} />
+            <BookOpen className={cn("size-6", story && "text-accent")} strokeWidth={1.6} />
           </button>
         </div>
         {solidPaper && <span className="chat-waterline" aria-hidden="true"><i /><i /><i /></span>}
@@ -955,7 +977,13 @@ export function ChatView() {
         /* 空态也铺滚动区（m01541）：螃蟹要舞台，否则 ChatCrab 不显示；开场见 empty-chat。 */
         <div className="relative min-h-0 flex-1">
           <div ref={scroller} className="k-chat-scroll h-full overflow-y-auto overscroll-none">
-            <EmptyChat greeting={hydrated ? greetingFor(settings.displayName) : "\u00A0"} incognito={Boolean(conv?.incognito)} />
+            {story ? <div className="mx-auto max-w-md px-6 py-12">
+              <p className="font-serif text-2xl">{story.title}</p>
+              <p className="mt-1 text-xs text-muted">{conv?.title} · {aiName}</p>
+              <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-muted">
+                {conv?.chapter === 1 ? story.opening || "发一句台词，开始这个故事。" : "从上一幕接着演。"}
+              </p>
+            </div> : <EmptyChat greeting={hydrated ? greetingFor(settings.displayName) : "\u00A0"} incognito={Boolean(conv?.incognito)} />}
           </div>
         </div>
       ) : (
@@ -1041,7 +1069,7 @@ export function ChatView() {
                                 {formatClock(m.createdAt)}
                               </span>
                               <span className="text-[13px] font-medium text-fg">
-                                {settings.displayName}
+                                {story ? story.player.name || "我的角色" : settings.displayName}
                               </span>
                               <Avatar role="user" size={26} />
                             </>
@@ -1055,7 +1083,7 @@ export function ChatView() {
                             状态是**按条**存的（`finalizeAssistant` 收尾时抄进去），
                             所以翻历史看到的是"当时"，不是"现在"。
                           */}
-                              {(() => {
+                              {!story && (() => {
                                 /**
                                  * 用户 m10324："把他头像旁边的状态加一个沉睡还是醒着的，
                                  * 我本意是想我点开 app 他就醒着，所以现在是个什么情况"。
@@ -1417,6 +1445,7 @@ export function ChatView() {
                             ) : null}
                             {/* 引用她说过的原话（用户 m01264/m01282）：跟用户那条一样摆在**气泡下面**（用户 m01412：放下面统一一些）；编造的引句不画（校验见 lib/quote） */}
                             {quoted && isVerbatimQuote(quoted, userWords) && <QuoteBar text={quoted} />}
+                            {m.storyWritings?.map((note, index) => <StoryWritingCard key={index} note={note} />)}
                             {/*
                           他这一轮真的动过手（原生 tools 的记录）—— 如实摆出来，失败不美化。
                           ⚠️ 不再要求 `!streaming`：每一步的结果**当场**就写进消息了
@@ -1732,6 +1761,8 @@ export function ChatView() {
         )}
 
       {copyMessage && <CopyMessageSheet message={copyMessage} onClose={() => setCopyMessage(null)} />}
+      <StoryPanel open={storyPanel !== null} screen={storyPanel ?? "list"} onScreen={setStoryPanel} onClose={() => setStoryPanel(null)}
+        onJump={(chat, message) => { useApp.getState().setActive(chat); setSceneJump({ chat, message }); }} />
       {summarySources && summarySources.conversationId === conv?.id && <SummarySourceDeck ids={summarySources.ids} trigger={summarySources.trigger} onClose={() => setSummarySources(null)} />}
 
       {/*
@@ -1760,6 +1791,9 @@ export function ChatView() {
             </div>
           )}
           <Composer
+            key={story?.id ?? "daily"}
+            storyId={story?.id}
+            roleName={roleName}
             onSend={(text, atts) => {
               /**
                * **正在「修改这一条」**（用户 m01893：只留一个输入框，改完点发送就行）。
@@ -1820,8 +1854,8 @@ export function ChatView() {
           </div>,
           document.body,
         )}
-      <ChatCrab scroller={scroller} composer={composerWrap} paused={menu || Boolean(thinkSheet)}
-        busy={busy} working={Boolean(step)} replay={0} />
+      {!story && <ChatCrab scroller={scroller} composer={composerWrap} paused={menu || Boolean(thinkSheet)}
+        busy={busy} working={Boolean(step)} replay={0} />}
 
       {/* 思考链弹层：整个页面**只挂这一个**，内容跟着被点开的那条消息走 */}
       <ThinkingSheet

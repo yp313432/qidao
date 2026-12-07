@@ -13,6 +13,8 @@ import type { WorldEntry } from "@/lib/types";
 import { useActivity } from "@/lib/use-activity";
 import { useScrollMemory } from "@/lib/ux";
 import { cn } from "@/lib/utils";
+import { activeStory } from "@/lib/story";
+import { StoryWorldEditor } from "@/components/story/story-world";
 
 /**
  * 世界书 / 思考引导。
@@ -30,6 +32,19 @@ import { cn } from "@/lib/utils";
  *    这份内置文本每轮强制注入，没有"关掉"这回事，所以是 disabled 的。
  */
 export function WorldbookView() {
+  const story = useApp(activeStory);
+  if (!story) return <DailyWorldbookView />;
+  return <section className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-above-nav">
+    <PageHeader title={`${story.title} · 世界书`} />
+    <div className="px-4 pt-2">
+      <StoryWorldEditor entries={story.worldEntries} onChange={(worldEntries) =>
+        useApp.setState((state) => ({ stories: state.stories.map((item) => item.id === story.id ? { ...item, worldEntries } : item) }))}
+        key={story.id} />
+    </div>
+  </section>;
+}
+
+function DailyWorldbookView() {
   useActivity("在编世界书");
   const scrollRef = useScrollMemory("worldbook");
   const entries = useApp((s) => s.worldBook);

@@ -12,6 +12,7 @@ import {
   planSummary,
   summarySystemPrompt,
   parseSummaryOutput,
+  SUMMARY_MAX_CHARS,
   type ConversationSummary,
   type SummaryMsg,
 } from "@/lib/summary";
@@ -19,6 +20,8 @@ import { estimateTokens, shortHash } from "@/lib/tokens";
 import { measureRequest, mergeReportedUsage } from "@/lib/request-accounting";
 import { uid } from "@/lib/utils";
 import type { Conversation } from "@/lib/types";
+import { chatRequestUpstream } from "@/lib/chatgpt-plan";
+import { continuationText, storyMessageText } from "@/lib/story";
 
 /** 回顾请求独立于聊天说明书；记录用量，失败不影响聊天，不推进原文水位线。 */
 
@@ -38,17 +41,18 @@ export async function summarizeBatch(opts: {
   conversationId?: string;
   replyId?: string;
   signal?: AbortSignal;
+  story?: boolean;
 }): Promise<string | null> {
   const st = useApp.getState();
   const settings = st.settings;
-  const system = summarySystemPrompt();
+  const system = opts.story
+    ? `${summarySystemPrompt("剧中的主角", "玩家角色")}\n把本次内容视为虚构剧情，保留场景、人物知道的事、关系变化、未解线索和信件日记里的关键内容。`
+    : summarySystemPrompt();
   const messages: ApiMessage[] = [{ role: "system", content: system }, { role: "user", content: opts.prompt }];
   const req: ChatRequest = {
     model: "haiku", messages, assembled: messages, assembledMessages: messages,
     name: settings.displayName, style: settings.replyStyle, tools: [], actionTools: undefined,
-    customBaseUrl: settings.customBaseUrl || undefined,
-    customApiKey: settings.customApiKey || undefined,
-    upstreamModel: settings.upstreamModel || undefined,
+    ...chatRequestUpstream(settings),
     effortOn: settings.effortProbeOk === true,
     maxTokens: 4096,
   };
@@ -74,7 +78,8 @@ export async function summarizeBatch(opts: {
     }
   };
   try {
-    const send = settings.customBaseUrl?.trim() && settings.customApiKey?.trim() ? makeDirectRound(req) : makeServerRound(req);
+    const send = req.chatGptPlanModel !== undefined || (req.customBaseUrl?.trim() && req.customApiKey?.trim())
+      ? makeDirectRound(req) : makeServerRound(req);
     const round = await send({ messages, tools: null, onDelta: receive, signal: opts.signal });
     usage = mergeReportedUsage(usage, round.usage);
     useApp.getState().logRequest({ ...entry, prompt: usage?.prompt, completion: usage?.completion, cached: usage?.cached });
@@ -102,10 +107,10 @@ async function runAndStore(
   const sourceTokens = batch.reduce((n, m) => n + estimateTokens(m.content), 0);
   const state = useApp.getState();
   const active = state.conversations.find((conversation) => conversation.id === conversationId);
-  const mood = state.emotionEvents[0];
+  const mood = active?.storyId ? undefined : state.emotionEvents[0];
   const recent = active?.messages.filter((message) => message.content.trim()).slice(-4)
     .map((message) => `${message.role === "user" ? "yan" : "我"}：${message.content.trim().slice(0, 240)}`).join("\n");
-  const output = await summarizeBatch({ conversationId, replyId, prompt: buildSummaryPrompt(batch, undefined, {
+  const output = await summarizeBatch({ conversationId, replyId, story: Boolean(active?.storyId), prompt: buildSummaryPrompt(batch, undefined, {
     now: new Date().toLocaleString("zh-CN", { hour12: false }),
     mood: mood ? `${mood.primaryEmotion}（${new Date(mood.at).toLocaleString("zh-CN", { hour12: false })}记录）` : undefined,
     recent,
@@ -159,7 +164,7 @@ export async function maybeSummarize(opts: {
    */
   const keep = Math.max(2, settings.keepRecent);
   const from = watermark(conv);
-  const messages: SummaryMsg[] = conv.messages.map((m) => ({ id: m.id, role: m.role, content: m.content }));
+  const messages: SummaryMsg[] = conv.messages.map((m) => ({ id: m.id, role: m.role, content: storyMessageText(m) }));
 
   /** 用户关掉「自动折叠」就别再自动摘了（他手动点"重新总结"仍然可以） */
   if (settings.autoCompact === false) return;
@@ -190,7 +195,7 @@ export async function summarizeNow(conversationId: string): Promise<string | nul
   const batchEnd = lastMessage?.role === "assistant" && !lastMessage.content.trim()
     ? conv.messages.length - 1
     : conv.messages.length;
-  const batchSrc = sliceMessages(conv, batchEnd).filter((m) => m.content.trim());
+  const batchSrc = sliceMessages(conv, batchEnd).filter((m) => storyMessageText(m).trim());
   if (batchSrc.length === 0) return null;
 
   /**
@@ -200,12 +205,12 @@ export async function summarizeNow(conversationId: string): Promise<string | nul
    */
   const MAX_SRC_TOKENS = 24000;
   let src = batchSrc;
-  const allTokens = batchSrc.reduce((n, m) => n + estimateTokens(m.content), 0);
+  const allTokens = batchSrc.reduce((n, m) => n + estimateTokens(storyMessageText(m)), 0);
   if (allTokens > MAX_SRC_TOKENS) {
     const kept: typeof batchSrc = [];
     let used = 0;
     for (const item of batchSrc) {
-      const tokens = estimateTokens(item.content);
+      const tokens = estimateTokens(storyMessageText(item));
       if (used + tokens > MAX_SRC_TOKENS) break;
       kept.push(item); used += tokens;
     }
@@ -213,7 +218,7 @@ export async function summarizeNow(conversationId: string): Promise<string | nul
     src = kept;
   }
 
-  const batch: SummaryMsg[] = src.map((m) => ({ id: m.id, role: m.role, content: m.content }));
+  const batch: SummaryMsg[] = src.map((m) => ({ id: m.id, role: m.role, content: storyMessageText(m) }));
   /* 水位线：这一批最后一条在**库里的下标 +1**（batchSrc 已过滤空消息，不能直接拿长度当下标） */
   const last = src[src.length - 1];
   let upTo = batchEnd;
@@ -222,6 +227,34 @@ export async function summarizeNow(conversationId: string): Promise<string | nul
     if (idx >= 0) upTo = idx + 1;
   }
   return runAndStore(conversationId, batch, conv.summary, upTo, src.length);
+}
+
+export async function prepareContinuation(conversationId: string, signal: AbortSignal): Promise<string> {
+  const conversation = useApp.getState().conversations.find((chat) => chat.id === conversationId);
+  let current = conversation?.continuation;
+  if (!current || !conversation) return "";
+  while ((current.uncovered.length || current.summary.length > 2 * SUMMARY_MAX_CHARS) && !signal.aborted) {
+    let count = 0;
+    let tokens = 0;
+    for (const line of current.uncovered) {
+      tokens += estimateTokens(line);
+      if (count > 0 && tokens > 12000) break;
+      count++;
+    }
+    const batch = current.uncovered.slice(0, count);
+    const output = await summarizeBatch({
+      conversationId, signal, story: Boolean(conversation.storyId),
+      prompt: `将已有摘要和上个窗口中还没总结过的消息整合为一份续接回顾。保留约定、语气、场景和未完成的事。\n\n已有摘要：\n${current.summary}\n\n未总结原文：\n${batch.join("\n")}`,
+    });
+    const parsed = output && parseSummaryOutput(output, true);
+    if (!parsed || signal.aborted) break;
+    const previous: NonNullable<Conversation["continuation"]> = current;
+    current = { ...previous, summary: parsed.text, uncovered: previous.uncovered.slice(count) };
+    const next = current;
+    useApp.setState((state) => ({ conversations: state.conversations.map((chat) =>
+      chat.id === conversationId && chat.continuation === previous ? { ...chat, continuation: next } : chat) }));
+  }
+  return continuationText(current);
 }
 
 export { historyForApi };

@@ -197,6 +197,7 @@ export type ChatMessage = {
   model?: ModelId;
   savedToDocs?: boolean;
   summarySources?: string[];
+  storyWritings?: StoryWriting[];
   /** 用户对这条回复的反馈 */
   feedback?: "up" | "down";
   /** 这条消息带的图片 / 文件 / 表情 */
@@ -382,6 +383,9 @@ export type Conversation = {
   updatedAt: number;
   pinned: boolean;
   incognito: boolean;
+  storyId?: string;
+  chapter?: number;
+  continuation?: { sourceId: string; summary: string; recent: string[]; uncovered: string[] };
   /**
    * **更早那部分的滚动摘要**（见 `lib/summary.ts`）。
    *
@@ -414,6 +418,31 @@ export type Conversation = {
     updatedAt: number;
   };
 };
+
+export type StoryRole = {
+  id: string;
+  name: string;
+  background: string;
+  personality: string;
+  voice: string;
+  goal: string;
+  worldEntries: WorldEntry[];
+};
+
+export type Story = {
+  id: string;
+  title: string;
+  roleId: string;
+  player: { name: string; background: string; relationship: string };
+  opening: string;
+  perspective: "first" | "third";
+  supportingCast: boolean;
+  readGlobalMemory: boolean;
+  worldEntries: WorldEntry[];
+  memories: Memory[];
+};
+
+export type StoryWriting = { kind: "letter" | "diary"; title: string; author: string; body: string };
 
 export type ThemeId = "dawn" | "dusk" | "ink";
 

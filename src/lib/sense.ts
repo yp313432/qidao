@@ -65,6 +65,7 @@ function lastSpokeAt(): { lastUserAt?: number; lastAssistantAt?: number } {
   let lastUserAt: number | undefined;
   let lastAssistantAt: number | undefined;
   for (const conv of st.conversations) {
+    if (conv.storyId || conv.incognito) continue;
     for (const m of conv.messages) {
       if (m.role === "user" && (lastUserAt === undefined || m.createdAt > lastUserAt)) {
         lastUserAt = m.createdAt;

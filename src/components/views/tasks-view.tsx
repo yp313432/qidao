@@ -19,7 +19,7 @@ export function TasksView() {
   const toggleTask = useApp((s) => s.toggleTask);
   const updateTask = useApp((s) => s.updateTask);
   const aiName = useApp((s) => resolveAiName(s.settings.aiName));
-  const target = useApp((s) => s.conversations.find((c) => c.id === s.activeId && !c.incognito));
+  const target = useApp((s) => s.conversations.find((c) => c.id === s.activeId && !c.incognito && !c.storyId));
   const { connection, status, timed, error } = useCloudAutonomy();
   const cloudReady = Boolean(connection?.enabled && status?.timedTasks);
 

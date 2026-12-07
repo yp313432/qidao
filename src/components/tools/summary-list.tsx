@@ -7,6 +7,7 @@ import { summaryEntries } from "@/lib/summary-library";
 import { blockIndexOf, summaryIdOfBlock } from "@/lib/summary-blocks";
 import { looseSummaryBlocks } from "@/lib/summary";
 import { useApp } from "@/lib/store";
+import { activeStory, inConversationScope } from "@/lib/story";
 import { chatFontPx } from "@/lib/ux";
 import "./summary-list.css";
 
@@ -17,6 +18,7 @@ const dateFormat = new Intl.DateTimeFormat("zh-CN", {
 export function SummaryList() {
   const conversations = useApp((state) => state.conversations);
   const activeId = useApp((state) => state.activeId);
+  const story = useApp(activeStory);
   const fontSize = useApp((state) => chatFontPx(state.settings.chatFontSize));
   const source = useRouterState({ select: (state) => state.location.hash });
   const [query, setQuery] = useState("");
@@ -24,7 +26,7 @@ export function SummaryList() {
   const [notice, setNotice] = useState("");
   const [selection, setSelection] = useState<{ source: string; id: string }>();
   const dialog = useRef<HTMLDialogElement>(null);
-  const entries = useMemo(() => summaryEntries(conversations), [conversations]);
+  const entries = useMemo(() => summaryEntries(conversations.filter((chat) => inConversationScope(chat, story?.id))), [conversations, story?.id]);
   const needle = query.trim().toLowerCase();
   const visible = entries.filter(({ title, summary }) =>
     [title, summary.title, summary.text, ...(summary.blocks ?? []).map((block) => block.text)]
@@ -88,7 +90,7 @@ export function SummaryList() {
 
   return (
     <section className="summary-library flex min-h-0 flex-1 flex-col overflow-y-auto" style={{ fontSize }}>
-      <PageHeader title="摘要库" />
+      <PageHeader title={story ? `${story.title} · 摘要库` : "摘要库"} />
       <div className="summary-library__content">
         <div className="summary-library__actions">
           <label>
@@ -104,7 +106,7 @@ export function SummaryList() {
         {notice && <p role="status">{notice}</p>}
         {!visible.length && <p className="summary-library__empty">{needle ? "没有匹配的摘要" : "还没有摘要"}</p>}
         <ol className="summary-library__trail">
-          {visible.map(({ id, summary }, index) => (
+          {visible.map(({ id, summary, title }, index) => (
             <li key={id} id={id} data-side={index % 2 ? "right" : "left"}>
               {index < visible.length - 1 && (
                 <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -118,6 +120,7 @@ export function SummaryList() {
                 <i aria-hidden="true" />
                 <span>
                   <strong>{summary.title || "旧摘要"}</strong>
+                  {story && <span className="text-xs text-muted">{title}</span>}
                   <time>{dateFormat.format(summary.updatedAt)}</time>
                 </span>
               </button>

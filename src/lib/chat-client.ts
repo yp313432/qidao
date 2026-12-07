@@ -69,6 +69,7 @@ export type ApiMessage = {
 
 /** 随每条消息一起上报的「用户此刻的状态」，让 AI 知道你在干什么。 */
 export type ChatContext = {
+  continuation?: string;
   documentText?: string;
   userMessageTiming?: string;
   /** 当前活动，例如「在听歌 · 夜航 · 播放中」 */
@@ -848,9 +849,11 @@ export function historyForApi(messages: ChatMessage[], opts: HistoryOpts = {}): 
   const limit = budget * ((opts.compactAt ?? 80) / 100);
 
   const built: ApiMessage[] = messages
-    .filter((m) => m.content.trim() || m.role === "user")
+    .filter((m) => m.content.trim() || m.role === "user" || m.storyWritings?.length)
     .map((m) => {
-      const text = m.content + attachmentsToText(m.attachments);
+      const notes = m.storyWritings?.map((note) =>
+        `【${note.kind === "diary" ? "日记" : "信件"} · ${note.author} · ${note.title}】\n${note.body}`).join("\n\n");
+      const text = [m.content, notes].filter(Boolean).join("\n\n") + attachmentsToText(m.attachments);
       /**
        * ⚠️ **图片只能挂在用户消息上**（2026-11 真机，报错原文：
        * `Image in assistant message is not supported`）。

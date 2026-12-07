@@ -1,3 +1,4 @@
+import { dailyConversation } from "@/lib/story";
 import { runAction } from "@/lib/actions";
 import { announceAssistantMessage } from "@/lib/announce";
 import { buildContext, canRead, modeOf } from "@/lib/awareness";
@@ -71,14 +72,15 @@ export async function awakeBeat(now = Date.now()): Promise<void> {
   if (!activity || activity.id === handledActivity || now - activity.at < ACTIVITY_SETTLE_MS ||
       now - activity.at > ACTIVITY_MAX_AGE_MS || activity.path === "/") return;
 
-  const conversation = state.conversations.find((entry) => entry.id === state.activeId) ?? state.conversations[0];
+  const conversation = dailyConversation(state);
   if (conversation?.incognito) return;
   const messages = conversation?.messages.filter((message) => message.content.trim()) ?? [];
   const settings = state.settings;
   const recentGap = msSinceLastMessage(messages, now);
   if (recentGap !== null && recentGap < COOLDOWN_MS) return;
 
-  const proactive = state.conversations.flatMap((entry) => entry.messages).filter((message) => message.origin === "wake");
+  const proactive = state.conversations.filter((entry) => !entry.storyId && !entry.incognito)
+    .flatMap((entry) => entry.messages).filter((message) => message.origin === "wake");
   const lastGap = msSinceLastMessage(proactive, now);
   if (lastGap !== null && lastGap < (settings.wakeMinGapMin ?? 40) * 60_000) return;
   const today = dayKey(new Date(now));
@@ -93,7 +95,7 @@ export async function awakeBeat(now = Date.now()): Promise<void> {
 
 async function respond(intent: string, stillRelevant: () => boolean, momentId?: string): Promise<boolean> {
   const state = useApp.getState();
-  const conversation = state.conversations.find((entry) => entry.id === state.activeId) ?? state.conversations[0];
+  const conversation = dailyConversation(state);
   if (conversation?.incognito || !wakeEnabled(Date.now()) || !stillRelevant()) return true;
   const settings = state.settings;
   const messages = conversation?.messages.filter((message) => message.content.trim()) ?? [];

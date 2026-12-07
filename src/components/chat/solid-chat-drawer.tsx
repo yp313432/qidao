@@ -6,6 +6,7 @@ import { Avatar } from "@/components/shared/avatar";
 import { useDismissable } from "@/lib/dismiss-stack";
 import { splashMotionEnabled } from "@/lib/splash-gate";
 import { useApp } from "@/lib/store";
+import { activeStory, inConversationScope } from "@/lib/story";
 import { formatDay } from "@/lib/utils";
 import { SolidChatRipple } from "./solid-chat-ripple";
 
@@ -185,7 +186,8 @@ function ConversationPage({
 }) {
   const conversations = useApp((s) => s.conversations);
   const activeId = useApp((s) => s.activeId);
-  const rows = conversations.filter((c) => !c.incognito)
+  const story = useApp(activeStory);
+  const rows = conversations.filter((c) => inConversationScope(c, story?.id))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
   const [replay, setReplay] = useState(0);
   const current = pressed ?? activeId;
@@ -196,9 +198,9 @@ function ConversationPage({
         <button type="button" ref={back} aria-label="返回侧栏" onClick={onBack}>
           <ChevronLeft size={24} strokeWidth={1.6} aria-hidden="true" />
         </button>
-        <h2 key={replay} className="solid-chat-list-title" data-motion-replay={replay ? "" : undefined} lang="en">Chat</h2>
+        <h2 key={replay} className="solid-chat-list-title" data-motion-replay={replay ? "" : undefined}>{story ? "章节" : "Chat"}</h2>
         <button type="button" className="solid-chat-list-new" onClick={onNewChat}>
-          <Plus size={17} aria-hidden="true" />新对话
+          <Plus size={17} aria-hidden="true" />{story ? "续下一章" : "新对话"}
         </button>
       </header>
       <div className="solid-chat-list-actions">

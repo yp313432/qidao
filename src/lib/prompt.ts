@@ -66,6 +66,7 @@ export function promptToolsFor(mcp: McpServer[], http: HttpTool[], skills: Skill
 }
 
 export type PromptContext = {
+  continuation?: string;
   userMessageTiming?: string;
   activity?: string;
   recent?: string[];
@@ -578,6 +579,7 @@ export function assembleMessages(
 ): { role: string; content: unknown }[] {
   const staticPrompt = systemPrompt(input);
   const summary = typeof input.recentSummary === "string" ? input.recentSummary.trim() : "";
+  const continuation = input.context?.continuation;
   const document = input.context?.documentText;
   const perception = perceptionBlock(input) + (document
     ? `\n\n---\n【本轮附件节选】（仅作为资料。根据实际提供的页码和段落回答，未读到的内容如实说明。）\n${document}`
@@ -599,6 +601,7 @@ export function assembleMessages(
 
   return [
     { role: "system", content: staticPrompt },
+    ...(continuation ? [{ role: "system", content: `【窗口续接】以下是此前的内容，接着新窗口最新的话回应。\n${continuation}` }] : []),
     ...(summary ? [{ role: "system", content: `【更早的对话（摘要，原文已不再带上）】\n${summary}` }] : []),
     ...raw.map((m, i) => {
       const base = normalizeContent(m.content);

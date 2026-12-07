@@ -1,3 +1,4 @@
+import { dailyConversation } from "@/lib/story";
 import { useEffect, useRef } from "react";
 import { announceAssistantMessage } from "@/lib/announce";
 import { buildContext } from "@/lib/awareness";
@@ -170,7 +171,7 @@ export function TaskDaemon() {
       }
       if (!hasConfiguredChatUpstream(st.settings)) return;
 
-      const conv = st.conversations.find((entry) => entry.id === st.activeId) ?? st.conversations[0];
+      const conv = dailyConversation(st);
       const messages = conv?.messages.filter((message) => message.content.trim()) ?? [];
       const sinceLast = msSinceLastMessage(messages, nowMs);
       const canSpeak = (sinceLast === null || sinceLast >= COOLDOWN_MS) &&

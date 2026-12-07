@@ -66,6 +66,7 @@ import { DEFAULT_STICKER_GROUP, type Sticker } from "@/lib/stickers";
 import type { WordCard } from "./learn-data";
 import { thinkingToPrune } from "./tokens";
 import { drawCards, type DrawnCard } from "@/lib/tarot";
+import { dailyConversation, makeContinuation } from "@/lib/story";
 import type {
   ActionLogEntry,
   ActivityEntry,
@@ -93,6 +94,8 @@ import type {
   RequestLogEntry,
   SavedDoc,
   ScheduledTask,
+  Story,
+  StoryRole,
   Settings,
   WorldEntry,
   ThemeId,
@@ -679,7 +682,13 @@ export type AppState = {
   patchSettings: (p: Partial<Settings>) => void;
   setTheme: (theme: ThemeId) => void;
   setModel: (id: ModelId) => void;
-  newChat: (opts?: { incognito?: boolean }) => string;
+  stories: Story[];
+  storyRoles: StoryRole[];
+  lastDailyChatId: string | null;
+  enterStory: (id: string) => void;
+  enterDailyChat: () => void;
+  addStoryMemory: (storyId: string, content: string, source?: string) => void;
+  newChat: (opts?: { incognito?: boolean; storyId?: string; daily?: boolean }) => string;
   /** 退出临时对话：丢掉所有临时会话，回到最近一次正常对话 */
   exitIncognito: () => void;
   setActive: (id: string | null) => void;
@@ -896,6 +905,7 @@ export const useApp = create<AppState>()(
         set((s) => ({ httpTools: s.httpTools.filter((t) => t.id !== id) })),
       setActivity: ({ label, detail = "", path = "" }) =>
         set((s) => {
+          if (s.conversations.find((chat) => chat.id === s.activeId)?.storyId) return s;
           const entry: ActivityEntry = { id: uid("act"), label, detail, path, at: Date.now() };
           const last = s.recentActivity[0];
           const same = Boolean(last && last.label === label && last.detail === detail);
@@ -1066,7 +1076,7 @@ export const useApp = create<AppState>()(
           thinkingDurationMs: 0,
           createdAt: now + i,
         }));
-        const conversationId = st.activeId ?? st.conversations[0]?.id ?? null;
+        const conversationId = dailyConversation(st)?.id ?? null;
         if (!conversationId) {
           // 一条对话都没有（新装的 App）：给花园里这几句单独开一条，别丢
           const id = uid("chat");
@@ -1083,7 +1093,8 @@ export const useApp = create<AppState>()(
               },
               ...s.conversations,
             ],
-            activeId: id,
+            activeId: s.activeId ?? id,
+            lastDailyChatId: id,
           }));
           return;
         }
@@ -1341,7 +1352,7 @@ export const useApp = create<AppState>()(
       beginScheduledReply: (prompt) => {
         const st = get();
         // 优先接在最近用过的那个对话后面（上下文连着，他记得你们刚聊过什么）
-        let conversationId = st.activeId ?? st.conversations[0]?.id ?? null;
+        let conversationId = dailyConversation(st)?.id ?? null;
         if (!conversationId) {
           conversationId = uid("chat");
           set((s) => ({
@@ -1357,7 +1368,8 @@ export const useApp = create<AppState>()(
               },
               ...s.conversations,
             ],
-            activeId: conversationId,
+            activeId: s.activeId ?? conversationId,
+            lastDailyChatId: conversationId,
           }));
         }
         const messageId = uid("msg");
@@ -1542,20 +1554,65 @@ export const useApp = create<AppState>()(
         return get().takeReplyStickers().at(-1);
       },
       newChat: (opts) => {
+        const state = get();
         const id = uid("chat");
+        const storyId = opts?.incognito || opts?.daily ? undefined
+          : opts?.storyId ?? state.conversations.find((item) => item.id === state.activeId)?.storyId;
+        const chapters = storyId ? state.conversations.filter((item) => item.storyId === storyId) : [];
+        const previous = storyId
+          ? chapters.reduce<Conversation | undefined>((latest, item) => !latest || (item.chapter ?? 0) > (latest.chapter ?? 0) ? item : latest, undefined)
+          : dailyConversation(state);
+        const chapter = storyId ? (previous?.chapter ?? 0) + 1 : undefined;
         const conv: Conversation = {
           id,
-          title: opts?.incognito ? "临时对话" : "新对话",
+          title: chapter ? `第 ${chapter} 章` : opts?.incognito ? "临时对话" : "新对话",
           messages: [],
           createdAt: Date.now(),
           updatedAt: Date.now(),
           pinned: false,
           incognito: Boolean(opts?.incognito),
+          storyId,
+          chapter,
+          continuation: opts?.incognito ? undefined : makeContinuation(previous, state.settings.keepRecent),
         };
-        set((s) => ({ conversations: [conv, ...s.conversations], activeId: id }));
+        set((s) => ({ conversations: [conv, ...s.conversations], activeId: id,
+          lastDailyChatId: !storyId && !opts?.incognito ? id : s.lastDailyChatId }));
         return id;
       },
-      setActive: (id) => set({ activeId: id }),
+      stories: [],
+      storyRoles: [],
+      lastDailyChatId: null,
+      enterStory: (id) => {
+        const state = get();
+        if (!state.stories.some((story) => story.id === id)) return;
+        const daily = dailyConversation(state);
+        if (daily && !daily.incognito) set({ lastDailyChatId: daily.id });
+        const recent = state.conversations.filter((item) => item.storyId === id)
+          .sort((a, b) => (b.chapter ?? 0) - (a.chapter ?? 0))[0];
+        if (recent) state.setActive(recent.id);
+        else state.newChat({ storyId: id });
+      },
+      enterDailyChat: () => {
+        const state = get();
+        const daily = dailyConversation(state);
+        if (daily && !daily.incognito) state.setActive(daily.id);
+        else state.newChat({ daily: true });
+      },
+      addStoryMemory: (storyId, input, source) => {
+        const content = input.trim();
+        if (!content) return;
+        const now = Date.now();
+        set((state) => ({ stories: state.stories.map((story) => {
+          if (story.id !== storyId || story.memories.some((memory) => memory.content === content)) return story;
+          const memory: Memory = { id: uid("storymem"), content, kind: "timeline", source,
+            confidence: 1, strength: 1, status: "active", tags: [], links: [], recallCount: 0, createdAt: now, updatedAt: now };
+          return { ...story, memories: [memory, ...story.memories] };
+        }) }));
+      },
+      setActive: (id) => set((state) => {
+        const chat = state.conversations.find((item) => item.id === id);
+        return { activeId: id, lastDailyChatId: chat && !chat.storyId && !chat.incognito ? chat.id : state.lastDailyChatId };
+      }),
       exitIncognito: () => {
         const s = get();
         const kept = s.conversations.filter((c) => !c.incognito);
@@ -1587,7 +1644,7 @@ export const useApp = create<AppState>()(
           attachments: attachments?.length ? attachments : undefined,
           thinking: "", thinkingDurationMs: 0, createdAt: Date.now() };
         set((s) => ({ conversations: s.conversations.map((c) => c.id !== conversationId ? c : {
-          ...c, title: c.messages.length === 0 && !c.incognito ? titleFrom(text || (attachments?.length ? "附件" : "")) : c.title,
+          ...c, title: c.messages.length === 0 && !c.incognito && !c.storyId ? titleFrom(text || (attachments?.length ? "附件" : "")) : c.title,
           updatedAt: Date.now(), messages: [...c.messages, user],
         }) }));
         return { conversationId: conversationId!, user };
@@ -2051,6 +2108,9 @@ export const useApp = create<AppState>()(
         // 不清的话随时会写满 —— 而且 localStorage 写满是**静默失败**，很危险。
         conversations: conversationsForStorage(s.conversations),
         activeId: s.conversations.find((c) => c.id === s.activeId && !c.incognito)?.id ?? null,
+        lastDailyChatId: s.lastDailyChatId,
+        stories: s.stories,
+        storyRoles: s.storyRoles,
         model: s.model,
         mcp: s.mcp,
         httpTools: s.httpTools,

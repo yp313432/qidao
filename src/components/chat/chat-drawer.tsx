@@ -21,6 +21,7 @@ import { Avatar } from "@/components/shared/avatar";
 import { useDismissable } from "@/lib/dismiss-stack";
 import { isSolid } from "@/lib/material";
 import { useApp } from "@/lib/store";
+import { activeStory, inConversationScope } from "@/lib/story";
 import { cn } from "@/lib/utils";
 import { SolidChatDrawer, type DrawerPage } from "./solid-chat-drawer";
 
@@ -66,6 +67,7 @@ export function ChatDrawer({
   const navigate = useNavigate();
   const router = useRouter();
   const conversations = useApp((s) => s.conversations);
+  const story = useApp(activeStory);
   const activeId = useApp((s) => s.activeId);
   const settings = useApp((s) => s.settings);
 
@@ -150,7 +152,7 @@ export function ChatDrawer({
           {/* m02943 第 4 条①：「对话」两个字改成**小字分组标题**（不再是 text-lg 的大字），
               下面才是对话列表。纯色那一侧保持原样（用户没让动纯色）。 */}
           <p className="font-serif text-lg lq-group-head lq-group-head--inline">
-            对话
+            {story ? "章节" : "对话"}
           </p>
           <button type="button" aria-label="关闭" onClick={onClose} className="size-10">
             <X className="size-5" />
@@ -158,11 +160,11 @@ export function ChatDrawer({
         </div>
 
         <ul className="relative z-10 min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pt-1 lq-conv-list">
-          {conversations.filter((c) => !c.incognito).length === 0 && (
+          {conversations.filter((c) => inConversationScope(c, story?.id)).length === 0 && (
             <li className="px-3 py-8 text-center text-sm text-muted">还没有保存的对话</li>
           )}
           {conversations
-            .filter((c) => !c.incognito)
+            .filter((c) => inConversationScope(c, story?.id))
             .slice()
             .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt)
             .map((c) => (
@@ -254,7 +256,7 @@ export function ChatDrawer({
           </button>
           <button
             type="button"
-            aria-label="新建对话"
+            aria-label={story ? "续下一章" : "新建对话"}
             className="k-add-action"
             onClick={() => {
               useApp.getState().newChat();

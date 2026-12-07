@@ -65,13 +65,14 @@ export function buildAwarenessItems(): AwarenessItem[] {
   }
 
   if (canRead("read_history")) {
-    const list = st.conversations
+    const dailyChats = st.conversations.filter((chat) => !chat.storyId && !chat.incognito);
+    const list = dailyChats
       .slice(0, 8)
       .map((c) => `${c.title}（${c.messages.length} 条）`);
     out.push({
       id: "read_history",
       title: "对话历史",
-      text: st.conversations.length ? clip(list, 5) : "（还没有对话）",
+      text: dailyChats.length ? clip(list, 5) : "（还没有对话）",
     });
   }
 

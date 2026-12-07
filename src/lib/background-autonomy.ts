@@ -1,3 +1,4 @@
+import { dailyConversation } from "@/lib/story";
 import { runAction } from "@/lib/actions";
 import { buildContext, modeOf } from "@/lib/awareness";
 import { backgroundAutonomy, backgroundAutonomyAvailable, type BackgroundOutcome } from "@/lib/background-autonomy-bridge";
@@ -21,7 +22,7 @@ async function runRound(round: Round, forced: boolean): Promise<BackgroundOutcom
   const { token, controller } = round;
   const state = useApp.getState();
   const { settings } = state;
-  const conversation = state.conversations.find((item) => item.id === state.activeId) ?? state.conversations[0];
+  const conversation = dailyConversation(state);
   if (!state.hydrated || readFailedThisSession || conversation?.incognito || !hasConfiguredChatUpstream(settings)) return "failed";
 
   const request = beginBackgroundWake();
