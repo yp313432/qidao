@@ -126,6 +126,9 @@ async function syncTimedTasks(connection: Connection, refresh: boolean) {
   const payload = { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, tasks };
   const serialized = JSON.stringify(payload);
   if (!refresh && serialized === lastTimedSnapshot) return;
+  if (serialized !== lastTimedSnapshot && !await commitAppPersistence()) {
+    throw new Error("定时任务还没保存到手机，下次打开会再试。");
+  }
   const { tasks: confirmed } = await request<{ tasks: TimedStatus[] }>(connection, "/v1/tasks", "PUT", payload);
   const byId = new Map(tasks.map((task) => [task.id, JSON.stringify(task)]));
   const timed = Object.fromEntries(confirmed.flatMap((item) => {
