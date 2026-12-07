@@ -26,22 +26,40 @@ export function GlassHighlight() {
     document.body.appendChild(glow);
 
     let raf = 0;
+    let target: Element | null = null;
+    let pointerX = 0;
+    let pointerY = 0;
+    let previous: { el: HTMLElement; rect: DOMRect } | undefined;
 
-    const show = (el: HTMLElement, x: number, y: number) => {
+    const show = () => {
+      raf = 0;
+      const el = target?.closest<HTMLElement>(GLASS_SELECTOR);
+      // Chat bubbles already have a static highlight. A scrolling gesture needs no pointer glow there.
+      if (!el || target?.closest(".k-chat-view")) {
+        hide();
+        return;
+      }
       const r = el.getBoundingClientRect();
-      const cs = getComputedStyle(el);
-      glow.style.transition = "opacity 0.12s ease";
-      glow.style.transform = `translate3d(${r.left}px, ${r.top}px, 0)`;
-      glow.style.width = `${r.width}px`;
-      glow.style.height = `${r.height}px`;
-      glow.style.borderRadius = cs.borderTopLeftRadius || "16px";
-      glow.style.setProperty("--gx", `${x - r.left}px`);
-      glow.style.setProperty("--gy", `${y - r.top}px`);
-      glow.style.opacity = "1";
+      const rect = previous?.rect;
+      if (previous?.el !== el || rect?.width !== r.width || rect.height !== r.height) {
+        glow.style.width = `${r.width}px`;
+        glow.style.height = `${r.height}px`;
+        glow.style.borderRadius = getComputedStyle(el).borderTopLeftRadius || "16px";
+      }
+      if (rect?.left !== r.left || rect.top !== r.top) glow.style.transform = `translate3d(${r.left}px, ${r.top}px, 0)`;
+      previous = { el, rect: r };
+      glow.style.setProperty("--gx", `${pointerX - r.left}px`);
+      glow.style.setProperty("--gy", `${pointerY - r.top}px`);
+      if (glow.style.opacity !== "1") {
+        glow.style.transition = "opacity 0.12s ease";
+        glow.style.opacity = "1";
+      }
     };
 
     const hide = () => {
       cancelAnimationFrame(raf);
+      raf = 0;
+      previous = undefined;
       if (glow.style.opacity !== "1") return;
       glow.style.transition = `opacity ${FADE_OUT_MS}ms ease`;
       glow.style.opacity = "0";
@@ -53,17 +71,10 @@ export function GlassHighlight() {
       const y = me.touches?.[0]?.clientY ?? me.clientY;
       if (typeof x !== "number" || typeof y !== "number") return;
 
-      const node = e.target as Element | null;
-      if (!node || typeof node.closest !== "function") return;
-      const el = node.closest(GLASS_SELECTOR) as HTMLElement | null;
-
-      // 聊天区的玻璃已经有静态高光，避免触摸滑过气泡时逐帧读布局、重画光斑。
-      if (!el || node.closest(".k-chat-view")) {
-        hide();
-        return;
-      }
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => show(el, x, y));
+      target = e.target instanceof Element ? e.target : null;
+      pointerX = x;
+      pointerY = y;
+      if (!raf) raf = requestAnimationFrame(show);
     };
 
     window.addEventListener("touchstart", onMove, { passive: true });

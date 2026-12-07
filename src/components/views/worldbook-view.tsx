@@ -1,13 +1,12 @@
-import { shouldUseNativeTools } from "@/lib/tool-protocol";
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { PromptDialog } from "@/components/shared/prompt-dialog";
 import { KButton, KEmpty, KFold, KOpt, KOpts, KSwitch } from "@/components/ui-kit";
-import { resolveAiName } from "@/lib/branding";
-import { buildManual } from "@/lib/manual";
-import { PERMISSIONS } from "@/lib/permissions";
+import { manualSections } from "@/lib/manual";
+import { promptToolsFor } from "@/lib/prompt";
+import { handbookSections, manualCatalog, readHandbook } from "@/lib/tool-manual";
 import { useApp } from "@/lib/store";
 import type { WorldEntry } from "@/lib/types";
 import { useActivity } from "@/lib/use-activity";
@@ -16,27 +15,13 @@ import { cn } from "@/lib/utils";
 import { activeStory } from "@/lib/story";
 import { StoryWorldEditor } from "@/components/story/story-world";
 
-/**
- * 世界书 / 思考引导。
- *
- * 用户的想法："把思考链做一个注入信息，像世界书一样，引导修改他的思考方式"。
- * 两种注入方式，界面上分开摆：
- *   · 一直生效 → 进系统提示词（很少改动，前缀缓存不受影响）
- *   · 聊到才生效 → 挂在最后一条用户消息尾部（系统提示词不动）
- *
- * 2026-11-07 用户点过一遍之后的改动：
- *  · 顶上那张"这里是给他的规矩…"说明卡 → 删（解释话不用写，页面自己会说话）；
- *  · 全部换成标准件（`.k-card` / `KFold` / `KSwitch` / `KOpt` / `KButton`），不再自绘圆角卡；
- *  · 「硬要求 · 说明书（内置）」→ 改名**内置系统提示词**，只留标题 + 一个"开"的开关 +
- *    点开看全文（正文折在 `KFold` 里，平时不占地方）。那个开关是**只读指示**：
- *    这份内置文本每轮强制注入，没有"关掉"这回事，所以是 disabled 的。
- */
 export function WorldbookView() {
   const story = useApp(activeStory);
   if (!story) return <DailyWorldbookView />;
   return <section className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-above-nav">
     <PageHeader title={`${story.title} · 世界书`} />
-    <div className="px-4 pt-2">
+    <div className="k-list px-4 pt-2">
+      <Handbook story />
       <StoryWorldEditor entries={story.worldEntries} onChange={(worldEntries) =>
         useApp.setState((state) => ({ stories: state.stories.map((item) => item.id === story.id ? { ...item, worldEntries } : item) }))}
         key={story.id} />
@@ -52,19 +37,8 @@ function DailyWorldbookView() {
   const remove = useApp((s) => s.removeWorldEntry);
   const update = useApp((s) => s.updateWorldEntry);
   const add = useApp((s) => s.addWorldEntry);
-  const aiName = useApp((s) => resolveAiName(s.settings.aiName));
-  const displayName = useApp((s) => s.settings.displayName);
-  const permissions = useApp((s) => s.settings.permissions);
-  const nativeTools = useApp((s) => shouldUseNativeTools(s.settings));
   const navigate = useNavigate();
-  /** 内置的「硬要求 + 说明书」正文（跟真正注入的**完全同一份**，所见即所发） */
-  const builtinText = buildManual({
-    permissions,
-    nativeTools,
-    titles: PERMISSIONS.map((p) => ({ id: p.id, title: p.title })),
-    displayName,
-    aiName,
-  });
+  const daily = manualSections({ titles: [], displayName: "", aiName: "" }).slice(0, 3);
 
   const [adding, setAdding] = useState(false);
   const [content, setContent] = useState("");
@@ -200,21 +174,8 @@ function DailyWorldbookView() {
       />
 
       <div ref={scrollRef} className="k-scroll k-list k-nav-space mt-2 min-h-0 flex-1">
-        {/* 内置系统提示词：每轮强制注入、用户改不了（故意的），所以只给一个"开"的只读指示 */}
-        <KFold
-          title="内置系统提示词"
-          meta="固定正文 · 每轮注入"
-          trailing={
-            <KSwitch
-              checked
-              disabled
-              onChange={() => {}}
-              label="内置系统提示词 · 一直开启，改不了"
-            />
-          }
-        >
-          <p className="k-hint mb-3">这里只展示固定正文；开启的世界书、技能、工具和实时状态按请求追加。各段 token 可在「上下文与内存」查看。</p>
-          <pre className="k-long">{builtinText}</pre>
+        <KFold title="日常人设与关系" meta="普通聊天 · 每轮注入">
+          {daily.map((section) => <pre key={section.id} className="k-long">{section.text}</pre>)}
           <KButton
             variant="dashed"
             block
@@ -232,6 +193,7 @@ function DailyWorldbookView() {
             换过模型后，让他复述一遍
           </KButton>
         </KFold>
+        <Handbook />
 
         {adding && (
           <div className="k-card">
@@ -293,3 +255,48 @@ function DailyWorldbookView() {
   );
 }
 
+
+
+type HandbookTool = {
+  id: string; name: string; description: string; source: string;
+  parameters?: { properties?: Record<string, { type?: string; description?: string }>; required?: string[] };
+  children?: { key: string }[];
+};
+
+function Handbook({ story = false }: { story?: boolean }) {
+  const settings = useApp((s) => s.settings);
+  const mcp = useApp((s) => s.mcp);
+  const http = useApp((s) => s.httpTools);
+  const skills = useApp((s) => s.skills);
+  const [query, setQuery] = useState("");
+  const search = query.trim();
+  const catalog = search && !story ? manualCatalog(settings, promptToolsFor(mcp, http, skills), skills) : [];
+  const hits: { content?: string; tools?: HandbookTool[] } | undefined =
+    search ? JSON.parse(readHandbook(catalog, { query: search, limit: 3 }, { story })) : undefined;
+  return <KFold title="Yisle 说明书" meta="功能、工具与权限 · 按需查阅">
+    <div className="k-list">
+      <input className="k-input" type="search" aria-label="查说明书" placeholder="查功能，例如写日记" value={query}
+        onChange={(event) => setQuery(event.target.value)} />
+      {hits ? (
+        hits.content ? <p className="k-long">{hits.content}</p>
+          : hits.tools?.length ? hits.tools.map((tool) => {
+            const fields = Object.entries(tool.parameters?.properties ?? {});
+            return <KFold key={tool.id} title={tool.description || tool.name} meta={tool.source}>
+              <p className="k-hint break-all">{tool.name}</p>
+              {fields.length ? <ul className="k-long">
+                {fields.map(([name, info]) => <li key={name}>
+                  {typeof info?.description === "string" && info.description.trim() || (name === "body" ? "正文" : name)}
+                  {Array.isArray(tool.parameters?.required) && tool.parameters.required.includes(name) ? " · 必填" : " · 可选"}
+                </li>)}
+              </ul> : <p className="k-hint">{tool.children ? "可让 AI 继续查阅这项工具的参数。" : "无需填写参数。"}</p>}
+            </KFold>;
+          })
+          : <p className="k-hint">没找到对应条目，可以试试更短的功能名。</p>
+      ) : handbookSections(story).map((section) => (
+        <KFold key={section.id} title={section.title}>
+          <pre className="k-long">{section.text}</pre>
+        </KFold>
+      ))}
+    </div>
+  </KFold>;
+}

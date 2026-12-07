@@ -157,8 +157,7 @@ export function MemoryView() {
               <p className="k-hint mt-3">这是下一次请求的本地预算预览，不是上一条回复的账单。逐次实际发送量与上游用量见下方明细；工具续答会重复计入输入。</p>
               {ctx.overBudget && (
                 <p className="k-hint mt-3 text-warn">
-                  光是系统提示词 + 工具定义就已经超过你设的 {ctx.budget} 了 ——
-                  也就是说历史基本塞不进来。要么把预算调大，要么把「每次发多少工具」调成按需。
+                  系统提示词和工具已经超过你设的 {ctx.budget} tokens，留给聊天历史的空间很少。可以调高预算，或减少常驻的世界书条目。
                 </p>
               )}
 

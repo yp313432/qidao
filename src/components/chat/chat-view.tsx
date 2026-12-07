@@ -319,7 +319,10 @@ function cleanPartForRender(s: string): string {
  * 不兜只剩头像=空壳（判定即 noBody）；m02108 工具循环每轮从头重说，dedupeParts 只做画前过滤；
  * m07120 正文只剩 `**`/`>`/`[]()` 记号的，剥掉记号后没字，按空壳处理（用 hasRenderedText 判）。
  */
-type PreparedRow = { m: ChatMessage; visibleParts: string[]; noBody: boolean; quoted: string | null };
+type PreparedRow = {
+  m: ChatMessage; visibleParts: string[]; noBody: boolean; quoted: string | null;
+  pages: ReturnType<typeof separateChatHtml>["pages"];
+};
 const preparedRows = new WeakMap<ChatMessage, PreparedRow>();
 
 /** 分段正文的第一段若也带着引用头，一起摘掉（否则气泡里会重复出现那行字） */
@@ -336,11 +339,14 @@ function prepareMessage(raw: ChatMessage): PreparedRow {
   /* AI 引用她说过的原话（用户 m01264/m01282）：正文开头那行 `> 引用：…` 摘出来单独画，
      正文照常渲染。真假在渲染时用 `isVerbatimQuote` 校验 —— 编造的引句不会画成引用条。 */
   const { quote: quoted, body } = splitQuote(base.content ?? "");
-  const m = quoted ? { ...base, content: body, parts: stripPartQuote(base.parts) } : base;
+  const { body: text, pages } = separateChatHtml(body);
+  const m = quoted || text !== body
+    ? { ...base, content: text, parts: text !== body ? undefined : stripPartQuote(base.parts) }
+    : base;
   const visibleParts = dedupeParts((m.parts ?? []).filter((p) => hasRenderedText(p) && !isPunctOnly(p)));
   const noBody = m.role !== "user" && !hasRenderedText(m.content) && !m.requestError &&
-    messageWebSources(raw).length === 0 && visibleParts.length === 0 && !m.attachments?.length && !m.storyWritings?.length;
-  const made: PreparedRow = { m, visibleParts, noBody, quoted };
+    messageWebSources(raw).length === 0 && visibleParts.length === 0 && !m.attachments?.length && !m.storyWritings?.length && !pages.length;
+  const made: PreparedRow = { m, visibleParts, noBody, quoted, pages };
   preparedRows.set(raw, made);
   return made;
 }
@@ -404,7 +410,7 @@ function hideIfRenderedEmpty(el: HTMLDivElement | null): void {
   el.style.display = hasText || hasMedia ? "" : "none";
 }
 import { HtmlPreviewButton } from "@/components/shared/file-preview";
-import { preserveFileBlocks } from "@/lib/file-blocks";
+import { preserveFileBlocks, separateChatHtml } from "@/lib/file-blocks";
 import { Markdown } from "@/components/shared/markdown";
 import { SegmentBubbles } from "@/components/chat/segment-bubbles";
 import { Composer } from "@/components/chat/composer";
@@ -633,29 +639,39 @@ export function ChatView() {
 
   /** 翻上去超过一屏半就浮出「回到最新」 */
   const [showJump, setShowJump] = useState(false);
+  const jumpVisible = useRef(false);
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const onScroll = () => {
-      /* 一滚动就不算"按住不动"了 —— 那条待发的长按卡片立刻作废 */
-      cancelPressRef.current();
+    let pending = 0;
+    const updateScroll = () => {
+      pending = 0;
       const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
       /* 离开底部就停手、回到最底（<24px）才重新跟上。
          中间那段（24~80）**不翻状态** —— 手指拖到一半时来回跨过 80 也不会抖 */
       if (gap > 80) stickBottom.current = false;
       else if (gap < 24) stickBottom.current = true;
-      setShowJump(gap > 420);
+      const visible = gap > 420;
+      if (visible !== jumpVisible.current) {
+        jumpVisible.current = visible;
+        setShowJump(visible);
+      }
+    };
+    const onScroll = () => {
+      cancelPressRef.current();
+      if (!pending) pending = requestAnimationFrame(updateScroll);
     };
     /* ⭐ 手指一按就"放手"：流式还在蹦的时候，你指尖刚碰上去它就该停，
        而不是等你拖出 80px —— 那 80px 里它可能已经把你拽回底部一两次了 */
     const onGrab = () => {
       stickBottom.current = false;
     };
-    onScroll();
+    updateScroll();
     el.addEventListener("scroll", onScroll, { passive: true });
     el.addEventListener("pointerdown", onGrab, { passive: true });
     el.addEventListener("touchstart", onGrab, { passive: true });
     return () => {
+      cancelAnimationFrame(pending);
       el.removeEventListener("scroll", onScroll);
       el.removeEventListener("pointerdown", onGrab);
       el.removeEventListener("touchstart", onGrab);
@@ -665,6 +681,7 @@ export function ChatView() {
   /** 换会话时先当成"贴在底部"（不然上个会话翻到一半，切过来会停在半空） */
   useEffect(() => {
     stickBottom.current = true;
+    jumpVisible.current = false;
     setShowJump(false);
   }, [conv?.id]);
 
@@ -1009,7 +1026,7 @@ export function ChatView() {
             >
               {/* 摘要线插在「摘要覆盖的最后一条」之后（m09634 钉顶上像被截断） */}
               {win.list((raw, i) => {
-                const { m, visibleParts, noBody, quoted } = prepareMessage(raw);
+                const { m, visibleParts, noBody, quoted, pages } = prepareMessage(raw);
                 const mine = m.role === "user";
                 const streaming = liveId === m.id;
                 const pendingPlaceholder =
@@ -1035,7 +1052,7 @@ export function ChatView() {
                         于是气泡左右都贴同一条 14px 边距、长度也能用满整行。
                         `mine ? items-end : items-start` 只管整列靠哪边。
                     */
-                        "flex flex-col rounded-3xl transition",
+                        "flex flex-col rounded-3xl",
                         // 搜索跳过来的那条闪一圈，不然不知道跳到哪了
                         flashId === m.id && "aster-highlight",
                       )}
@@ -1139,9 +1156,10 @@ export function ChatView() {
                           )}
                         </div>
 
+                        {quoted && (mine || isVerbatimQuote(quoted, userWords)) && <QuoteBar text={quoted} />}
                         {mine ? (
                           (() => {
-                            const { quote: q, body } = splitQuote(m.content);
+                            const body = m.content;
                             /**
                              * 用户 m01498 第 3 条："照片要能点击放大…另外照片不要有气泡，
                              * 就是一张图片发过去，不要把他放在汽泡里"。
@@ -1228,9 +1246,6 @@ export function ChatView() {
                                             <span className="text-[10px] text-subtle">
                                               {attachmentStatus(a)}
                                             </span>
-                                            {a.text && !a.truncated && (/\.html?$/i.test(a.name) || a.mime === "text/html") && (
-                                              <HtmlPreviewButton source={a.text} title={a.name} />
-                                            )}
                                           </span>
                                         ))}
                                       </div>
@@ -1238,7 +1253,9 @@ export function ChatView() {
                                     {body}
                                   </div>
                                 )}
-                                {q && <QuoteBar text={q} />}
+                                {rest.map((a) => a.text && !a.truncated && (/\.html?$/i.test(a.name) || a.mime === "text/html")
+                                  ? <HtmlPreviewButton key={a.id} source={a.text} title={a.name} /> : null)}
+                                {pages.map((page) => <HtmlPreviewButton key={page.index} source={page.content} title={page.title} />)}
                               </div>
                             );
                           })()
@@ -1410,6 +1427,7 @@ export function ChatView() {
                                 <p className="k-bubble k-bubble--ghost">正在写回复…</p>
                               ) : null;
                             })()}
+                            {pages.map((page) => <HtmlPreviewButton key={page.index} source={page.content} title={page.title} />)}
                             {/*
                           他发过来的**表情包 / 图片**。
                           `sticker.send` 挑好的图挂在这条消息的 `attachments` 上（见 use-chat 收尾），
@@ -1443,8 +1461,6 @@ export function ChatView() {
                                 )}
                               </div>
                             ) : null}
-                            {/* 引用她说过的原话（用户 m01264/m01282）：跟用户那条一样摆在**气泡下面**（用户 m01412：放下面统一一些）；编造的引句不画（校验见 lib/quote） */}
-                            {quoted && isVerbatimQuote(quoted, userWords) && <QuoteBar text={quoted} />}
                             {m.storyWritings?.map((note, index) => <StoryWritingCard key={index} note={note} />)}
                             {/*
                           他这一轮真的动过手（原生 tools 的记录）—— 如实摆出来，失败不美化。
@@ -1778,8 +1794,8 @@ export function ChatView() {
         <div ref={composerWrap} className="pointer-events-auto">
           {/* 引用中的小条（长按气泡之后出现；点 × 取消） */}
           {quote && (
-            <div className="mx-1 mb-1 flex items-center gap-2 rounded-2xl border border-line bg-chip px-3 py-2 text-[11px] text-muted">
-              <span className="min-w-0 flex-1 truncate">引用：{quote.text}</span>
+            <div className="mx-2 mb-1 flex min-w-0 items-center justify-between gap-2 text-muted">
+              <QuoteBar text={quote.text} />
               <button
                 type="button"
                 aria-label="取消引用"

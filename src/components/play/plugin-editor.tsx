@@ -29,6 +29,7 @@ export function PluginEditor({ id }: { id?: string }) {
   /** 编辑内置的时感（地址就是原来那个 `shiganUrl`） */
   const editingShigan = id === "builtin_shigan";
   const existing: CustomPlugin | undefined = editingShigan ? undefined : plugins.find((p) => p.id === id);
+  const savedPage = Boolean(existing?.htmlSource);
 
   const [name, setName] = useState(editingShigan ? "时感" : (existing?.name ?? ""));
   const [hint, setHint] = useState(editingShigan ? "整页铺满的那个网页" : (existing?.hint ?? ""));
@@ -43,9 +44,11 @@ export function PluginEditor({ id }: { id?: string }) {
         setProblem("给它起个名字吧 —— 列表里要显示。");
         return;
       }
-      try { pluginWebUrl(clean); } catch {
-        setProblem("地址要以 http:// 或 https:// 开头（不然点开必然失败）。");
-        return;
+      if (!savedPage) {
+        try { pluginWebUrl(clean); } catch {
+          setProblem("地址要以 http:// 或 https:// 开头。");
+          return;
+        }
       }
     }
     if (editingShigan) {
@@ -54,9 +57,8 @@ export function PluginEditor({ id }: { id?: string }) {
     } else if (existing) {
       patchPlugin(existing.id, {
         name: name.trim().slice(0, 20),
-        hint: hint.trim().slice(0, 40) || "自己加的插件",
-        url: clean,
-        openMode,
+        hint: hint.trim().slice(0, 40) || (savedPage ? "从聊天保存的网页" : "自己加的插件"),
+        ...(savedPage ? {} : { url: clean, openMode }),
       });
     } else {
       addPlugin({ name, hint, url: clean, openMode });
@@ -99,7 +101,7 @@ export function PluginEditor({ id }: { id?: string }) {
         </>
       )}
 
-      <TextInput
+      {!savedPage && <TextInput
         label="地址"
         mono
         value={url}
@@ -110,9 +112,9 @@ export function PluginEditor({ id }: { id?: string }) {
             ? "留空就用跟 App 一起打包的那份（离线也能开、绝对能嵌）。想指到别处（比如局域网另一台机器）才填这里。"
             : "普通网站推荐独立打开，保留浏览器的登录能力；允许嵌入的小应用可以选择嵌入。"
         }
-      />
+      />}
 
-      {!editingShigan && <Segmented<"browser" | "embed"> label="打开方式" value={openMode} onChange={setOpenMode}
+      {!editingShigan && !savedPage && <Segmented<"browser" | "embed"> label="打开方式" value={openMode} onChange={setOpenMode}
         options={[{ id: "browser", label: "独立打开（推荐）" }, { id: "embed", label: "嵌入页面" }]} />}
 
       {existing && (

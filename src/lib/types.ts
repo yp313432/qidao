@@ -507,6 +507,8 @@ export type CustomPlugin = {
   hint: string;
   /** 要打开的地址（http(s)://…） */
   url: string;
+  /** 从聊天保存的网页源码。此类插件使用隔离预览。 */
+  htmlSource?: string;
   enabled: boolean;
   createdAt: number;
 };

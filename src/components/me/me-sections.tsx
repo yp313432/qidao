@@ -304,40 +304,6 @@ export function MeSections({ tab }: { tab: MeTab }) {
           </div>
         </div>
 
-        {/*
-          发多少动作：按需（P3）/ 全发。
-          用户原话："就是根据对话判断我需要什么样的工具才会调用，其他的就不每一轮都发给它"
-          —— 61 个动作的定义每轮 ≈ 4007 token，按需能砍到 1/3 左右。
-        */}
-        <div className="mb-2 flex flex-col gap-2">
-          <p className="text-[12px] leading-5">每次发多少工具</p>
-          <div className="mt-2 grid grid-cols-2 gap-1">
-            {(
-              [
-                ["auto", "按需（推荐）"],
-                ["all", "全部发"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                data-opt={
-                  ((settings.toolCatalog ?? "auto") === "auto" ? "auto" : "all") === id
-                    ? undefined
-                    : ""
-                }
-                onClick={() => patch({ toolCatalog: id })}
-                className={cn(
-                  "rounded-full px-3 py-2 text-[12px] font-medium",
-                  ((settings.toolCatalog ?? "auto") === "auto" ? "auto" : "all") === id &&
-                    "data-pill",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
         <button
           type="button"
           disabled={

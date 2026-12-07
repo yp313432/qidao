@@ -3,7 +3,7 @@ import { chatError, formatChatError } from "@/lib/chat-errors";
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { ChatSendQueue, mergeUserMessages } from "@/lib/chat-send-queue";
 import { cleanAssistantMarkup, stickerAttachment } from "@/lib/assistant-cleanup";
-import { ACTION_GROUP_OF, ACTION_SCHEMA, actionToolsFor } from "@/lib/action-schema";
+import { ACTION_SCHEMA, kindOfToolName } from "@/lib/action-schema";
 import { scanForeignCalls, stripForeignCalls } from "@/lib/foreign-calls";
 import { buildContext, modeOf } from "@/lib/awareness";
 import { describeUserMessageTiming } from "./chat-message-timing.ts";
@@ -23,7 +23,6 @@ import {
   type ChatContext,
 } from "@/lib/chat-client";
 import { isOwnApi, QUOTA_LIMIT, getModel } from "@/lib/models";
-import { ACTION_PERMISSION } from "@/lib/action-meta";
 import { announceAssistantMessage } from "@/lib/announce";
 import {
   actionFeedback,
@@ -44,14 +43,14 @@ import {
   shouldVoiceReply,
   sweepVoiceAudio,
 } from "@/lib/voice-bubble";
-import { selectActionKinds } from "@/lib/tool-select";
 import { estimateTokens, shortHash } from "@/lib/tokens";
 import { measureRequest, mergeReportedUsage } from "@/lib/request-accounting";
 import { partsFor } from "@/lib/segment";
-import { createTurnActionRunner, runToolLoop, type ToolRoundRecord, type ToolRoundSend } from "@/lib/tool-loop";
+import { createTurnActionRunner, runActions, runToolLoop, type ToolCallOutcome, type ToolRoundRecord, type ToolRoundSend } from "@/lib/tool-loop";
 import { mergeReplyText, canFinishAfterSideEffects } from "@/lib/reply-text";
 import { shouldRecoverThinking } from "@/lib/generation-policy";
-import { visibleExternalSources } from "@/lib/tool-discovery";
+import { MANUAL_TOOL, MANUAL_TOOL_NAME, manualCatalog, readHandbook, resolveManualCall } from "@/lib/tool-manual";
+import { parseToolArgs } from "@/lib/tool-wire";
 import { crumb, setPhase } from "@/lib/breadcrumbs";
 import { shouldUseNativeTools } from "@/lib/tool-protocol";
 import { toolProgressLabel } from "@/lib/tool-title";
@@ -250,20 +249,12 @@ export function stripActionLines(text: string): string {
 }
 
 export function stripActions(text: string): string {
-  const cleaned = stripActionLines(
-    text
-      .replace(STRICT_BLOCK, "")
-      .replace(/```[ \t]*qidao[\s\S]*$/i, "")
-      .replace(BARE_ACTION_TAIL, ""),
-  )
+  const withoutFences = text.replace(STRICT_BLOCK, "").replace(/```[ \t]*qidao[\s\S]*$/i, "");
+  // Remove complete tool envelopes before the fallback for partial action fields.
+  // Otherwise a nested field can leave an unbalanced envelope that hides the answer after it.
+  return stripActionLines(stripForeignCalls(withoutFences).replace(BARE_ACTION_TAIL, ""))
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  /**
-   * ⑤ **别人的原生 tool-call JSON 也不许显示**（2026-11-07 用户 m05479：接 Gemini 时
-   * 气泡正文变成 `[{"name":"default_api:emotion_report","arguments":{…}}]`）。
-   * 上面四条只认 `qidao` 块和 `"kind"` 裸 JSON，认不出这种 `name + arguments` 的形态。
-   */
-  return stripForeignCalls(cleaned);
 }
 
 /** 取出回复里的动作。四层兜底，尽量别把模型的动作丢掉。 */
@@ -295,8 +286,15 @@ export function takeActions(text: string): AppAction[] {
    * 这里把它收回来**当动作执行**（能认的 kind 就执行，认不出名字的就不执行），
    * 正文那边由 `stripActions()` 抹掉，用户至少不会再看到一坨 JSON。
    */
-  const foreign = scanForeignCalls(text).calls.filter((c) => c.kind);
+  const foreign = scanForeignCalls(text).calls;
   for (const call of foreign) {
+    if (/^(?:[\w.-]+[:/.])*yisle$/i.test(call.raw)) {
+      const resolved = resolveManualCall({ index: 0, name: MANUAL_TOOL_NAME, args: call.args });
+      const kind = kindOfToolName(resolved.name);
+      if (kind) out.push({ ...parseToolArgs(resolved.args).args, kind } as AppAction);
+      continue;
+    }
+    if (!call.kind) continue;
     let fields: Record<string, unknown> = {};
     if (call.args) {
       try {
@@ -418,9 +416,9 @@ export function useChatStream(opts: UseChatOpts = {}) {
    *
    * 为什么要记着它：预算 2026-10 起改成**整轮口径**（见 `lib/history-fit.ts`），
    * 算历史额度时要扣掉这两块。每轮的实际系统提示词会略微不同
-   * （用户改权限、世界书、按需注册挑的动作变了），所以按"上一轮的量"估最省事也最准。
+   * （用户改人设、世界书或更换工具协议），这里优先采用上一轮的实测值。
    */
-  const fixedRef = useRef({ system: 2900, tools: 1500 });
+  const fixedRef = useRef({ system: 1100, tools: 180 });
 
   /** 把一段历史丢给模型，边流边写回指定的那一条助手消息。 */
   const runStream = useCallback(
@@ -428,7 +426,28 @@ export function useChatStream(opts: UseChatOpts = {}) {
       const settings = useApp.getState().settings;
       const model = useApp.getState().model;
       // 整次回复共用，原生、文本兜底和自动重试都不能重置动作名额。
-      const runTurnActions = createTurnActionRunner();
+      const runTurnActions = createTurnActionRunner(async (calls, signal, deadline) => {
+        const results: ToolCallOutcome[] = [];
+        for (const call of calls) {
+          if (call.name === MANUAL_TOOL_NAME) {
+            const result = "没有执行。查说明请传 query。执行请传有效的 action 和 args。动作名不确定时，先查说明。";
+            results.push({ ok: false, category: "badargs", title: "说明书参数", notice: result, result });
+          } else if (kindOfToolName(call.name) === "tool.search" && !signal?.aborted) {
+            const { args } = parseToolArgs(call.args);
+            const current = useApp.getState();
+            const tools = promptToolsFor(current.enabledTools(), current.httpTools, current.skills);
+            const result = readHandbook(manualCatalog(current.settings, tools, current.skills), {
+              query: typeof args.query === "string" ? args.query : "",
+              limit: typeof args.limit === "number" ? args.limit : undefined,
+              schemaPath: typeof args.schemaPath === "string" ? args.schemaPath : undefined,
+              offset: typeof args.offset === "number" ? args.offset : undefined,
+            }, { permissions: current.settings.permissions });
+            const ok = JSON.parse(result).ok === true;
+            results.push({ ok, category: ok ? "ok" : "badargs", title: "查说明书", notice: ok ? "已查说明书" : "未读到说明", result });
+          } else results.push(...await runActions([call], signal, deadline));
+        }
+        return results;
+      });
       useApp.getState().takeReplyStickers(); // No sticker from an earlier, unrelated turn may leak in.
       const shownText = (raw: string) => preserveFileBlocks(raw, (text) => stripActions(settings.assistantAutoClean !== false ? cleanAssistantMarkup(text) : text));
       const attachStickers = () => {
@@ -506,13 +525,6 @@ export function useChatStream(opts: UseChatOpts = {}) {
         if (!flushTimer) flushTimer = window.setTimeout(flush, FLUSH_MS);
       };
 
-      // MCP 服务器 + 用户自己配的 HTTP 接口，一起交给提示词（一处实现见 promptToolsFor）
-      const externalSources = visibleExternalSources(
-        promptToolsFor(useApp.getState().enabledTools(), useApp.getState().httpTools, useApp.getState().skills),
-        useApp.getState().skills ?? [], settings.permissions,
-      );
-      const tools = externalSources.tools;
-      const hasExternal = tools.length > 0 || externalSources.skills.length > 0;
       const context: ChatContext = buildContext(false);
       if (continuation) context.continuation = continuation;
       const app = useApp.getState();
@@ -683,74 +695,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         ? forceProtocolRef.current === "native"
         : shouldUseNativeTools(settings));
 
-      /**
-       * ⭐ **P3 按需注册**：这一轮到底发哪些动作。
-       *
-       * 用户原话："就是根据对话判断我需要什么样的工具才会调用，其他的就不每一轮都发给它"。
-       * 实测账（交接 ⑤ §2.5）：62 个动作的 tools 定义每轮 ≈ 4000 token —— 比提示词省下的还多。
-       *
-       * 三条纪律（都在 `tool-select.ts` 里写清了）：
-       *   · 命中**整组**就发（宁可多发，漏发会让他说"我做不到"）
-       *   · 命中少于 2 组 = 意思不明确 → **全发**（关键词漏了的最坏结果是"没省"，不是"不会做"）
-       *   · `emotion.report`（星屿情绪的数据源）等四个动作**常驻**
-       *
-       * 只有走原生 tools 时才谈得上"发哪些"；文本协议那条路本来就是提示词里的清单，不筛。
-       */
-      const selection = native
-        ? (() => {
-            const ctx = historyText(history);
-            /**
-             * 把"他现在待在哪"也并进判断依据（用户 m03612 第 5 条）：
-             * 人在花园的池塘边问"你有钓鱼的动作吗"，光看聊天记录命不中「玩」组，
-             * 于是那几个动作压根没发出去 —— 他就回"我一个动作都没有"。
-             * `activity.label` 是页面自己报的（「在花园的池塘边…」），关键词都在里面。
-             */
-            const here = st.activity;
-            const hereText = here ? [here.label, here.detail, here.path].filter(Boolean).join(" ") : "";
-            return selectActionKinds({
-              text: ctx.last,
-              recent: hereText ? [ctx.last, ...ctx.recent, hereText] : ctx.recent,
-              allKinds: ACTION_SCHEMA.map((a) => a.kind),
-              groupOf: ACTION_GROUP_OF,
-              // 用户明确拒绝过的动作**根本没资格进请求**（发了也是白花 token、还让他白忙一场）
-              allowed: (kind) => {
-                const perm = ACTION_PERMISSION[kind as AppAction["kind"]];
-                return !perm || settings.permissions[perm] !== "deny";
-              },
-              enabled: (settings.toolCatalog ?? "auto") === "auto",
-            });
-          })()
-        : null;
-      /** 这一轮真的发出去的动作 kind（顺序稳定）—— P3 之后不再总是 61 个 */
-      const selectedKinds = new Set(selection ? selection.kinds : ACTION_SCHEMA.map((a) => a.kind));
-      if (hasExternal) selectedKinds.add("tool.search"); else selectedKinds.delete("tool.search");
-      if (tools.some((source) => source.kind === "mcp") || externalSources.skills.length) selectedKinds.add("tool.call");
-      else selectedKinds.delete("tool.call");
-      if (tools.some((source) => source.kind === "http")) selectedKinds.add("http.call"); else selectedKinds.delete("http.call");
-      const kindsSent = ACTION_SCHEMA.map((action) => action.kind).filter((kind) =>
-        selectedKinds.has(kind) &&
-        (settings.aiStickers !== false || kind !== "sticker.send") &&
-        (settings.emotionReporting !== false || kind !== "emotion.report"),
-      );
-      /** 这一轮是不是"只发了一部分"（要给模型那份兜底说明，免得他以为做不到） */
-      const selective = kindsSent.length < ACTION_SCHEMA.length;
-      if (native) {
-        // 诊断用：用户报"他怎么不会做 XX"时，先看这一行就知道那轮到底发了什么
-        console.debug(
-          `[qidao] 这一轮发 ${kindsSent.length}/${ACTION_SCHEMA.length} 个动作（命中组：${
-            selection?.groups.join("、") || "全部"
-          }）`,
-        );
-      }
-
-      /**
-       * 把 request 对象拼出来（一处实现，两条通道共用）。
-       *
-       * `nativeTools` 这个标志**跟着本地变量走，不是跟着开关走** ——
-       * 探测说支持、结果上游报了 400，降级重试时要立刻按文本协议重拼提示词，
-       * 否则模型手里拿的是"按工具调用"的说明、却没有 tools 可用。
-       */
-      // 外部能力使用固定查找/执行入口，原生与正文兼容协议共用本地目录。
+      // 原生与正文兼容协议共用本地说明书。
       const buildReq = (nativeTools: boolean) => {
         const base = {
           model,
@@ -760,7 +705,9 @@ export function useChatStream(opts: UseChatOpts = {}) {
           segmentEnabled: settings.segmentReply !== false,
           quoteEnabled: settings.quoteEnabled !== false,
           emotionReporting: settings.emotionReporting,
-          tools,
+          tools: [],
+          unifiedManual: true,
+          aiStickers: settings.aiStickers,
           ...upstream,
           maxTokens: settings.maxTokens,
           /**
@@ -783,16 +730,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
           /** 历史窗口条数（和设置页那个「至少保留最近」同一个值） */
           keepRecent: settings.keepRecent,
         };
-        return {
-          ...base,
-          nativeTools,
-          // "这一轮只发了一部分" → 提示词里要带上兜底说明（不然他会以为自己做不到）
-          selectiveTools: nativeTools && selective,
-          // 目录常驻，完整说明由本地 tool.search 按需返回。
-          nativeExternal: false,
-          discoverExternal: true,
-          skills: externalSources.skills,
-        };
+        return { ...base, nativeTools };
       };
 
       const onDelta = (d: ChatDelta, replaceContent = false) => {
@@ -891,14 +829,9 @@ export function useChatStream(opts: UseChatOpts = {}) {
 
       /** 原生 tools 那条路：拼好 messages + 循环。同步抛错（真的异常）由外层接住转成重试。 */
       const runNative = async (state: AttemptState): Promise<void> => {
-        // 只发送本轮内置动作及固定发现/执行入口，不展开外部参数表。
-        const builtinTools = actionToolsFor(kindsSent);
-        // MCP、HTTP 与 Skills 通过 tool.search 读取说明，调用仍走 tool.call / http.call。
+        const builtinTools = [MANUAL_TOOL];
         const reqActive = buildReq(true);
         const assembled = assembleMessages(reqActive, history) as ApiMessage[];
-        // 探测说支持 ≠ 一定能用（中转会吞掉 tool_call、或只跟流式一起给）：
-        // 所以每轮都瞄一眼"采集回来的工具名有没有不在我们清单里的"。
-        const known = new Set(builtinTools.map((t) => t.function.name));
         const send: ToolRoundSend = (() => {
           const inner =
             (settings.customBaseUrl ?? "").trim() && (settings.customApiKey ?? "").trim()
@@ -911,13 +844,6 @@ export function useChatStream(opts: UseChatOpts = {}) {
               args.onDelta(delta);
             } });
             report(r.usage);
-            for (const c of r.toolCalls) {
-              if (!known.has(c.name)) {
-                // 上游把工具调用"变成一坨普通文字"时常见的形状：名字是垃圾。
-                // 这条不降级（没有明确信号），但记下来方便排查 —— 用户报"他瞎调"时先看这个。
-                console.warn("[qidao] 上游返回了不在清单里的工具名：", c.name);
-              }
-            }
             return r;
           };
         })();
@@ -934,14 +860,14 @@ export function useChatStream(opts: UseChatOpts = {}) {
          */
         crumb(
           "chat",
-          `发起请求：上下文 ${JSON.stringify(assembled).length} 字 · 历史 ${history.length} 条 · 工具 ${kindsSent.length} 个`,
+          `发起请求：上下文 ${JSON.stringify(assembled).length} 字 · 历史 ${history.length} 条 · 工具 ${builtinTools.length} 个`,
         );
         setPhase("等模型回复");
         const result = await runToolLoop({
           send,
           baseMessages: assembled,
-          // 顺序跟着 ACTION_SCHEMA 走；外部能力只带固定查找/执行入口。
           tools: builtinTools,
+          resolveCall: resolveManualCall,
           signal: ac.signal,
           runActions: runTurnActions,
           finishAfterSideEffects: true,

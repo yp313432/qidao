@@ -51,3 +51,16 @@ export function omitFileBlocks(text: string): string {
   });
   return [...pieces, text.slice(start)].join("\n");
 }
+
+/** Keep HTML source outside of chat bubbles, even before the closing fence arrives. */
+export function separateChatHtml(text: string): { body: string; pages: FileBlock[] } {
+  const blocks = fileBlocks(text).filter((block) => block.format === "html");
+  if (!blocks.length) return { body: text, pages: [] };
+  let offset = 0;
+  let body = "";
+  for (const block of blocks) {
+    body += text.slice(offset, block.index);
+    offset = block.index + block.raw.length;
+  }
+  return { body: (body + text.slice(offset)).trim(), pages: blocks.filter((block) => block.closed && block.content) };
+}

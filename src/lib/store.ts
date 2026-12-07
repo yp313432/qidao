@@ -101,6 +101,7 @@ import type {
   ThemeId,
 } from "./types";
 import { uid } from "./utils";
+import { MAX_HTML_CHARS } from "./file-blocks";
 import { materialOf, normalizeMaterial } from "./material";
 import { applyChatStyle, solidBubbleOpacity } from "./chat-style";
 import { BOARD as GOBANG_BOARD, boardFull, emptyBoard, idx, inb, lineOfFive } from "./gobang";
@@ -730,6 +731,7 @@ export type AppState = {
   clearActionLog: () => void;
   /** 加一个插件（玩乐 → 插件 → 添加）：只填名字 + 地址就够了 */
   addPlugin: (p: { name: string; hint?: string; url: string; openMode?: "browser" | "embed" }) => string;
+  saveHtmlPlugin: (name: string, source: string) => Promise<string>;
   patchPlugin: (id: string, patch: Partial<CustomPlugin>) => void;
   removePlugin: (id: string) => void;
   recordGame: (result: "win" | "loss" | "draw") => void;
@@ -1009,6 +1011,27 @@ export const useApp = create<AppState>()(
             ],
           },
         }));
+        return id;
+      },
+      saveHtmlPlugin: async (name, source) => {
+        if (!source.trim() || source.length > MAX_HTML_CHARS) throw new Error("网页内容无法保存");
+        const existing = get().settings.customPlugins?.find((plugin) => plugin.htmlSource === source);
+        if (existing) {
+          if (await commitAppPersistence()) return existing.id;
+          throw new Error("网页未能写入存储");
+        }
+        const id = uid("plg");
+        set((s) => ({ settings: {
+          ...s.settings,
+          customPlugins: [...(s.settings.customPlugins ?? []), {
+            id, name: name.trim().slice(0, 20) || "保存的网页", hint: "从聊天保存的网页", url: "",
+            htmlSource: source, enabled: true, createdAt: Date.now(),
+          }],
+        } }));
+        if (!(await commitAppPersistence())) {
+          get().removePlugin(id);
+          throw new Error("网页未能写入存储");
+        }
         return id;
       },
       patchPlugin: (id, patch) =>

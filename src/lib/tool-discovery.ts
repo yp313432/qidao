@@ -3,10 +3,12 @@ import type { SkillPackage } from "./skills.ts";
 import { SKILL_READ_TOOL } from "./skills.ts";
 
 /** Only metadata lives here. Searching never contacts a server or executes a tool. */
-export type DiscoveredTool = {
+type ExternalCall = { kind: "tool.call"; server: string; tool: string; args?: Record<string, unknown> }
+  | { kind: "http.call"; tool: string; args?: Record<string, unknown> };
+export type DiscoveredTool<Call = ExternalCall> = {
   id: string; source: string; name: string; description: string; parameters: unknown;
-  call: { kind: "tool.call"; server: string; tool: string; args?: Record<string, unknown> }
-    | { kind: "http.call"; tool: string; args?: Record<string, unknown> };
+  aliases?: string;
+  call: Call;
 };
 export const DISCOVERY_RESULT_MAX_CHARS = 20_000;
 const SCHEMA_PAGE_CHARS = 4500;
@@ -88,7 +90,7 @@ function schemaPage(schema: unknown, path: string, offset: number): Record<strin
     instruction: "参数说明较大，按 children.schemaPath 继续读取所需节点；query 使用本结果的完整 id，offset 用于下一页。未展示的节点仍存在，不要猜测。" };
 }
 
-export function searchExternalTools(catalog: readonly DiscoveredTool[], args: { query: string; limit?: number; schemaPath?: string; offset?: number }): string {
+export function searchExternalTools(catalog: readonly DiscoveredTool<{ kind: string }>[], args: { query: string; limit?: number; schemaPath?: string; offset?: number }): string {
   const query = text(args.query, 500);
   if (!query) return JSON.stringify({ ok: false, error: "query 不能为空，请填写能力、服务名或工具名" });
   const exact = catalog.filter((entry) => entry.id === query);
@@ -97,7 +99,7 @@ export function searchExternalTools(catalog: readonly DiscoveredTool[], args: { 
   const terms = [...new Set(words.flatMap((word) => /[\u3400-\u9fff]/.test(word) && word.length > 2
     ? [word, ...Array.from({ length: word.length - 1 }, (_, i) => word.slice(i, i + 2))] : [word]))];
   const ranked = exact.length ? exact : catalog.map((entry) => {
-    const title = `${entry.source} ${entry.name}`.toLowerCase(), haystack = `${title} ${entry.description}`.toLowerCase();
+    const title = `${entry.source} ${entry.name}`.toLowerCase(), haystack = `${title} ${entry.description} ${entry.aliases ?? ""}`.toLowerCase();
     const score = (title.includes(normalized) ? 50 : 0) + terms.reduce((sum, term) => sum + (title.includes(term) ? 8 : haystack.includes(term) ? 2 : 0), 0);
     return { entry, score };
   }).filter((hit) => hit.score > 0).sort((a, b) => b.score - a.score || (a.entry.id < b.entry.id ? -1 : a.entry.id > b.entry.id ? 1 : 0)).map((hit) => hit.entry);
@@ -108,6 +110,6 @@ export function searchExternalTools(catalog: readonly DiscoveredTool[], args: { 
     return JSON.stringify({ ok: true, matches: ranked.length, tools: ranked.slice(0, limit).map((entry) => ({
       id: entry.id, source: entry.source, name: entry.name, description: entry.description, call: entry.call,
       ...schemaPage(entry.parameters, args.schemaPath ?? "", offset),
-    })), ...(ranked.length ? {} : { hint: "没有匹配项；可改用目录中的服务名、工具名或更短的关键词。未执行任何外部工具。" }) });
+    })), ...(ranked.length ? {} : { hint: "没有匹配项。可以查询更短的功能名称，或查询「能做什么」查看目录。本次没有执行动作。" }) });
   } catch (error) { return JSON.stringify({ ok: false, error: error instanceof Error ? error.message : "参数说明读取失败" }); }
 }

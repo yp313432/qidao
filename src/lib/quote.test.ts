@@ -29,6 +29,11 @@ describe("splitQuote", () => {
     assert.equal(r.body, "第二段\n\n第三段");
   });
 
+  it("识别分段气泡里只剩引用标记的旧消息", () => {
+    assert.deepEqual(splitQuote("> 引用：只有引用那句"), { quote: "只有引用那句", body: "" });
+    assert.deepEqual(splitQuote("> 引用：\r\n正文"), { quote: null, body: "> 引用：\r\n正文" });
+  });
+
   it("没有引用头时原样返回、不误判", () => {
     assert.deepEqual(splitQuote("普通一句话"), { quote: null, body: "普通一句话" });
     assert.deepEqual(splitQuote("> 普通引用块"), { quote: null, body: "> 普通引用块" });

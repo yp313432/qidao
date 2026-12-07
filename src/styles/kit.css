@@ -1451,7 +1451,7 @@ html[data-keyboard="up"] .k-chat-composer textarea {
   block-size: var(--q-viewport-height, 100%);
 }
 
-.k-chat-scroll > ol > li[data-glass-culled] .k-bubble {
+.k-chat-scroll > ol .k-bubble[data-glass-culled] {
   --k-chat-bubble-backdrop: none;
 }
 

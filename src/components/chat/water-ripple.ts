@@ -42,6 +42,8 @@ type PreparedSegment = {
 };
 
 type WaveSample = { shift: number; light: number };
+type Bounds = { left: number; top: number; right: number; bottom: number };
+const tileSize = 24;
 
 const tapDuration = 1.62;
 const wakeDuration = 1.48;
@@ -90,6 +92,12 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
   let frame: ImageData | undefined;
   let background: Uint8ClampedArray | undefined;
   let animation = 0;
+  let previousBounds: Bounds | undefined;
+  let pixels: Uint32Array | undefined;
+  let width = 0;
+  let height = 0;
+  let warmup = 0;
+  const usesIdleCallback = typeof window.requestIdleCallback === "function";
   let gesture:
     | { id: number; origin: Point; at: number; from: Point; last: number; dragging: boolean }
     | undefined;
@@ -113,6 +121,9 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
     );
     background = context.getImageData(0, 0, width, height).data;
     frame = context.createImageData(width, height);
+    pixels = new Uint32Array(frame.data.buffer);
+    previousBounds = undefined;
+    context.clearRect(0, 0, width, height);
   }
 
   function prepareWave(drop: Drop, now: number, scale: number, frame: ImageData) {
@@ -160,41 +171,81 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
     });
   }
 
+  function waveBounds(frame: ImageData, segments: PreparedSegment[]): Bounds {
+    let left = frame.width;
+    let right = 0;
+    let top = frame.height;
+    let bottom = 0;
+    for (const drop of drops) {
+      left = Math.min(left, drop.cx - drop.extent);
+      right = Math.max(right, drop.cx + drop.extent);
+      top = Math.min(top, drop.cy - drop.extent);
+      bottom = Math.max(bottom, drop.cy + drop.extent);
+    }
+    for (const segment of segments) {
+      left = Math.min(left, segment.left);
+      right = Math.max(right, segment.right);
+      top = Math.min(top, segment.top);
+      bottom = Math.max(bottom, segment.bottom);
+    }
+    return {
+      left: Math.max(0, Math.floor(left)),
+      top: Math.max(0, Math.floor(top)),
+      right: Math.min(frame.width, Math.ceil(right) + 1),
+      bottom: Math.min(frame.height, Math.ceil(bottom) + 1),
+    };
+  }
+
   function refract(
     scale: number,
     frame: ImageData,
     background: Uint8ClampedArray,
     segments: PreparedSegment[],
+    area: Bounds,
+  ) {
+    const tileDrops: Drop[] = [];
+    const tileSegments: PreparedSegment[] = [];
+    const rowSegments: PreparedSegment[] = [];
+    // Most tiles only intersect one part of a swipe. Keep the original sample order within each tile.
+    for (let top = area.top; top < area.bottom; top += tileSize) {
+      const bottom = Math.min(top + tileSize, area.bottom);
+      for (let left = area.left; left < area.right; left += tileSize) {
+        const right = Math.min(left + tileSize, area.right);
+        tileDrops.length = 0;
+        tileSegments.length = 0;
+        for (const drop of drops) {
+          const dx = Math.max(0, left - drop.cx, drop.cx - (right - 1));
+          const dy = Math.max(0, top - drop.cy, drop.cy - (bottom - 1));
+          if (dx * dx + dy * dy <= drop.extentSquared) tileDrops.push(drop);
+        }
+        for (const segment of segments) {
+          if (segment.left <= right - 1 && segment.right >= left && segment.top <= bottom - 1 && segment.bottom >= top) {
+            tileSegments.push(segment);
+          }
+        }
+        if (tileDrops.length || tileSegments.length) {
+          refractTile(scale, frame, background, tileDrops, tileSegments, rowSegments, left, top, right, bottom);
+        }
+      }
+    }
+  }
+
+  function refractTile(
+    scale: number, frame: ImageData, background: Uint8ClampedArray,
+    tileDrops: Drop[], segments: PreparedSegment[], rowSegments: PreparedSegment[],
+    left: number, top: number, right: number, bottom: number,
   ) {
     const { width, height, data } = frame;
-    const left = Math.max(0, Math.floor(Math.min(
-      ...drops.map((drop) => drop.cx - drop.extent),
-      ...segments.map((segment) => segment.left),
-    )));
-    const right = Math.min(width - 1, Math.ceil(Math.max(
-      ...drops.map((drop) => drop.cx + drop.extent),
-      ...segments.map((segment) => segment.right),
-    )));
-    const top = Math.max(0, Math.floor(Math.min(
-      ...drops.map((drop) => drop.cy - drop.extent),
-      ...segments.map((segment) => segment.top),
-    )));
-    const bottom = Math.min(height - 1, Math.ceil(Math.max(
-      ...drops.map((drop) => drop.cy + drop.extent),
-      ...segments.map((segment) => segment.bottom),
-    )));
-
-    const rowSegments: PreparedSegment[] = [];
-    for (let y = top; y <= bottom; y++) {
+    for (let y = top; y < bottom; y++) {
       rowSegments.length = 0;
       for (const segment of segments) {
         if (y >= segment.top && y <= segment.bottom) rowSegments.push(segment);
       }
-      for (let x = left; x <= right; x++) {
+      for (let x = left; x < right; x++) {
         let moveX = 0;
         let moveY = 0;
         let light = 0;
-        for (const drop of drops) {
+        for (const drop of tileDrops) {
           const dx = x - drop.cx;
           const dy = y - drop.cy;
           const distanceSquared = dx * dx + dy * dy;
@@ -302,15 +353,31 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
       canvas.hidden = true;
       return;
     }
-    const { clientWidth: width, clientHeight: height } = host;
-    if (!width || !height) return;
-    const scale = Math.min(0.6, 280 / width, 500 / height);
-    prepareFrame(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
-    if (!frame || !background) return;
-    frame.data.fill(0);
+    if (!sizeObserver) measure();
+    if (!width || !height) {
+      canvas.hidden = true;
+      return;
+    }
+    const scale = prepareAtSize();
+    if (!frame || !background || !pixels) return;
+    canvas.hidden = false;
     for (const drop of drops) prepareWave(drop, now, scale, frame);
-    refract(scale, frame, background, prepareWake(now, scale, frame));
-    context.putImageData(frame, 0, 0);
+    const segments = prepareWake(now, scale, frame);
+    const bounds = waveBounds(frame, segments);
+    const area = bounds.right > bounds.left && bounds.bottom > bounds.top ? bounds : undefined;
+    let dirty = area;
+    // Clear where the last frame could have drawn, including parts the wave has since left.
+    if (previousBounds) {
+      const { left, top, right, bottom } = previousBounds;
+      for (let y = top; y < bottom; y++) pixels.fill(0, y * frame.width + left, y * frame.width + right);
+      dirty = area ? {
+        left: Math.min(area.left, left), top: Math.min(area.top, top),
+        right: Math.max(area.right, right), bottom: Math.max(area.bottom, bottom),
+      } : previousBounds;
+    }
+    if (area) refract(scale, frame, background, segments, area);
+    if (dirty) context.putImageData(frame, 0, 0, dirty.left, dirty.top, dirty.right - dirty.left, dirty.bottom - dirty.top);
+    previousBounds = area;
     animation = requestAnimationFrame(draw);
   }
 
@@ -318,6 +385,42 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
     return artwork.naturalWidth && !document.hidden &&
       splashMotionEnabled(document.documentElement.dataset.motion, reducedMotion.matches);
   }
+
+  function prepareAtSize() {
+    const scale = Math.min(0.6, 280 / width, 500 / height);
+    prepareFrame(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+    return scale;
+  }
+
+  function cancelWarmup() {
+    if (!warmup) return;
+    if (usesIdleCallback) window.cancelIdleCallback(warmup);
+    else window.clearTimeout(warmup);
+    warmup = 0;
+  }
+
+  function measure() {
+    const w = host.clientWidth;
+    const h = host.clientHeight;
+    if (w === width && h === height) return;
+    width = w;
+    height = h;
+    scheduleWarmup();
+  }
+
+  function scheduleWarmup() {
+    if (warmup || animation || !width || !height || !canAnimate()) return;
+    const prepare = () => {
+      warmup = 0;
+      if (!animation && width && height && canAnimate()) prepareAtSize();
+    };
+    warmup = usesIdleCallback ? window.requestIdleCallback(prepare, { timeout: 600 }) : window.setTimeout(prepare, 100);
+  }
+
+  const sizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : undefined;
+  sizeObserver?.observe(host);
+  measure();
+  artwork.addEventListener("load", scheduleWarmup);
 
   function normalize(point: Point, bounds: DOMRect): Position {
     return {
@@ -327,7 +430,7 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
   }
 
   function show() {
-    canvas.hidden = false;
+    cancelWarmup();
     if (!animation) animation = requestAnimationFrame(draw);
   }
 
@@ -443,16 +546,20 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
   host.addEventListener(
     "touchmove",
     (event) => {
-      for (const point of Array.from(event.changedTouches))
+      for (let i = 0; i < event.changedTouches.length; i++) {
+        const point = event.changedTouches[i];
         move(point.identifier, point);
+      }
     },
     passive,
   );
   host.addEventListener(
     "touchend",
     (event) => {
-      for (const point of Array.from(event.changedTouches))
+      for (let i = 0; i < event.changedTouches.length; i++) {
+        const point = event.changedTouches[i];
         finish(point.identifier, point, event.timeStamp);
+      }
     },
     passive,
   );
@@ -466,6 +573,9 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
 
   return () => {
     events.abort();
+    sizeObserver?.disconnect();
+    artwork.removeEventListener("load", scheduleWarmup);
+    cancelWarmup();
     cancelAnimationFrame(animation);
     canvas.hidden = true;
   };

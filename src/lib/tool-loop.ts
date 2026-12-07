@@ -679,6 +679,7 @@ export function toolResultMessages(
   reasoning?: string,
   /** 保留模型在这次工具调用前说过的话，让下一次请求知道它刚才说了什么。 */
   content = "",
+  executionCalls = calls,
 ): ApiMessage[] {
   const assistantCalls = calls.map((c, i) => ({
     id: c.id ?? `call_${i}`,
@@ -695,7 +696,7 @@ export function toolResultMessages(
   const results: ApiMessage[] = calls.map((c, i) => ({
     role: "tool",
     tool_call_id: c.id ?? `call_${i}`,
-    content: kindOfToolName(c.name) === "tool.search" && (outcomes[i]?.result?.length ?? 0) <= DISCOVERY_RESULT_MAX_CHARS
+    content: kindOfToolName(executionCalls[i]!.name) === "tool.search" && (outcomes[i]?.result?.length ?? 0) <= DISCOVERY_RESULT_MAX_CHARS
       ? outcomes[i]!.result : clipToolResult(outcomes[i]?.result ?? outcomes[i]?.notice ?? "（没有结果）"),
   }));
   return [assistant, ...results];
@@ -898,6 +899,7 @@ export async function runToolLoop(input: {
   maxRounds?: number;
   budgetMs?: number;
   finishAfterSideEffects?: boolean;
+  resolveCall?: (call: AssembledToolCall) => AssembledToolCall;
 }): Promise<RunToolLoopResult> {
   const exec = input.runActions ?? createTurnActionRunner();
   const maxRounds = Math.max(1, input.maxRounds ?? TOOL_LOOP_MAX);
@@ -1008,8 +1010,9 @@ export async function runToolLoop(input: {
 
     usedNative = true;
     /** 界面在这一步**执行之前**就该看到"正在执行 X"（用户："这一轮里我完全看不见"） */
-    input.onStep?.({ round, calls: r.toolCalls });
-    const outcomes = await exec(r.toolCalls, input.signal, deadline);
+    const calls = input.resolveCall ? r.toolCalls.map(input.resolveCall) : r.toolCalls;
+    input.onStep?.({ round, calls });
+    const outcomes = await exec(calls, input.signal, deadline);
     /**
      * ⚠️ **硬终止**（这一轮要修的那个 bug）：不存在的动作**同名第二次**，或者
      * **一轮加起来第 3 个**（换名字也算），都抬手停 —— 不再请求模型。
@@ -1018,15 +1021,15 @@ export async function runToolLoop(input: {
      * 用户要看到的那句「他想调 XXX，但没这个动作 · 抬手就停」就在 `notice` 里。
      * 返回值 = 该停手的理由（同名说名字 / 总量说次数），没命中就是 undefined。
      */
-    const unknownStop = noteUnknownRepeats(r.toolCalls, outcomes, unknownHits, unknownTotals);
+    const unknownStop = noteUnknownRepeats(calls, outcomes, unknownHits, unknownTotals);
     /**
      * P1：同一个工具反复失败时，在结果尾巴上钉一句"换路"（见 `failHits` 的注释）。
      * 必须在 `record` 之前改 —— 界面那一行和回灌给模型的内容要一致。
      */
-    noteRepeatedFailures(r.toolCalls, outcomes, failHits);
+    noteRepeatedFailures(calls, outcomes, failHits);
     const record: ToolRoundRecord = {
       round,
-      calls: r.toolCalls.map((c, i) => ({
+      calls: calls.map((c, i) => ({
         name: c.name,
         title: outcomes[i]?.title,
         kind: kindOfToolName(c.name) ?? externalKind(c.name),
@@ -1041,7 +1044,7 @@ export async function runToolLoop(input: {
     input.onRound?.(record);
     // ⭐ 关键的一步：结果**立刻**变成 tool 消息，下一轮请求就带着它
     //    （`r.thinking` 一并回传 —— 开了思考模式的上游缺这个字段会 400）
-    extra.push(...toolResultMessages(r.toolCalls, outcomes, reasoningContent, completedText));
+    extra.push(...toolResultMessages(r.toolCalls, outcomes, reasoningContent, completedText, calls));
     if (input.finishAfterSideEffects && !r.error && canFinishAfterSideEffects(replyText, record.calls.map((call) => call.kind), outcomes)) {
       finishedAfterSideEffects = true;
       break;

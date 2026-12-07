@@ -25,7 +25,7 @@
  * 自己做的网页**基本都能嵌**（两条路：打进栖岛的文件里 = 绝对能嵌；放自己服务器 = 加一句响应头）。
  */
 
-export type PluginKind = "iframe" | "native";
+export type PluginKind = "iframe" | "html" | "native";
 
 /** 一个插件在目录里的样子 */
 export type PluginEntry = {
@@ -37,6 +37,7 @@ export type PluginEntry = {
   kind: PluginKind;
   /** iframe 型：要打开的地址；留空 = 用打进包里的本地副本（时感就是这样） */
   url?: string;
+  htmlSource?: string;
   /** 目录里的路由（`/play/plugins/xxx`） */
   slug: string;
   /** 用户自己加的（能改、能删）；内置的不能删 */
@@ -96,9 +97,10 @@ export function customToEntry(p: CustomPlugin): PluginEntry {
   return {
     id: p.id,
     name: p.name,
-    hint: p.hint || "自己加的插件",
-    kind: "iframe",
+    hint: p.hint || (p.htmlSource ? "从聊天保存的网页" : "自己加的插件"),
+    kind: p.htmlSource ? "html" : "iframe",
     url: p.url,
+    htmlSource: p.htmlSource,
     openMode: p.openMode ?? "browser",
     slug: `c_${p.id}`,
     custom: true,

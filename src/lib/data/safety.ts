@@ -103,6 +103,8 @@ function safetyKeys(): Promise<string[]> {
 export function slimSettings(settings: Loose): Loose {
   const out: Loose = { ...settings };
   for (const k of BIG_FIELDS) delete out[k];
+  // Saved pages belong to the full IndexedDB copy, alongside other large assets.
+  if (Array.isArray(out.customPlugins)) out.customPlugins = out.customPlugins.filter((p) => !p?.htmlSource);
   return out;
 }
 

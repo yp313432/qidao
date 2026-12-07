@@ -39,7 +39,6 @@
   content: "";
   position: absolute;
   inset: -18%;
-  will-change: transform;
 }
 
 .lq-canvas::before {

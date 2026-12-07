@@ -8,13 +8,14 @@
  * 2026-11-18 用户 m01264/m01282：「我现在可以引用 AI 说的话，能不能让 AI 也可以
  * 引用我说的话」→ AI 也用同一个标记（提示词里教一句），渲染走同一条管线。
  */
-const QUOTE_HEAD = /^>\s*引用\s*[：:]\s*([^\n]*)\n+([\s\S]*)$/;
+const QUOTE_HEAD = /^[ \t]{0,3}>[ \t]*引用[ \t]*[：:][ \t]*([^\r\n]+)(?:(?:\r?\n)+([\s\S]*))?$/;
 
 /** 把正文拆成「引用的那句」+「剩下的正文」；没有引用头就原样返回 */
 export function splitQuote(content: string): { quote: string | null; body: string } {
   const m = QUOTE_HEAD.exec(content);
-  if (!m) return { quote: null, body: content };
-  return { quote: m[1]!.trim(), body: m[2]! };
+  const quote = m?.[1]?.trim();
+  if (!quote) return { quote: null, body: content };
+  return { quote, body: m?.[2] ?? "" };
 }
 
 /** 比较前去掉空白和常见标点：模型抄错一个逗号不该判死 */

@@ -1,4 +1,5 @@
 import { manualSections, pronounOf, type PromptSection } from "@/lib/manual";
+import { manualToolInstructions } from "@/lib/tool-manual";
 import { skillCatalog, SKILL_READ_TOOL, type SkillPackage } from "./skills.ts";
 import { externalDiscoveryPrompt, visibleExternalSources } from "./tool-discovery.ts";
 import { ACTION_SCHEMA } from "@/lib/action-schema";
@@ -109,6 +110,8 @@ export type PromptInput = {
    * 不是 / 降级回来时，照旧渲染那份完整清单（那份清单是唯一一份，见 `ABILITIES`）。
    */
   nativeTools?: boolean;
+  unifiedManual?: boolean;
+  aiStickers?: boolean;
   /**
    * 外部工具（MCP / 自配 HTTP）这一轮是不是也走原生 `tools`（P0，用户 m05030）。
    *
@@ -432,6 +435,7 @@ export function systemPromptSections(input: PromptInput): PromptSection[] {
     nativeTools: input.nativeTools,
     emotionReporting,
   });
+  if (input.unifiedManual) sections.splice(3);
   const add = (id: string, title: string, text: string) => {
     if (text.trim()) sections.push({ id, title, text: text.trim() });
   };
@@ -446,6 +450,10 @@ export function systemPromptSections(input: PromptInput): PromptSection[] {
   if (input.segmentEnabled) add("segment", "分段规则", segmentRule());
   if (input.persona?.trim()) add("persona", "补充设定", `【补充设定】\n${input.persona.trim()}`);
   if (input.chatFiles) add("chat-files", "文件与网页", "用户要可下载的 Word 或 PDF 时，把成稿放进一个 document 围栏代码块。开头写 ```document 后接空格和标题，下一行开始写 Markdown 正文。用户要网页、动画或交互预览时，输出一个完整的 html 围栏代码块，把 CSS 和 JavaScript 都写在同一个 HTML 里。应用会在回复中提供保存或预览入口。");
+  if (input.unifiedManual) {
+    add("manual-entry", "说明书入口", manualToolInstructions(Boolean(input.nativeTools), emotionReporting, input.aiStickers !== false));
+    return sections;
+  }
   const visible = visibleExternalSources(input.tools, input.skills ?? [], input.permissions);
   add("external", "外部工具说明", input.discoverExternal
     ? externalDiscoveryPrompt(visible.tools, visible.skills, Boolean(input.nativeTools))
@@ -501,7 +509,7 @@ export function perceptionBlock(input: PromptInput): string {
     ctx.recent && ctx.recent.length > 1
       ? `最近的活动轨迹（新→旧）：${ctx.recent.join(" → ")}。`
       : "",
-    permissionSnapshot(input.permissions),
+    input.unifiedManual ? "" : permissionSnapshot(input.permissions),
     ctx.aware && ctx.aware.length
       ? `用户允许你了解这些（按权限过滤过）：\n${ctx.aware.map((l) => `- ${l}`).join("\n")}`
       : "",

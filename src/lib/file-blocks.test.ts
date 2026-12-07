@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileBlocks, omitFileBlocks, preserveFileBlocks } from "./file-blocks.ts";
+import { fileBlocks, omitFileBlocks, preserveFileBlocks, separateChatHtml } from "./file-blocks.ts";
 
 const html = '```html 动画\n<script>const n = 0 || 1; const data = {"kind":"docs.write"};</script>\n```';
 
@@ -18,4 +18,12 @@ test("standard fenced code and incomplete document streams are recognized correc
   assert.deepEqual(fileBlocks(other), []);
   assert.equal(fileBlocks(open)[0].closed, false);
   assert.equal(fileBlocks(open + "\n```")[0].closed, true);
+});
+
+test("chat keeps the document and surrounding text in the body, separating completed HTML previews", () => {
+  const doc = "```document 说明\n里头的正文\n```";
+  const preview = separateChatHtml(`前言\n${html}\n${doc}\n后记\n\x60\x60\x60html 在生成\n<p>一半`);
+  assert.deepEqual(preview.pages.map((page) => page.title), ["动画"]);
+  assert.equal(preview.body, `前言\n\n${doc}\n后记`);
+  assert.equal(separateChatHtml(html).body, "");
 });
