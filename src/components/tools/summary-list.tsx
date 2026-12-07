@@ -7,7 +7,7 @@ import { summaryEntries } from "@/lib/summary-library";
 import { blockIndexOf, summaryIdOfBlock } from "@/lib/summary-blocks";
 import { looseSummaryBlocks } from "@/lib/summary";
 import { useApp } from "@/lib/store";
-import { activeStory, inConversationScope } from "@/lib/story";
+import { dailyConversation, inConversationScope, inStoryWindow, latestStoryChapter } from "@/lib/story";
 import { chatFontPx } from "@/lib/ux";
 import "./summary-list.css";
 
@@ -15,26 +15,33 @@ const dateFormat = new Intl.DateTimeFormat("zh-CN", {
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
 });
 
-export function SummaryList() {
+export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: string } } = {}) {
   const conversations = useApp((state) => state.conversations);
   const activeId = useApp((state) => state.activeId);
-  const story = useApp(activeStory);
+  const stories = useApp((state) => state.stories);
+  const lastDailyChatId = useApp((state) => state.lastDailyChatId);
   const fontSize = useApp((state) => chatFontPx(state.settings.chatFontSize));
-  const source = useRouterState({ select: (state) => state.location.hash });
+  const routeHash = useRouterState({ select: (state) => state.location.hash });
+  const source = scope ? "" : routeHash;
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [selection, setSelection] = useState<{ source: string; id: string }>();
   const dialog = useRef<HTMLDialogElement>(null);
-  const entries = useMemo(() => summaryEntries(conversations.filter((chat) => inConversationScope(chat, story?.id))), [conversations, story?.id]);
+  const hashId = (source ?? "").replace(/^#/, "");
+  const targetId = hashId.startsWith("block:") ? summaryIdOfBlock(hashId) : hashId;
+  const targetChat = conversations.find((chat) => targetId?.startsWith(`summary:${chat.id}:`));
+  const storyId = scope?.storyId ?? targetChat?.storyId;
+  const windowId = scope ? scope.windowId : targetChat?.storyWindow?.id;
+  const story = stories.find((item) => item.id === storyId);
+  const scoped = useMemo(() => conversations.filter((chat) => storyId
+    ? inStoryWindow(chat, storyId, windowId) : inConversationScope(chat)), [conversations, storyId, windowId]);
+  const entries = useMemo(() => summaryEntries(scoped), [scoped]);
   const needle = query.trim().toLowerCase();
   const visible = entries.filter(({ title, summary }) =>
     [title, summary.title, summary.text, ...(summary.blocks ?? []).map((block) => block.text)]
       .join("\n").toLowerCase().includes(needle),
   );
-  /* hash 可能是整份摘要 `summary:<会话>:<水位>`，也可能是"摘要来源"点过来的块 `block:...`
-     （浏览器给的是 "#block:…"，先去掉井号，别让前缀判断失效） */
-  const hashId = (source ?? "").replace(/^#/, "");
   const rawId = selection?.source === hashId ? selection.id : hashId;
   const selectedId = rawId?.startsWith("block:") ? summaryIdOfBlock(rawId) : rawId;
   const targetBlock = rawId?.startsWith("block:") ? blockIndexOf(rawId) : -1;
@@ -42,7 +49,9 @@ export function SummaryList() {
   const selectedBlocks = selected
     ? selected.summary.blocks ?? looseSummaryBlocks(selected.summary.text)
     : [];
-  const active = conversations.find((conversation) => conversation.id === activeId);
+  const active = storyId
+    ? scoped.find((chat) => chat.id === activeId) ?? latestStoryChapter(scoped)
+    : dailyConversation({ conversations, activeId, lastDailyChatId });
 
   useEffect(() => {
     if (!dialog.current) return;
@@ -88,10 +97,42 @@ export function SummaryList() {
     }
   }
 
+  const reading = selected && (
+    <div className={scope ? "summary-library__reading story-summary-reading" : "summary-library__reading"}>
+      <header>
+        <div>
+          <h2 id="summary-reading-title">{selected.summary.title || "旧摘要"}</h2>
+          <time>{dateFormat.format(selected.summary.updatedAt)}</time>
+        </div>
+        <button type="button" aria-label="关闭摘要" onClick={close}><X size={22} /></button>
+      </header>
+      <div data-summary-body tabIndex={0}>
+        {selectedBlocks.length > 0 && (
+          <>
+            <p className="summary-library__blocks-title">一件一件的小事</p>
+            <ol className="summary-library__blocks">
+              {selectedBlocks.map((block, index) => (
+                <li key={`${block.text}-${index}`} data-block={index} data-active={index === targetBlock}>
+                  <span className="summary-library__block-meta">
+                    {block.at ? <time>{block.at}</time> : null}
+                    {block.tags?.length ? <em>{block.tags.join(" · ")}</em> : null}
+                  </span>
+                  <span>{block.text}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="summary-library__blocks-title">整段摘要</p>
+          </>
+        )}
+        <p className="summary-library__full">{selected.summary.text}</p>
+      </div>
+    </div>
+  );
+
   return (
     <section className="summary-library flex min-h-0 flex-1 flex-col overflow-y-auto" style={{ fontSize }}>
-      <PageHeader title={story ? `${story.title} · 摘要库` : "摘要库"} />
-      <div className="summary-library__content">
+      {!scope && <PageHeader title={story ? `${story.title} · 摘要库` : "摘要库"} />}
+      {(!scope || !selected) && <div className="summary-library__content">
         <div className="summary-library__actions">
           <label>
             <Search size={16} aria-hidden="true" />
@@ -127,42 +168,13 @@ export function SummaryList() {
             </li>
           ))}
         </ol>
-      </div>
-      <dialog ref={dialog} className="summary-library__dialog" aria-labelledby="summary-reading-title" tabIndex={-1}
+      </div>}
+      {scope && selected && reading}
+      {!scope && <dialog ref={dialog} className="summary-library__dialog" aria-labelledby="summary-reading-title" tabIndex={-1}
         onCancel={(event) => { event.preventDefault(); close(); }}
         onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
-        {selected && (
-          <div className="summary-library__reading">
-            <header>
-              <div>
-                <h2 id="summary-reading-title">{selected.summary.title || "旧摘要"}</h2>
-                <time>{dateFormat.format(selected.summary.updatedAt)}</time>
-              </div>
-              <button type="button" aria-label="关闭摘要" onClick={close}><X size={22} /></button>
-            </header>
-            <div data-summary-body tabIndex={0}>
-              {selectedBlocks.length > 0 && (
-                <>
-                  <p className="summary-library__blocks-title">一件一件的小事</p>
-                  <ol className="summary-library__blocks">
-                    {selectedBlocks.map((block, index) => (
-                      <li key={`${block.text}-${index}`} data-block={index} data-active={index === targetBlock}>
-                        <span className="summary-library__block-meta">
-                          {block.at ? <time>{block.at}</time> : null}
-                          {block.tags?.length ? <em>{block.tags.join(" · ")}</em> : null}
-                        </span>
-                        <span>{block.text}</span>
-                      </li>
-                    ))}
-                  </ol>
-                  <p className="summary-library__blocks-title">整段摘要</p>
-                </>
-              )}
-              <p className="summary-library__full">{selected.summary.text}</p>
-            </div>
-          </div>
-        )}
-      </dialog>
+        {reading}
+      </dialog>}
     </section>
   );
 }

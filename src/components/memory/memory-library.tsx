@@ -13,8 +13,6 @@ import { useActivity } from "@/lib/use-activity";
 import { useScrollMemory } from "@/lib/ux";
 import { cn } from "@/lib/utils";
 import { isSolid, materialOf } from "@/lib/material";
-import { activeStory } from "@/lib/story";
-import { StoryMemoryLibrary } from "@/components/story/story-memory";
 
 type SortKey = NonNullable<SearchOptions["sort"]>;
 
@@ -41,11 +39,6 @@ const SORTS: { id: SortKey; label: string }[] = [
  * 而不是一串平铺的文字。
  */
 export function MemoryLibrary() {
-  const story = useApp(activeStory);
-  return story ? <StoryMemoryLibrary key={story.id} story={story} /> : <DailyMemoryLibrary />;
-}
-
-function DailyMemoryLibrary() {
   useActivity("在看记忆库");
   const scrollRef = useScrollMemory("memories");
   const memories = useApp((s) => s.memories);

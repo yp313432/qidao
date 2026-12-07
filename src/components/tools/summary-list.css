@@ -92,6 +92,7 @@
 .summary-library__dialog:focus { outline: none; }
 .summary-library__dialog::backdrop { background: var(--sl-backdrop); }
 .summary-library__reading { display: flex; flex-direction: column; max-height: calc(78dvh - 2em); padding: 1em; }
+.story-summary-reading { max-height: none; padding: 0; }
 .summary-library__reading header {
   display: flex; justify-content: space-between; gap: 1em; align-items: flex-start;
   padding-bottom: .65em; border-bottom: 1px solid var(--sl-dialog-line);

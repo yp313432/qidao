@@ -66,7 +66,7 @@ import { DEFAULT_STICKER_GROUP, type Sticker } from "@/lib/stickers";
 import type { WordCard } from "./learn-data";
 import { thinkingToPrune } from "./tokens";
 import { drawCards, type DrawnCard } from "@/lib/tarot";
-import { dailyConversation, makeContinuation } from "@/lib/story";
+import { dailyConversation, inStoryWindow, latestStoryChapter, makeContinuation, migrateStoryWorldBooks } from "@/lib/story";
 import type {
   ActionLogEntry,
   ActivityEntry,
@@ -96,6 +96,8 @@ import type {
   ScheduledTask,
   Story,
   StoryRole,
+  StoryWorldBook,
+  StoryWindow,
   Settings,
   WorldEntry,
   ThemeId,
@@ -685,11 +687,12 @@ export type AppState = {
   setModel: (id: ModelId) => void;
   stories: Story[];
   storyRoles: StoryRole[];
+  storyWorldBooks: StoryWorldBook[];
   lastDailyChatId: string | null;
-  enterStory: (id: string) => void;
+  enterStory: (id: string, windowId?: string) => void;
   enterDailyChat: () => void;
-  addStoryMemory: (storyId: string, content: string, source?: string) => void;
-  newChat: (opts?: { incognito?: boolean; storyId?: string; daily?: boolean }) => string;
+  addStoryMemory: (storyId: string, content: string, source?: string, windowId?: string) => void;
+  newChat: (opts?: { incognito?: boolean; storyId?: string; daily?: boolean; branch?: { window: StoryWindow; sourceId?: string } }) => string;
   /** 退出临时对话：丢掉所有临时会话，回到最近一次正常对话 */
   exitIncognito: () => void;
   setActive: (id: string | null) => void;
@@ -1579,12 +1582,16 @@ export const useApp = create<AppState>()(
       newChat: (opts) => {
         const state = get();
         const id = uid("chat");
-        const storyId = opts?.incognito || opts?.daily ? undefined
-          : opts?.storyId ?? state.conversations.find((item) => item.id === state.activeId)?.storyId;
-        const chapters = storyId ? state.conversations.filter((item) => item.storyId === storyId) : [];
+        const active = state.conversations.find((item) => item.id === state.activeId);
+        const storyId = opts?.incognito || opts?.daily ? undefined : opts?.storyId ?? active?.storyId;
+        const branch = storyId ? opts?.branch : undefined;
+        const storyWindow = storyId ? branch?.window ?? (active?.storyId === storyId ? active.storyWindow : undefined) : undefined;
         const previous = storyId
-          ? chapters.reduce<Conversation | undefined>((latest, item) => !latest || (item.chapter ?? 0) > (latest.chapter ?? 0) ? item : latest, undefined)
+          ? latestStoryChapter(state.conversations.filter((item) => inStoryWindow(item, storyId, storyWindow?.id)))
           : dailyConversation(state);
+        const source = branch
+          ? state.conversations.find((item) => item.id === branch.sourceId && item.storyId === storyId)
+          : previous;
         const chapter = storyId ? (previous?.chapter ?? 0) + 1 : undefined;
         const conv: Conversation = {
           id,
@@ -1596,7 +1603,8 @@ export const useApp = create<AppState>()(
           incognito: Boolean(opts?.incognito),
           storyId,
           chapter,
-          continuation: opts?.incognito ? undefined : makeContinuation(previous, state.settings.keepRecent),
+          storyWindow,
+          continuation: opts?.incognito ? undefined : makeContinuation(source, state.settings.keepRecent),
         };
         set((s) => ({ conversations: [conv, ...s.conversations], activeId: id,
           lastDailyChatId: !storyId && !opts?.incognito ? id : s.lastDailyChatId }));
@@ -1604,14 +1612,14 @@ export const useApp = create<AppState>()(
       },
       stories: [],
       storyRoles: [],
+      storyWorldBooks: [],
       lastDailyChatId: null,
-      enterStory: (id) => {
+      enterStory: (id, windowId) => {
         const state = get();
         if (!state.stories.some((story) => story.id === id)) return;
         const daily = dailyConversation(state);
         if (daily && !daily.incognito) set({ lastDailyChatId: daily.id });
-        const recent = state.conversations.filter((item) => item.storyId === id)
-          .sort((a, b) => (b.chapter ?? 0) - (a.chapter ?? 0))[0];
+        const recent = latestStoryChapter(state.conversations.filter((item) => inStoryWindow(item, id, windowId)));
         if (recent) state.setActive(recent.id);
         else state.newChat({ storyId: id });
       },
@@ -1621,13 +1629,13 @@ export const useApp = create<AppState>()(
         if (daily && !daily.incognito) state.setActive(daily.id);
         else state.newChat({ daily: true });
       },
-      addStoryMemory: (storyId, input, source) => {
+      addStoryMemory: (storyId, input, source, windowId) => {
         const content = input.trim();
         if (!content) return;
         const now = Date.now();
         set((state) => ({ stories: state.stories.map((story) => {
-          if (story.id !== storyId || story.memories.some((memory) => memory.content === content)) return story;
-          const memory: Memory = { id: uid("storymem"), content, kind: "timeline", source,
+          if (story.id !== storyId || story.memories.some((memory) => memory.content === content && memory.storyWindowId === windowId)) return story;
+          const memory: Story["memories"][number] = { id: uid("storymem"), content, kind: "timeline", source, storyWindowId: windowId,
             confidence: 1, strength: 1, status: "active", tags: [], links: [], recallCount: 0, createdAt: now, updatedAt: now };
           return { ...story, memories: [memory, ...story.memories] };
         }) }));
@@ -2075,6 +2083,7 @@ export const useApp = create<AppState>()(
         return {
           ...current,
           ...saved,
+          ...migrateStoryWorldBooks(saved.stories ?? [], saved.storyRoles ?? [], saved.storyWorldBooks ?? []),
           memories,
           worldBook,
           mcp,
@@ -2134,6 +2143,7 @@ export const useApp = create<AppState>()(
         lastDailyChatId: s.lastDailyChatId,
         stories: s.stories,
         storyRoles: s.storyRoles,
+        storyWorldBooks: s.storyWorldBooks,
         model: s.model,
         mcp: s.mcp,
         httpTools: s.httpTools,

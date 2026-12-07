@@ -2,6 +2,7 @@ import { foregroundResponseOn } from "@/lib/foreground-response-settings";
 import { BackgroundAutonomySetting } from "./background-autonomy-setting";
 import { ModelUpstreamSettings } from "./model-upstream-settings";
 import { usesChatGptPlan } from "@/lib/chatgpt-plan";
+import { ChatMessageSettings } from "./chat-message-settings";
 import { ChatDeliverySettings, ChatStickerSettings } from "./chat-delivery-settings";
 import { summarizeUsage } from "@/lib/request-accounting";
 import { listVoiceModels, voiceConfig, voiceProviderOf } from "@/lib/voice-service";
@@ -1237,7 +1238,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
    * 对话页是三个分类各一张卡（`Sub` 自己就是一张卡）；
    * 其余页把正文直接摆进一张卡，进页面就能看到，不用先点开。
    */
-  if (tab === "chat") return <div className="k-list">{sysGroups.chat.body}</div>;
+  if (tab === "chat") return <div className="k-list"><ChatMessageSettings />{sysGroups.chat.body}</div>;
   if (tab === "active") return <div className="k-list">{sysGroups.notify.body}</div>;
   if (tab === "voice") return <div className="k-list">{sysGroups.voice.body}</div>;
   if (tab === "privacy") {

@@ -38,6 +38,7 @@ type Props = {
   queuedCount?: number;
   onStop?: () => void;
   storyId?: string;
+  storyWindowId?: string;
   roleName?: string;
   /**
    * 正在**修改**的那一条的正文（null = 没在改）。
@@ -50,7 +51,7 @@ type Props = {
   onCancelEdit?: () => void;
 };
 
-export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop, editingText, onCancelEdit, storyId, roleName }: Props) {
+export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop, editingText, onCancelEdit, storyId, storyWindowId, roleName }: Props) {
   const [value, setValue] = useState("");
   /**
    * 草稿保存。
@@ -66,7 +67,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
    * 于是"存进去的键"和"回来取的键"不是一个 —— 字看起来还是丢了，
    * 而且卸载时还会把旧键擦成空。输入框只有一个，一份草稿就够了。
    */
-  const draftKey = storyId ? `composer:story:${storyId}` : "composer";
+  const draftKey = storyWindowId ? `composer:window:${storyWindowId}` : storyId ? `composer:story:${storyId}` : "composer";
   /** 最新值的镜像：卸载时要用它，不能用闭包里可能已经过期的 value */
   const valueRef = useRef("");
   valueRef.current = value;

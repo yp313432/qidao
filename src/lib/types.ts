@@ -385,6 +385,7 @@ export type Conversation = {
   incognito: boolean;
   storyId?: string;
   chapter?: number;
+  storyWindow?: StoryWindow;
   continuation?: { sourceId: string; summary: string; recent: string[]; uncovered: string[] };
   /**
    * **更早那部分的滚动摘要**（见 `lib/summary.ts`）。
@@ -419,6 +420,13 @@ export type Conversation = {
   };
 };
 
+export type MessageStyle = "bubble" | "plain";
+
+export type StoryWindow = { id: string; title: string; opening?: string };
+
+export type StoryWorldBook = { id: string; title: string; entries: WorldEntry[] };
+export type StoryWorldSelection = { bookId: string; entryIds?: string[] };
+
 export type StoryRole = {
   id: string;
   name: string;
@@ -426,6 +434,7 @@ export type StoryRole = {
   personality: string;
   voice: string;
   goal: string;
+  avatar?: string;
   worldEntries: WorldEntry[];
 };
 
@@ -433,13 +442,15 @@ export type Story = {
   id: string;
   title: string;
   roleId: string;
-  player: { name: string; background: string; relationship: string };
+  player: { name: string; background: string; relationship: string; avatar?: string };
+  messageStyles?: { ai?: MessageStyle; user?: MessageStyle };
+  worldSelection?: StoryWorldSelection[];
   opening: string;
   perspective: "first" | "third";
   supportingCast: boolean;
   readGlobalMemory: boolean;
   worldEntries: WorldEntry[];
-  memories: Memory[];
+  memories: (Memory & { storyWindowId?: string })[];
 };
 
 export type StoryWriting = { kind: "letter" | "diary"; title: string; author: string; body: string };
@@ -518,6 +529,8 @@ export type ChatSurfaceStyle = Partial<Record<"radius" | "border" | "blur" | "fi
 export type ChatStyle = Partial<Record<ChatSurface, ChatSurfaceStyle>>;
 
 export type Settings = {
+  aiMessageStyle?: MessageStyle;
+  userMessageStyle?: MessageStyle;
 
   displayName: string;
   /**

@@ -12,14 +12,16 @@ export function Avatar({
   role,
   size = 32,
   className,
+  profile,
 }: {
   role: "ai" | "user";
   size?: number;
   className?: string;
+  profile?: { avatar?: string; name: string };
 }) {
   const settings = useApp((s) => s.settings);
-  const src = role === "ai" ? settings.aiAvatar : settings.userAvatar;
-  const initial = (settings.displayName || "Y").trim().slice(0, 1).toUpperCase() || "Y";
+  const src = profile?.avatar ?? (role === "ai" ? settings.aiAvatar : settings.userAvatar);
+  const initial = (profile?.name || settings.displayName || "Y").trim().slice(0, 1).toUpperCase() || "Y";
 
   return (
     <span

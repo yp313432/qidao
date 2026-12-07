@@ -1,229 +1,357 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { BookOpen, Check, ChevronRight, FileText, Mail, MessageCircle, Pencil, Plus, X } from "lucide-react";
-import { useNavigate } from "@tanstack/react-router";
+import {
+  ArrowLeft, BookOpen, Check, ChevronRight, FileText, Layers, Mail, Plus, X,
+} from "lucide-react";
+import { MessageStylePicker } from "@/components/chat/message-style-picker";
+import { Avatar } from "@/components/shared/avatar";
+import { FileButton } from "@/components/shared/file-button";
+import { SummaryList } from "@/components/tools/summary-list";
 import { KButton, KSwitch } from "@/components/ui-kit";
-import { useDismissable } from "@/lib/dismiss-stack";
-import { activeStory } from "@/lib/story";
+import { Handbook } from "@/components/views/worldbook-view";
+import { pushDismiss } from "@/lib/dismiss-stack";
+import { readImageFile } from "@/lib/image-file";
+import { inStoryWindow, latestStoryChapter } from "@/lib/story";
 import { useApp } from "@/lib/store";
 import type { Story, StoryRole, StoryWriting } from "@/lib/types";
 import { cn, uid } from "@/lib/utils";
-import { StoryWorldEditor } from "./story-world";
+import { StoryMemoryLibrary } from "./story-memory";
+import { SharedStoryWorldBooks, StoryWorldSelection } from "./story-world";
 
-type EditorState = { story: Story; role: StoryRole; saveDefaults: boolean };
-type Screen = "list" | "edit" | "writings";
+export type StoryPanelScreen = "list" | "detail" | "writings" | "newWindow";
+type Screen = StoryPanelScreen | "create" | "ai" | "user" | "plot" | "world" | "books" | "memory" | "summary";
+type Draft = { story: Story; role: StoryRole };
 
-const fieldClass = "min-h-10 w-full rounded-xl border border-line bg-chip px-3 py-2.5 text-sm outline-none focus:border-accent";
-const lightButton = "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-chip px-3 text-sm";
-const shortAction = "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl px-2 text-xs text-muted hover:bg-chip";
+const fieldClass = "min-h-11 w-full rounded-xl border border-line bg-chip px-3 py-2 text-sm text-fg outline-none focus:border-accent";
+const smallAction = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-chip px-3 text-sm";
+const formClass = "space-y-4";
 
-function newRole(): StoryRole {
+function emptyRole(): StoryRole {
   return { id: uid("role"), name: "", background: "", personality: "", voice: "", goal: "", worldEntries: [] };
 }
 
-function newEditor(): EditorState {
-  const role = newRole();
-  return { role, saveDefaults: false, story: {
+function newDraft(): Draft {
+  const role = emptyRole();
+  return { role, story: {
     id: uid("story"), title: "", roleId: role.id, opening: "",
     player: { name: "", background: "", relationship: "" }, perspective: "first",
-    supportingCast: true, readGlobalMemory: false, worldEntries: [], memories: [],
+    supportingCast: true, readGlobalMemory: false, worldEntries: [], worldSelection: [], memories: [],
   } };
 }
 
-function StoryField({ label, value, onChange, multiline, required, limit = 100 }: {
-  label: string; value: string; onChange: (next: string) => void; multiline?: boolean; required?: boolean; limit?: number;
+function StoryField({ label, value, onChange, multiline, limit = 100 }: {
+  label: string; value: string; onChange: (next: string) => void; multiline?: boolean; limit?: number;
 }) {
-  return (
-    <label className="block space-y-1.5 text-xs font-medium text-muted">
-      <span>{label}</span>
-      {multiline
-        ? <textarea className={cn(fieldClass, "min-h-20 resize-y")} value={value} maxLength={limit} onChange={(event) => onChange(event.target.value)} />
-        : <input className={fieldClass} value={value} required={required} maxLength={limit} onChange={(event) => onChange(event.target.value)} />}
+  return <label className="block space-y-1.5 text-xs font-medium text-muted">
+    <span>{label}</span>
+    {multiline
+      ? <textarea className={cn(fieldClass, "min-h-24 resize-y")} value={value} maxLength={limit} onChange={(event) => onChange(event.target.value)} />
+      : <input className={fieldClass} value={value} maxLength={limit} onChange={(event) => onChange(event.target.value)} />}
+  </label>;
+}
+
+function RoleFields({ role, change }: { role: StoryRole; change: (role: StoryRole) => void }) {
+  return <>
+    <StoryField label="主角姓名" value={role.name} limit={50} onChange={(name) => change({ ...role, name })} />
+    <StoryField label="人生背景" multiline value={role.background} limit={4000} onChange={(background) => change({ ...role, background })} />
+    <details className="space-y-3">
+      <summary className="cursor-pointer py-2 text-sm text-muted">性格、语气与目标</summary>
+      <StoryField label="性格" value={role.personality} limit={600} onChange={(personality) => change({ ...role, personality })} />
+      <StoryField label="说话方式" value={role.voice} limit={600} onChange={(voice) => change({ ...role, voice })} />
+      <StoryField label="当前目标" value={role.goal} limit={600} onChange={(goal) => change({ ...role, goal })} />
+    </details>
+  </>;
+}
+
+function PlayerFields({ player, change }: { player: Story["player"]; change: (player: Story["player"]) => void }) {
+  return <>
+    <StoryField label="我的角色姓名" value={player.name} limit={50} onChange={(name) => change({ ...player, name })} />
+    <StoryField label="身份和背景" multiline value={player.background} limit={2400} onChange={(background) => change({ ...player, background })} />
+  </>;
+}
+
+function PlotFields({ story, change }: { story: Story; change: (story: Story) => void }) {
+  return <>
+    <StoryField label="剧本名" value={story.title} limit={60} onChange={(title) => change({ ...story, title })} />
+    <StoryField label="与主角的关系" value={story.player.relationship} limit={800} onChange={(relationship) => change({
+      ...story, player: { ...story.player, relationship },
+    })} />
+    <StoryField label="开场设定" multiline value={story.opening} limit={3000} onChange={(opening) => change({ ...story, opening })} />
+    <label className="flex items-center justify-between gap-2 text-sm">
+      叙事视角
+      <select className="rounded-xl border border-line bg-chip px-3 py-2 text-sm" value={story.perspective}
+        onChange={(event) => change({ ...story, perspective: event.target.value === "third" ? "third" : "first" })}>
+        <option value="first">第一人称</option><option value="third">第三人称</option>
+      </select>
     </label>
-  );
+    <div className="flex items-center justify-between gap-2 text-sm">允许 AI 扮演配角
+      <KSwitch label="允许 AI 扮演配角" checked={story.supportingCast} onChange={(supportingCast) => change({ ...story, supportingCast })} />
+    </div>
+    <div className="flex items-center justify-between gap-2 text-sm">参考日常记忆
+      <KSwitch label="参考日常记忆" checked={story.readGlobalMemory} onChange={(readGlobalMemory) => change({ ...story, readGlobalMemory })} />
+    </div>
+  </>;
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="space-y-3 rounded-2xl border border-line p-3.5">
-    <h3 className="text-sm font-medium">{title}</h3>
-    {children}
-  </section>;
-}
-
-function StoryEditor({ draft, update, onSave }: {
-  draft: EditorState; update: (next: EditorState) => void; onSave: () => void;
+function DetailRow({ children, icon, meta, onClick }: {
+  children: ReactNode; icon?: ReactNode; meta?: string; onClick: () => void;
 }) {
-  const roles = useApp((state) => state.storyRoles);
-  const { story, role } = draft;
-  const isNew = !useApp((state) => state.stories.some((item) => item.id === story.id));
-  const patchStory = (patch: Partial<Story>) => update({ ...draft, story: { ...story, ...patch } });
-  const patchRole = (patch: Partial<StoryRole>) => update({ ...draft, role: { ...role, ...patch } });
-
-  return (
-    <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); onSave(); }}>
-      <StoryField label="剧本名" required value={story.title} limit={60} onChange={(title) => patchStory({ title })} />
-      <Section title="主角 · AI 扮演">
-        {isNew && roles.length > 0 && <label className="block space-y-1.5 text-xs font-medium text-muted">
-          <span>选择角色卡</span>
-          <select aria-label="选择角色卡" className={fieldClass} value={roles.some((item) => item.id === role.id) ? role.id : ""} onChange={(event) => {
-            const reused = roles.find((item) => item.id === event.target.value) ?? newRole();
-            const inherited = reused.worldEntries.map((entry) => ({ ...entry }));
-            update({ ...draft, role: reused, story: { ...story, roleId: reused.id, worldEntries: inherited } });
-          }}>
-            <option value="">新建角色卡</option>
-            {roles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>}
-        <StoryField label="主角姓名" required value={role.name} limit={50} onChange={(name) => patchRole({ name })} />
-        <StoryField label="人生背景" multiline value={role.background} limit={4000} onChange={(background) => patchRole({ background })} />
-        <details className="space-y-3">
-          <summary className="cursor-pointer text-sm text-muted">性格、语气与目标</summary>
-          <StoryField label="性格" value={role.personality} limit={600} onChange={(personality) => patchRole({ personality })} />
-          <StoryField label="说话方式" value={role.voice} limit={600} onChange={(voice) => patchRole({ voice })} />
-          <StoryField label="当前目标" value={role.goal} limit={600} onChange={(goal) => patchRole({ goal })} />
-        </details>
-      </Section>
-      <Section title="我的角色">
-        <StoryField label="我的角色姓名" value={story.player.name} limit={50} onChange={(name) => patchStory({ player: { ...story.player, name } })} />
-        <StoryField label="身份和背景" multiline value={story.player.background} limit={2400} onChange={(background) => patchStory({ player: { ...story.player, background } })} />
-        <StoryField label="与主角的关系" value={story.player.relationship} limit={800} onChange={(relationship) => patchStory({ player: { ...story.player, relationship } })} />
-      </Section>
-      <Section title="剧情与设定">
-        <StoryField label="开场设定" multiline value={story.opening} limit={3000} onChange={(opening) => patchStory({ opening })} />
-        <label className="flex items-center justify-between gap-2 text-sm">
-          叙事视角
-          <select className="rounded-xl border border-line bg-chip px-3 py-2 text-sm" value={story.perspective}
-            onChange={(event) => patchStory({ perspective: event.target.value === "third" ? "third" : "first" })}>
-            <option value="first">第一人称</option><option value="third">第三人称</option>
-          </select>
-        </label>
-        <div className="flex items-center justify-between gap-2 text-sm">允许 AI 扮演配角
-          <KSwitch label="允许 AI 扮演配角" checked={story.supportingCast} onChange={(supportingCast) => patchStory({ supportingCast })} />
-        </div>
-        <div className="flex items-center justify-between gap-2 text-sm">参考日常记忆
-          <KSwitch label="参考日常记忆" checked={story.readGlobalMemory} onChange={(readGlobalMemory) => patchStory({ readGlobalMemory })} />
-        </div>
-      </Section>
-      <Section title="世界书">
-        <StoryWorldEditor entries={story.worldEntries} onChange={(worldEntries) => patchStory({ worldEntries })} />
-        {story.worldEntries.length > 0 && <label className="flex items-center gap-2 text-xs text-muted">
-          <input className="accent-accent" type="checkbox" checked={draft.saveDefaults} onChange={(event) => update({ ...draft, saveDefaults: event.target.checked })} />
-          保存为这张主角卡的默认条目
-        </label>}
-      </Section>
-      <KButton type="submit" variant="primary" className="w-full" disabled={!story.title.trim() || !role.name.trim()}>
-        {isNew ? "保存并进入剧本" : "保存设定"}
-      </KButton>
-    </form>
-  );
+  return <button type="button" className="flex min-h-12 w-full items-center gap-3 text-left text-sm" onClick={onClick}>
+    {icon && <span className="flex shrink-0 items-center text-accent">{icon}</span>}
+    <span className="min-w-0 flex-1">
+      <span className="block truncate font-medium">{children}</span>
+      {meta && <span className="block truncate pt-0.5 text-xs text-muted">{meta}</span>}
+    </span>
+    <ChevronRight size={17} strokeWidth={1.6} className="shrink-0 text-muted" />
+  </button>;
 }
 
-export function StoryPanel({ open, screen, onScreen, onClose, onJump }: {
-  open: boolean; screen: Screen; onScreen: (screen: Screen) => void; onClose: () => void;
+function RoleRow({ side, profile, onAvatar, onEdit }: {
+  side: "ai" | "user";
+  profile: { name: string; avatar?: string };
+  onAvatar: (value: string) => void;
+  onEdit: () => void;
+}) {
+  const label = side === "ai" ? "AI 角色" : "我的角色";
+  return <div className="flex items-center gap-3">
+    <FileButton accept="image/*" ariaLabel={`上传${label}头像`} className="shrink-0"
+      onPick={([file]) => { if (file) readImageFile(file, onAvatar, 384); }}>
+      <Avatar role={side} size={52} profile={profile} />
+      <span aria-hidden="true" className="absolute -bottom-0.5 -right-0.5 grid size-5 place-items-center rounded-full border-2 border-elevated bg-accent text-white">
+        <Plus size={13} />
+      </span>
+    </FileButton>
+    <DetailRow meta={label} onClick={onEdit}>{profile.name || "设置角色"}</DetailRow>
+  </div>;
+}
+
+function NewWindow({ sourceId, onCreate }: {
+  sourceId?: string;
+  onCreate: (title: string, opening: string, sourceId?: string) => void;
+}) {
+  const [title, setTitle] = useState("");
+  const [opening, setOpening] = useState("");
+  const [copy, setCopy] = useState(false);
+  return <form className={formClass} onSubmit={(event) => {
+    event.preventDefault();
+    if (title.trim()) onCreate(title.trim(), opening.trim(), copy ? sourceId : undefined);
+  }}>
+    <StoryField label="窗口名称" limit={40} value={title} onChange={setTitle} />
+    <fieldset className="space-y-2 rounded-2xl border border-line p-3 text-sm">
+      <legend className="px-1 text-xs text-muted">从哪里开始</legend>
+      <label className="flex min-h-10 cursor-pointer items-center gap-2">
+        <input type="radio" name="story-start" className="accent-accent" checked={!copy} onChange={() => setCopy(false)} />
+        用新设定开场
+      </label>
+      <label className="flex min-h-10 cursor-pointer items-center gap-2">
+        <input type="radio" name="story-start" className="accent-accent" checked={copy} onChange={() => setCopy(true)} disabled={!sourceId} />
+        从当前剧情分支
+      </label>
+    </fieldset>
+    {!copy && <StoryField label="这个窗口的开场设定" multiline limit={3000} value={opening} onChange={setOpening} />}
+    <KButton type="submit" variant="primary" disabled={!title.trim()} className="w-full">创建并进入</KButton>
+  </form>;
+}
+
+const titles: Record<Exclude<Screen, "detail">, string> = {
+  list: "剧本", create: "新建剧本", ai: "AI 角色", user: "我的角色", plot: "关系与开场", world: "世界书",
+  books: "共用世界书", memory: "记忆库", summary: "摘要库", writings: "日记与信件", newWindow: "新建窗口",
+};
+
+export function StoryPanel({ initial, onClose, onJump }: {
+  initial: StoryPanelScreen;
+  onClose: () => void;
   onJump: (conversationId: string, messageId: string) => void;
 }) {
-  const current = useApp(activeStory);
   const stories = useApp((state) => state.stories);
   const roles = useApp((state) => state.storyRoles);
   const conversations = useApp((state) => state.conversations);
-  const [draft, setDraft] = useState<EditorState>();
-  const navigate = useNavigate();
-  useDismissable(open, onClose);
+  const activeId = useApp((state) => state.activeId);
+  const active = conversations.find((chat) => chat.id === activeId);
+  const [storyId, setStoryId] = useState(active?.storyId);
+  const [screen, setScreen] = useState<Screen>(initial);
+  const [draft, setDraft] = useState<Draft>();
+  const scroller = useRef<HTMLDivElement>(null);
+  const story = stories.find((item) => item.id === storyId);
+  const role = roles.find((item) => item.id === story?.roleId);
+  const windowId = active?.storyId === storyId ? active?.storyWindow?.id : undefined;
+  const windowTitle = active?.storyId === storyId ? active?.storyWindow?.title ?? "主线" : "主线";
 
-  const edit = (story?: Story) => {
-    const role = roles.find((item) => item.id === story?.roleId);
-    setDraft(story && role ? { story, role, saveDefaults: false } : newEditor());
-    onScreen("edit");
-  };
-  const close = () => { setDraft(undefined); onClose(); };
-  const library = (target: "memory" | "summaries") => {
-    close();
-    if (target === "memory") void navigate({ to: "/memories" });
-    else void navigate({ to: "/play/plugins/$slug", params: { slug: "summaries" } });
-  };
+  function back() {
+    if (screen === "books") setScreen("world");
+    else if (screen === "detail" && initial === "detail") onClose();
+    else if (screen === "detail" || screen === "create") setScreen("list");
+    else if (screen === "list" || screen === "writings" || screen === "newWindow") onClose();
+    else setScreen("detail");
+  }
+  const backRef = useRef(back);
+  backRef.current = back;
+  useEffect(() => pushDismiss(() => backRef.current()), [screen]);
+  useEffect(() => { scroller.current?.scrollTo(0, 0); }, [screen]);
 
-  function save() {
-    if (!draft?.role.name.trim() || !draft.story.title.trim()) return;
-    const role = { ...draft.role, name: draft.role.name.trim(),
-      worldEntries: draft.saveDefaults ? draft.story.worldEntries.map((entry) => ({ ...entry })) : draft.role.worldEntries };
-    const story = { ...draft.story, roleId: role.id, title: draft.story.title.trim() };
-    useApp.setState((state) => ({
-      storyRoles: [...state.storyRoles.filter((item) => item.id !== role.id), role],
-      stories: state.stories.some((item) => item.id === story.id)
-        ? state.stories.map((item) => item.id === story.id ? { ...story, memories: item.memories } : item)
-        : [...state.stories, story],
-    }));
-    if (current?.id !== story.id) useApp.getState().enterStory(story.id);
-    close();
+  function patchStory(id: string, patch: Partial<Story>) {
+    useApp.setState((state) => ({ stories: state.stories.map((item) => item.id === id ? { ...item, ...patch } : item) }));
   }
 
-  const manuscript = screen === "writings" && current
-    ? conversations.filter((chat) => chat.storyId === current.id).flatMap((chat) => chat.messages.flatMap((message) =>
-      (message.storyWritings ?? []).map((note, index) => ({ note, index, chat, message })))).sort((a, b) => b.message.createdAt - a.message.createdAt) : [];
+  function patchRole(id: string, patch: Partial<StoryRole>) {
+    useApp.setState((state) => ({ storyRoles: state.storyRoles.map((item) => item.id === id ? { ...item, ...patch } : item) }));
+  }
 
-  return (
-    <Dialog.Root open={open} onOpenChange={(value) => { if (!value) close(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[190] bg-black/45" />
-        <Dialog.Content className="fixed inset-x-0 bottom-0 z-[191] mx-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col rounded-t-[28px] border border-line bg-elevated text-fg shadow-xl sm:bottom-[8vh] sm:rounded-[28px]">
-          <div className="flex shrink-0 items-center gap-2 px-5 pb-2 pt-4">
-            <Dialog.Title className="min-w-0 flex-1 truncate font-serif text-xl">
-              {screen === "edit" ? "角色卡与剧本" : screen === "writings" ? "日记与信件" : "切换剧本"}
-            </Dialog.Title>
-            {screen === "edit" && <button type="button" className={shortAction} onClick={() => { setDraft(undefined); onScreen("list"); }}>返回列表</button>}
-            <Dialog.Close aria-label="关闭剧本面板" className="grid size-10 shrink-0 place-items-center rounded-full bg-chip">
-              <X size={19} strokeWidth={1.6} />
-            </Dialog.Close>
-          </div>
-          <Dialog.Description className="sr-only">管理剧本、角色卡和剧情资料</Dialog.Description>
-          <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2">
-            {screen === "edit" && draft && <StoryEditor draft={draft} update={setDraft} onSave={save} />}
-            {screen === "list" && <>
-              <button type="button" className="flex min-h-12 w-full items-center gap-3 rounded-2xl bg-chip px-4 text-left text-sm"
-                onClick={() => { useApp.getState().enterDailyChat(); close(); }}>
-                <MessageCircle size={18} strokeWidth={1.6} />日常聊天
-                {!current && <Check size={17} className="ml-auto text-accent" />}
-              </button>
-              <div className="space-y-2">
-                {stories.map((story) => {
-                  const role = roles.find((item) => item.id === story.roleId);
-                  const selected = current?.id === story.id;
-                  return <article key={story.id} className={cn("flex items-center gap-1 rounded-2xl border border-line pr-1", selected && "bg-chip")}>
-                    <button type="button" className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-3 text-left" onClick={() => {
-                      useApp.getState().enterStory(story.id); close();
-                    }}>
-                      <BookOpen size={18} strokeWidth={1.6} className="shrink-0 text-accent" />
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">{story.title}</span>
-                        {role && <span className="block truncate text-xs text-muted">{role.name}</span>}
-                      </span>
-                      {selected && <Check size={16} className="ml-auto shrink-0 text-accent" />}
-                    </button>
-                    <button type="button" className={shortAction} aria-label={`编辑 ${story.title}`} onClick={() => edit(story)}><Pencil size={15} />编辑</button>
-                  </article>;
-                })}
+  function saveDraft() {
+    if (!draft) return;
+    const title = draft.story.title.trim();
+    const name = draft.role.name.trim();
+    if (screen === "create" && title && name) {
+      useApp.setState((state) => ({
+        stories: [...state.stories, { ...draft.story, title, roleId: draft.role.id }],
+        storyRoles: state.storyRoles.some((item) => item.id === draft.role.id)
+          ? state.storyRoles.map((item) => item.id === draft.role.id ? { ...draft.role, name } : item)
+          : [...state.storyRoles, { ...draft.role, name }],
+      }));
+      setStoryId(draft.story.id);
+    } else if (screen === "ai" && name) patchRole(draft.role.id, { ...draft.role, name });
+    else if (screen === "user") patchStory(draft.story.id, { player: draft.story.player });
+    else if (screen === "plot" && title) {
+      const { opening, perspective, supportingCast, readGlobalMemory, player } = draft.story;
+      patchStory(draft.story.id, { title, opening, perspective, supportingCast, readGlobalMemory, player });
+    } else return;
+    setDraft(undefined);
+    setScreen("detail");
+  }
+
+  const manuscript = screen === "writings" && story
+    ? conversations.filter((chat) => inStoryWindow(chat, story.id, windowId)).flatMap((chat) => chat.messages.flatMap((message) =>
+      (message.storyWritings ?? []).map((note, index) => ({ note, index, chat, message })))).sort((a, b) => b.message.createdAt - a.message.createdAt)
+    : [];
+  const heading = screen === "detail" ? story?.title ?? "剧本设置" : titles[screen];
+  const full = !["list", "writings", "newWindow"].includes(screen);
+  const backVisible = full;
+
+  return <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog.Portal>
+      <Dialog.Overlay className="fixed inset-0 z-[190] bg-black/35" />
+      <Dialog.Content className={cn(
+        "story-panel fixed inset-x-0 bottom-0 z-[191] mx-auto flex max-h-[calc(100dvh-var(--safe-top,0px)-1rem)] w-full max-w-lg flex-col rounded-t-[26px] border border-line bg-elevated text-fg shadow-xl sm:bottom-[6vh] sm:max-h-[88dvh] sm:rounded-[26px]",
+        full && "h-[calc(100dvh-var(--safe-top,0px)-1rem)] sm:h-[88dvh]",
+      )} onEscapeKeyDown={(event) => { event.preventDefault(); back(); }}>
+        <div className="grid shrink-0 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-1 border-b border-line px-4 py-2">
+          {backVisible ? <button type="button" aria-label={screen === "detail" && initial === "detail" ? "返回剧情" : screen === "detail" || screen === "create" ? "返回剧本列表" : screen === "books" ? "返回世界书选择" : "返回剧本设置"}
+            className="grid size-11 place-items-center rounded-full hover:bg-chip" onClick={back}><ArrowLeft size={21} strokeWidth={1.6} /></button> : <span />}
+          <Dialog.Title className="truncate text-center font-serif text-xl font-semibold">{heading}</Dialog.Title>
+          <Dialog.Close aria-label="关闭剧本面板" className="grid size-11 place-items-center rounded-full hover:bg-chip"><X size={19} strokeWidth={1.6} /></Dialog.Close>
+        </div>
+        <Dialog.Description className="sr-only">剧本与角色资料</Dialog.Description>
+        <div ref={scroller} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {screen === "list" && <>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className={smallAction} onClick={() => {
+                if (active?.storyId) { useApp.getState().enterDailyChat(); onClose(); }
+                else if (stories[0]) {
+                  const recent = conversations.find((chat) => chat.storyId && stories.some((item) => item.id === chat.storyId));
+                  if (recent) { useApp.getState().setActive(recent.id); onClose(); }
+                  else { setStoryId(stories[0].id); setScreen("detail"); }
+                }
+                else { setDraft(newDraft()); setScreen("create"); }
+              }}>{active?.storyId ? "切换到日常" : "切换模式"}</button>
+              <button type="button" className={smallAction} onClick={() => { setDraft(newDraft()); setScreen("create"); }}><Plus size={16} />新建剧本</button>
+            </div>
+            <div className="divide-y divide-line">
+              {stories.map((entry) => {
+                const protagonist = roles.find((item) => item.id === entry.roleId);
+                const main = latestStoryChapter(conversations.filter((chat) => inStoryWindow(chat, entry.id)));
+                const selected = active?.storyId === entry.id;
+                return <button key={entry.id} type="button" className="flex min-h-[4.25rem] w-full items-center gap-3 py-2 text-left"
+                  onClick={() => { setStoryId(entry.id); setScreen("detail"); }}>
+                  <Avatar role="ai" size={42} profile={protagonist} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{entry.title}</span>
+                    <span className="block truncate pt-0.5 text-xs text-muted">{[protagonist?.name, main?.title].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  {selected && <Check size={17} className="shrink-0 text-accent" aria-label="当前剧本" />}
+                  <ChevronRight size={17} className="shrink-0 text-muted" />
+                </button>;
+              })}
+              {!stories.length && <p className="py-7 text-center text-sm text-muted">还没有剧本。</p>}
+            </div>
+          </>}
+          {screen === "detail" && story && role && <>
+            <div className="divide-y divide-line">
+              {(["ai", "user"] as const).map((side) => <section key={side} className="space-y-2 py-3 first:pt-0">
+                <RoleRow side={side} profile={side === "ai" ? role : story.player}
+                  onAvatar={(avatar) => side === "ai" ? patchRole(role.id, { avatar }) : useApp.setState((state) => ({
+                    stories: state.stories.map((item) => item.id === story.id ? { ...item, player: { ...item.player, avatar } } : item),
+                  }))}
+                  onEdit={() => { setDraft({ story, role }); setScreen(side); }} />
+                <MessageStylePicker label={side === "ai" ? "AI 气泡样式" : "我的气泡样式"} value={story.messageStyles?.[side]}
+                  onChange={(value) => patchStory(story.id, { messageStyles: { ...story.messageStyles, [side]: value } })} />
+              </section>)}
+              <DetailRow onClick={() => { setDraft({ story, role }); setScreen("plot"); }}>关系与开场</DetailRow>
+            </div>
+            <section>
+              <h3 className="pb-1 font-serif text-[17px] font-semibold">本剧本资料</h3>
+              <div className="divide-y divide-line border-b border-line">
+                <DetailRow icon={<BookOpen size={18} strokeWidth={1.6} />} onClick={() => setScreen("world")}>世界书</DetailRow>
+                <DetailRow icon={<Layers size={18} strokeWidth={1.6} />} onClick={() => setScreen("memory")}>记忆库</DetailRow>
+                <DetailRow icon={<FileText size={18} strokeWidth={1.6} />} onClick={() => setScreen("summary")}>摘要库</DetailRow>
               </div>
-              <button type="button" className={cn(lightButton, "w-full")} onClick={() => edit()}><Plus size={17} />新建剧本</button>
-              {current && <div className="flex flex-wrap gap-2 border-t border-line pt-3">
-                <button type="button" className={lightButton} onClick={() => { useApp.getState().newChat({ storyId: current.id }); close(); }}>续下一章</button>
-                <button type="button" className={lightButton} onClick={() => library("memory")}>记忆库</button>
-                <button type="button" className={lightButton} onClick={() => library("summaries")}>摘要库</button>
-                <button type="button" className={lightButton} onClick={() => onScreen("writings")}>日记与信件</button>
-              </div>}
-            </>}
-            {screen === "writings" && <>
-              <p className="text-xs text-muted">{current?.title}</p>
-              {!manuscript.length && <p className="py-8 text-center text-sm text-muted">这本剧里还没有日记或信。</p>}
-              {manuscript.map(({ note, index, chat, message }) =>
-                <StoryWritingCard key={`${message.id}-${index}`} note={note} chapter={chat.title}
-                  jump={() => { close(); onJump(chat.id, message.id); }} />)}
-              <button type="button" className={lightButton} onClick={() => onScreen("list")}>返回剧本列表</button>
-            </>}
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
+            </section>
+          </>}
+          {draft && (screen === "create" || screen === "ai" || screen === "user" || screen === "plot") &&
+            <form className={formClass} onSubmit={(event) => { event.preventDefault(); saveDraft(); }}>
+              {screen === "create" && <>
+                <StoryField label="剧本名" value={draft.story.title} limit={60} onChange={(title) => setDraft({ ...draft, story: { ...draft.story, title } })} />
+                {roles.length > 0 && <label className="block space-y-1.5 text-xs font-medium text-muted">
+                  <span>选择角色卡</span>
+                  <select aria-label="选择角色卡" className={fieldClass} value={roles.some((item) => item.id === draft.role.id) ? draft.role.id : ""}
+                    onChange={(event) => {
+                      const picked = roles.find((item) => item.id === event.target.value) ?? emptyRole();
+                      const bookId = `role-${picked.id}`;
+                      const hasBook = useApp.getState().storyWorldBooks.some((book) => book.id === bookId);
+                      setDraft({ role: picked, story: {
+                        ...draft.story, roleId: picked.id, worldSelection: hasBook ? [{ bookId }] : [],
+                      } });
+                    }}>
+                    <option value="">新建角色卡</option>
+                    {roles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </label>}
+              </>}
+              {(screen === "ai" || screen === "create") && <RoleFields role={draft.role} change={(next) => setDraft({ ...draft, role: next })} />}
+              {(screen === "user" || screen === "create") && <PlayerFields player={draft.story.player}
+                change={(player) => setDraft({ ...draft, story: { ...draft.story, player } })} />}
+              {screen === "plot" && <PlotFields story={draft.story} change={(next) => setDraft({ ...draft, story: next })} />}
+              <KButton type="submit" variant="primary" className="w-full"
+                disabled={(screen === "ai" || screen === "create") && !draft.role.name.trim()
+                  || (screen === "plot" || screen === "create") && !draft.story.title.trim()}>保存</KButton>
+            </form>}
+          {screen === "world" && story && <StoryWorldSelection value={story.worldSelection ?? []}
+            onChange={(worldSelection) => patchStory(story.id, { worldSelection })} onManage={() => setScreen("books")} />}
+          {screen === "books" && <><SharedStoryWorldBooks /><Handbook story /></>}
+          {(screen === "memory" || screen === "summary" || screen === "writings") && story &&
+            <p className="text-xs text-muted">{story.title} · {windowTitle}</p>}
+          {screen === "memory" && story && <StoryMemoryLibrary story={story} windowId={windowId} />}
+          {screen === "summary" && story && <SummaryList scope={{ storyId: story.id, windowId }} />}
+          {screen === "newWindow" && story && <NewWindow sourceId={active?.storyId === story.id ? active.id : undefined}
+            onCreate={(title, opening, sourceId) => {
+              useApp.getState().newChat({ storyId: story.id, branch: {
+                window: { id: uid("plot"), title, opening: sourceId ? active?.storyWindow?.opening : opening || undefined }, sourceId,
+              } });
+              onClose();
+            }} />}
+          {screen === "writings" && <>
+            {!manuscript.length && <p className="py-8 text-center text-sm text-muted">这个窗口还没有日记或信。</p>}
+            {manuscript.map(({ note, index, chat, message }) =>
+              <StoryWritingCard key={`${message.id}-${index}`} note={note} chapter={chat.title}
+                jump={() => { onClose(); onJump(chat.id, message.id); }} />)}
+          </>}
+        </div>
+        {screen === "detail" && story && <div className="shrink-0 px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <button type="button" className="min-h-12 w-full rounded-full bg-[color-mix(in_oklab,var(--k-accent)_80%,var(--k-fg))] text-sm font-semibold text-white"
+            onClick={() => { useApp.getState().enterStory(story.id, windowId); onClose(); }}>继续剧情</button>
+        </div>}
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>;
 }
 
 export function StoryWritingCard({ note, chapter, jump }: { note: StoryWriting; chapter?: string; jump?: () => void }) {
@@ -243,5 +371,3 @@ export function StoryWritingCard({ note, chapter, jump }: { note: StoryWriting; 
     </details>
   );
 }
-
-export type { Screen as StoryPanelScreen };

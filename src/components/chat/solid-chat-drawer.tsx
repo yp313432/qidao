@@ -6,7 +6,7 @@ import { Avatar } from "@/components/shared/avatar";
 import { useDismissable } from "@/lib/dismiss-stack";
 import { splashMotionEnabled } from "@/lib/splash-gate";
 import { useApp } from "@/lib/store";
-import { activeStory, inConversationScope } from "@/lib/story";
+import { activeStory, inConversationScope, inStoryWindow } from "@/lib/story";
 import { formatDay } from "@/lib/utils";
 import { SolidChatRipple } from "./solid-chat-ripple";
 
@@ -186,8 +186,9 @@ function ConversationPage({
 }) {
   const conversations = useApp((s) => s.conversations);
   const activeId = useApp((s) => s.activeId);
+  const windowId = conversations.find((chat) => chat.id === activeId)?.storyWindow?.id;
   const story = useApp(activeStory);
-  const rows = conversations.filter((c) => inConversationScope(c, story?.id))
+  const rows = conversations.filter((c) => story ? inStoryWindow(c, story.id, windowId) : inConversationScope(c))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
   const [replay, setReplay] = useState(0);
   const current = pressed ?? activeId;

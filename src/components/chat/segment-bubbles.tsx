@@ -5,13 +5,14 @@ import { useApp } from "@/lib/store";
 import { BubbleDelivery, typingDelay } from "@/lib/segment";
 
 type Props = {
+  plain?: boolean;
   parts: string[]; liveTail?: boolean; delay?: number; fresh: boolean; deliveryKey?: string;
   cleanPart: (raw: string) => string; cleanTail: (raw: string) => string;
   press?: (raw: string) => Record<string, unknown>;
   hideIfEmpty?: (el: HTMLDivElement | null) => void;
 };
 const seen = new Set<string>();
-export function SegmentBubbles({ parts, liveTail = false, delay, fresh, deliveryKey, cleanPart, press, hideIfEmpty }: Props) {
+export function SegmentBubbles({ plain, parts, liveTail = false, delay, fresh, deliveryKey, cleanPart, press, hideIfEmpty }: Props) {
   const smart = useApp((s) => s.settings.segmentSmartDelay !== false);
   const pacing = useApp((s) => s.settings.segmentPacing !== false);
   const charDelayMs = useApp((s) => s.settings.segmentCharDelayMs ?? 60);
@@ -41,9 +42,9 @@ export function SegmentBubbles({ parts, liveTail = false, delay, fresh, delivery
   return <div className="space-y-1.5">
     {shown.map((part, index) => <div key={index} ref={hideIfEmpty}
       {...(!press ? {} : press(part) as HTMLAttributes<HTMLDivElement>)} data-role="ai"
-      className={cn("k-bubble w-max min-w-0 max-w-full select-none [-webkit-touch-callout:none] [touch-action:manipulation]", animate.current && "bubble-in")}>
+      className={cn("k-bubble w-max min-w-0 max-w-full select-none [-webkit-touch-callout:none] [touch-action:manipulation]", plain && "k-bubble--plain", animate.current && "bubble-in")}>
       <Markdown text={part} />
     </div>)}
-    {pending && <p className="k-bubble k-bubble--ghost text-subtle" role="status">正在输入…</p>}
+    {pending && <p className={cn("k-bubble k-bubble--ghost text-subtle", plain && "k-bubble--plain")} role="status">正在输入…</p>}
   </div>;
 }

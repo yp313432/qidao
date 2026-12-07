@@ -1,5 +1,6 @@
 import { ChatCrab } from "@/components/chat/chat-crab";
 import { StoryPanel, StoryWritingCard, type StoryPanelScreen } from "@/components/story/story-panel";
+import { StoryWindowMenu } from "@/components/story/story-window-menu";
 import { activeStory } from "@/lib/story";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -458,7 +459,9 @@ export function ChatView() {
   const activeId = useApp((s) => s.activeId);
   const settings = useApp((s) => s.settings);
   const story = useApp(activeStory);
-  const roleName = useApp((s) => s.storyRoles.find((role) => role.id === story?.roleId)?.name);
+  const storyRole = useApp((s) => s.storyRoles.find((role) => role.id === story?.roleId));
+  const aiPlain = (story ? story.messageStyles?.ai : settings.aiMessageStyle) === "plain";
+  const userPlain = (story ? story.messageStyles?.user : settings.userMessageStyle) === "plain";
   const [storyPanel, setStoryPanel] = useState<StoryPanelScreen | null>(null);
   const [sceneJump, setSceneJump] = useState<{ chat: string; message: string }>();
   const [drawerPage, setDrawerPage] = useState<DrawerPage | null>(null);
@@ -531,7 +534,7 @@ export function ChatView() {
     () => (conv?.messages ?? []).filter((x) => x.role === "user").map((x) => x.content).join("\n"),
     [conv?.messages],
   );
-  const aiName = roleName ?? resolveAiName(settings.aiName);
+  const aiName = storyRole?.name ?? resolveAiName(settings.aiName);
   const hydrated = useApp((s) => s.hydrated);
   /** 他现在醒着还是打盹（只由 lib/awake.ts 写）—— 用户 m10324 要能一眼看到 */
   const awakeState = useApp((s) => s.awakeState);
@@ -874,7 +877,8 @@ export function ChatView() {
           <Menu className="size-6" strokeWidth={1.6} />
         </button>
 
-        {story && <span className="min-w-0 flex-1 truncate text-sm font-medium" title={story.title}>{story.title}<span className="text-xs text-muted"> · 第 {conv?.chapter ?? 1} 章</span></span>}
+        {story && conv && <StoryWindowMenu story={story} conversation={conv} onSettings={() => setStoryPanel("detail")}
+          onNew={() => setStoryPanel("newWindow")} />}
         {!story && !solidPaper && hasWire && (
           <Ticker className="min-w-0 flex-1 px-1" prefix={`${aiName} 知道`} text={wireText} />
         )}
@@ -1088,11 +1092,11 @@ export function ChatView() {
                               <span className="text-[13px] font-medium text-fg">
                                 {story ? story.player.name || "我的角色" : settings.displayName}
                               </span>
-                              <Avatar role="user" size={26} />
+                              <Avatar role="user" size={26} profile={story?.player} />
                             </>
                           ) : (
                             <>
-                              <Avatar role="ai" size={26} />
+                              <Avatar role="ai" size={26} profile={storyRole} />
                               <span className="text-[13px] font-medium text-fg">{aiName}</span>
                               {/*
                             「他这会儿在干什么」（用户 m04513 选的方案 B）：
@@ -1214,6 +1218,7 @@ export function ChatView() {
                                         key={a.id}
                                         att={a}
                                         mine
+                                        plain={userPlain}
                                         convId={conv!.id}
                                         msgId={m.id}
                                       />
@@ -1225,12 +1230,8 @@ export function ChatView() {
                                     {...quotePress(m.id, body)}
                                     data-role="me"
                                     className={cn(
-                                      /* 换壳（2026-11-07 阶段 3）：气泡本体交给 .k-bubble，
-                                     纯色模式下它就是"收敛浮签"（斜 0.4° + 胶带 + 衬线字），
-                                     磨砂/液态还是平面气泡 —— 两套视觉由材质变量决定，这里不判断材质。
-                                     留在外面的只有布局：w-max（宽度跟着文字走，用户点名要的）、
-                                     space-y（气泡内多段的间距）、长按与选区的手感。 */
                                       "k-bubble w-max min-w-0 max-w-full select-none [-webkit-touch-callout:none] [touch-action:manipulation] space-y-1.5",
+                                      userPlain && "k-bubble--plain",
                                       pics.length > 0 && "mt-1",
                                     )}
                                   >
@@ -1274,6 +1275,7 @@ export function ChatView() {
                                     <VoiceBubble
                                       key={a.id}
                                       att={a}
+                                      plain={aiPlain}
                                       convId={conv!.id}
                                       msgId={m.id}
                                     />
@@ -1382,6 +1384,7 @@ export function ChatView() {
                               if (shownParts?.length && shownParts.some((p) => hasRenderedText(cleanPartForRender(p)))) {
                                 return (
                                   <SegmentBubbles
+                                    plain={aiPlain}
                                     parts={shownParts}
                                     deliveryKey={m.id} liveTail={Boolean(live)}
                                     delay={delay}
@@ -1403,6 +1406,7 @@ export function ChatView() {
                                   className={cn(
                                     /* 换壳（阶段 3）：流式那条同壳，只是多一个段间距 */
                                     "k-bubble w-max min-w-0 max-w-full select-none [-webkit-touch-callout:none] [touch-action:manipulation] space-y-1.5",
+                                    aiPlain && "k-bubble--plain",
                                   )}
                                 >
                                   {/*
@@ -1424,7 +1428,7 @@ export function ChatView() {
                                 </div>
                               ) : pendingPlaceholder ? (
                                 /* 占位气泡：虚线纸签（.k-bubble--ghost 只把底和影去掉、线变虚） */
-                                <p className="k-bubble k-bubble--ghost">正在写回复…</p>
+                                <p className={cn("k-bubble k-bubble--ghost", aiPlain && "k-bubble--plain")}>正在写回复…</p>
                               ) : null;
                             })()}
                             {pages.map((page) => <HtmlPreviewButton key={page.index} source={page.content} title={page.title} />)}
@@ -1777,8 +1781,8 @@ export function ChatView() {
         )}
 
       {copyMessage && <CopyMessageSheet message={copyMessage} onClose={() => setCopyMessage(null)} />}
-      <StoryPanel open={storyPanel !== null} screen={storyPanel ?? "list"} onScreen={setStoryPanel} onClose={() => setStoryPanel(null)}
-        onJump={(chat, message) => { useApp.getState().setActive(chat); setSceneJump({ chat, message }); }} />
+      {storyPanel && <StoryPanel initial={storyPanel} onClose={() => setStoryPanel(null)}
+        onJump={(chat, message) => { useApp.getState().setActive(chat); setSceneJump({ chat, message }); }} />}
       {summarySources && summarySources.conversationId === conv?.id && <SummarySourceDeck ids={summarySources.ids} trigger={summarySources.trigger} onClose={() => setSummarySources(null)} />}
 
       {/*
@@ -1807,9 +1811,10 @@ export function ChatView() {
             </div>
           )}
           <Composer
-            key={story?.id ?? "daily"}
+            key={story ? conv?.storyWindow?.id ?? story.id : "daily"}
             storyId={story?.id}
-            roleName={roleName}
+            storyWindowId={conv?.storyWindow?.id}
+            roleName={storyRole?.name}
             onSend={(text, atts) => {
               /**
                * **正在「修改这一条」**（用户 m01893：只留一个输入框，改完点发送就行）。
@@ -1912,11 +1917,13 @@ export function ChatView() {
 function VoiceBubble({
   att,
   mine,
+  plain,
   convId,
   msgId,
 }: {
   att: Attachment;
   mine?: boolean;
+  plain?: boolean;
   convId?: string;
   msgId?: string;
 }) {
@@ -2069,6 +2076,7 @@ function VoiceBubble({
           /* 换壳（阶段 3）：语音气泡也走 .k-bubble。它不挂在 .k-msg 里，
              所以自己带 data-role，纯色下的左右圆角/纸色/胶带仍由材质变量决定。 */
           "k-bubble flex select-none items-center gap-2 [-webkit-touch-callout:none] [touch-action:manipulation]",
+          plain && "k-bubble--plain",
           gone && "opacity-60",
         )}
       >

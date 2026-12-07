@@ -1,4 +1,4 @@
-import type { Conversation, Story, StoryRole, StoryWriting } from "./types";
+import type { Conversation, Story, StoryRole, StoryWorldBook, StoryWriting } from "./types";
 
 export function activeStory(state: { conversations: Conversation[]; activeId: string | null; stories: Story[] }) {
   const id = state.conversations.find((chat) => chat.id === state.activeId)?.storyId;
@@ -7,6 +7,46 @@ export function activeStory(state: { conversations: Conversation[]; activeId: st
 
 export function inConversationScope(chat: Conversation, storyId?: string) {
   return !chat.incognito && chat.storyId === storyId;
+}
+
+export function inStoryWindow(chat: Conversation, storyId: string, windowId?: string) {
+  return inConversationScope(chat, storyId) && chat.storyWindow?.id === windowId;
+}
+
+export function latestStoryChapter(chats: Conversation[]) {
+  return chats.reduce<Conversation | undefined>((latest, chat) =>
+    !latest || (chat.chapter ?? 0) > (latest.chapter ?? 0) ? chat : latest, undefined);
+}
+
+export function storyWorldEntries(story: Story, books: StoryWorldBook[]) {
+  if (!story.worldSelection) return story.worldEntries;
+  return story.worldSelection.flatMap(({ bookId, entryIds }) => {
+    const entries = books.find((book) => book.id === bookId)?.entries ?? [];
+    return entryIds === undefined ? entries : entries.filter((entry) => entryIds.includes(entry.id));
+  });
+}
+
+export function migrateStoryWorldBooks(stories: Story[], roles: StoryRole[], books: StoryWorldBook[]) {
+  const storyWorldBooks = [...books];
+  function retainBook(id: string, title: string, entries: StoryWorldBook["entries"]) {
+    if (!storyWorldBooks.some((book) => book.id === id)) storyWorldBooks.push({ id, title, entries });
+  }
+  for (const role of roles) {
+    if (role.worldEntries.length) retainBook(`role-${role.id}`, role.name, role.worldEntries);
+  }
+  return {
+    storyRoles: roles.map((role) => role.worldEntries.length ? { ...role, worldEntries: [] } : role),
+    stories: stories.map((story) => {
+      if (story.worldSelection) return story;
+      if (!story.worldEntries.length) return { ...story, worldSelection: [] };
+      const defaultBook = storyWorldBooks.find((book) => book.id === `role-${story.roleId}`);
+      const matchesDefault = defaultBook && JSON.stringify(defaultBook.entries) === JSON.stringify(story.worldEntries);
+      const id = matchesDefault ? defaultBook.id : `story-${story.id}`;
+      retainBook(id, story.title, story.worldEntries);
+      return { ...story, worldEntries: [], worldSelection: [{ bookId: id }] };
+    }),
+    storyWorldBooks,
+  };
 }
 
 export function dailyConversation(state: { conversations: Conversation[]; activeId: string | null; lastDailyChatId: string | null }) {
@@ -42,7 +82,7 @@ export function continuationText(continuation: Conversation["continuation"]) {
   ].filter(Boolean).join("\n\n");
 }
 
-export function storyInstruction(story: Story, role: StoryRole) {
+export function storyInstruction(story: Story, role: StoryRole, windowOpening?: string) {
   return [
     `正在演绎《${story.title}》。你扮演 ${role.name}，用户扮演 ${story.player.name || "自己的角色"}。`,
     role.background && `主角背景：${role.background}`,
@@ -51,7 +91,7 @@ export function storyInstruction(story: Story, role: StoryRole) {
     role.goal && `主角目标：${role.goal}`,
     story.player.background && `玩家角色：${story.player.background}`,
     story.player.relationship && `双方关系：${story.player.relationship}`,
-    story.opening && `开场设定：${story.opening}`,
+    (windowOpening ?? story.opening) && `开场设定：${windowOpening ?? story.opening}`,
     `用${story.perspective === "first" ? "第一" : "第三"}人称叙事。${story.supportingCast ? "可以描写环境和扮演必要的配角。" : "只扮演主角，环境描写适量。"}用户决定自己的行动、台词和内心。根据已有进展续演，开场设定只在故事起点使用。`,
     '故事中的日记或信件用单独的 story-note 围栏代码块，内容是 JSON {"kind":"diary 或 letter","title":"标题","author":"写的人","body":"完整正文"}。在这轮展示它时才输出。',
     '只有出现值得长期记住的新剧情事实时，可用 story-memory 围栏代码块，内容是 JSON 字符串数组，每项一条事实。把设定、推测和事实区别开。',

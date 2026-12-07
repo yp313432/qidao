@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from "react";
 
 const GLASS_OVERSCAN_PX = 400;
-const bubbleSelector = ".k-bubble:not(.k-bubble--ghost)";
+const bubbleSelector = ".k-bubble:not(.k-bubble--ghost, .k-bubble--plain)";
 const culled = "data-glass-culled";
 
 /** 提前恢复即将进屏的气泡，只跳过远离视口的背景采样。 */

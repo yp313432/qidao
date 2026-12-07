@@ -174,6 +174,7 @@ export const SETTINGS_SMALL_KEYS = [
   "lastDailyChatId",
   "stories",
   "storyRoles",
+  "storyWorldBooks",
   "currentEmbedId",
   "customWords",
   "musicEmbeds",

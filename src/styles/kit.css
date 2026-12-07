@@ -872,6 +872,22 @@
   color: var(--k-bubble-me-fg);
 }
 
+.k-msg[data-role="me"] .k-bubble--plain,
+.k-bubble.k-bubble--plain {
+  padding: 0.15em 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.k-bubble--plain::after {
+  content: none;
+}
+
 /* 气泡里的段落与列表：把浏览器默认外边距收干净，段落间距由变量给 */
 .k-bubble p {
   margin: 0;

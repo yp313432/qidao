@@ -21,7 +21,7 @@ import { Avatar } from "@/components/shared/avatar";
 import { useDismissable } from "@/lib/dismiss-stack";
 import { isSolid } from "@/lib/material";
 import { useApp } from "@/lib/store";
-import { activeStory, inConversationScope } from "@/lib/story";
+import { activeStory, inConversationScope, inStoryWindow } from "@/lib/story";
 import { cn } from "@/lib/utils";
 import { SolidChatDrawer, type DrawerPage } from "./solid-chat-drawer";
 
@@ -69,6 +69,7 @@ export function ChatDrawer({
   const conversations = useApp((s) => s.conversations);
   const story = useApp(activeStory);
   const activeId = useApp((s) => s.activeId);
+  const windowId = conversations.find((chat) => chat.id === activeId)?.storyWindow?.id;
   const settings = useApp((s) => s.settings);
 
   const liquid = !isSolid(settings);
@@ -160,11 +161,11 @@ export function ChatDrawer({
         </div>
 
         <ul className="relative z-10 min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pt-1 lq-conv-list">
-          {conversations.filter((c) => inConversationScope(c, story?.id)).length === 0 && (
+          {conversations.filter((c) => story ? inStoryWindow(c, story.id, windowId) : inConversationScope(c)).length === 0 && (
             <li className="px-3 py-8 text-center text-sm text-muted">还没有保存的对话</li>
           )}
           {conversations
-            .filter((c) => inConversationScope(c, story?.id))
+            .filter((c) => story ? inStoryWindow(c, story.id, windowId) : inConversationScope(c))
             .slice()
             .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt)
             .map((c) => (

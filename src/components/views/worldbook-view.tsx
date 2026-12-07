@@ -12,24 +12,9 @@ import type { WorldEntry } from "@/lib/types";
 import { useActivity } from "@/lib/use-activity";
 import { useScrollMemory } from "@/lib/ux";
 import { cn } from "@/lib/utils";
-import { activeStory } from "@/lib/story";
-import { StoryWorldEditor } from "@/components/story/story-world";
+import { SharedStoryWorldBooks } from "@/components/story/story-world";
 
 export function WorldbookView() {
-  const story = useApp(activeStory);
-  if (!story) return <DailyWorldbookView />;
-  return <section className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-above-nav">
-    <PageHeader title={`${story.title} · 世界书`} />
-    <div className="k-list px-4 pt-2">
-      <Handbook story />
-      <StoryWorldEditor entries={story.worldEntries} onChange={(worldEntries) =>
-        useApp.setState((state) => ({ stories: state.stories.map((item) => item.id === story.id ? { ...item, worldEntries } : item) }))}
-        key={story.id} />
-    </div>
-  </section>;
-}
-
-function DailyWorldbookView() {
   useActivity("在编世界书");
   const scrollRef = useScrollMemory("worldbook");
   const entries = useApp((s) => s.worldBook);
@@ -194,6 +179,7 @@ function DailyWorldbookView() {
           </KButton>
         </KFold>
         <Handbook />
+        <KFold title="共用世界书" meta="在这里编写，由各剧本选择使用的条目"><SharedStoryWorldBooks /></KFold>
 
         {adding && (
           <div className="k-card">
@@ -263,7 +249,7 @@ type HandbookTool = {
   children?: { key: string }[];
 };
 
-function Handbook({ story = false }: { story?: boolean }) {
+export function Handbook({ story = false }: { story?: boolean }) {
   const settings = useApp((s) => s.settings);
   const mcp = useApp((s) => s.mcp);
   const http = useApp((s) => s.httpTools);
