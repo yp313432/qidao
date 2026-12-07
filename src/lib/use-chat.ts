@@ -1343,17 +1343,12 @@ export function useChatStream(opts: UseChatOpts = {}) {
        * ⚠️ 原来只写在 `if (native)` 分支里 —— 走降级（默认 `auto` 且没配自定义上游就是降级）
        * 的用户**永远等不到摘要**，历史只能一条条被整段丢掉（用户 m09729 让补漏时发现）。
        */
-      try {
-        await maybeSummarize({
-          conversationId,
-          replyId: requestGroupId,
-          history,
-          systemTokens: summarySystemTokens || estimateTokens(systemPrompt(buildReq(native))),
-          toolTokens: fixedRef.current.tools,
-        });
-      } catch {
-        /* 摘不出来就照旧走"整条丢"，不能让摘要失败影响这一轮 */
-      }
+      void maybeSummarize({
+        conversationId,
+        replyId: requestGroupId,
+        systemTokens: summarySystemTokens || estimateTokens(systemPrompt(buildReq(native))),
+        toolTokens: fixedRef.current.tools,
+      }).catch(() => {});
 
       // 语音音频只留最近 200 条（用户 m11313 定的数），更早的只留时长
       try {

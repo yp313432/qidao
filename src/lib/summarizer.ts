@@ -10,6 +10,7 @@ import { useApp } from "@/lib/store";
 import {
   buildSummaryPrompt,
   planSummary,
+  SUMMARY_SOURCE_TOKENS,
   summarySystemPrompt,
   parseSummaryOutput,
   SUMMARY_MAX_CHARS,
@@ -80,10 +81,12 @@ export async function summarizeBatch(opts: {
   try {
     const send = req.chatGptPlanModel !== undefined || (req.customBaseUrl?.trim() && req.customApiKey?.trim())
       ? makeDirectRound(req) : makeServerRound(req);
-    const round = await send({ messages, tools: null, onDelta: receive, signal: opts.signal });
+    const timeout = AbortSignal.timeout(90_000);
+    const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
+    const round = await send({ messages, tools: null, onDelta: receive, signal });
     usage = mergeReportedUsage(usage, round.usage);
     useApp.getState().logRequest({ ...entry, prompt: usage?.prompt, completion: usage?.completion, cached: usage?.cached });
-    if (round.error || round.stalled || opts.signal?.aborted) return null;
+    if (round.error || round.stalled || signal.aborted) return null;
     /* 截断的不算完整记忆（调用方不推进水位线）；清洗/拆块交给 parseSummaryOutput */
     if (round.finishReason === "length") return null;
     return round.content || streamed || null;
@@ -93,7 +96,18 @@ export async function summarizeBatch(opts: {
   }
 }
 
-/** 把一批消息压成摘要并落库（两个入口共用：自动触发 / 用户点"重新生成"） */
+const pendingSummaries = new Map<string, Promise<string | null>>();
+
+function saveSummaryBatch(...args: Parameters<typeof runAndStore>): Promise<string | null> {
+  const conversationId = args[0];
+  const existing = pendingSummaries.get(conversationId);
+  if (existing) return existing;
+  const running = runAndStore(...args).finally(() => pendingSummaries.delete(conversationId));
+  pendingSummaries.set(conversationId, running);
+  return running;
+}
+
+/** 把一批消息压成摘要并落库。 */
 async function runAndStore(
   conversationId: string,
   batch: SummaryMsg[],
@@ -121,9 +135,11 @@ async function runAndStore(
   const { text, blocks } = parsed;
   const title = parsed.title?.match(/\p{Script=Han}{2,9}/u)?.[0] ?? "随手记";
   const conv = useApp.getState().conversations.find((c) => c.id === conversationId);
-  if (!conv || conv.incognito || conv.summary !== previous || upToIndex > conv.messages.length) return null;
+  if (!active || !conv || conv.incognito || conv.summary !== previous || upToIndex > conv.messages.length) return null;
+  const fromIndex = previous?.upToIndex ?? 0;
+  if (active.messages.slice(fromIndex, upToIndex).some((message, i) => conv.messages[fromIndex + i] !== message)) return null;
   useApp.getState().patchSummary(conversationId, {
-    fromIndex: previous?.upToIndex ?? 0,
+    fromIndex,
     title,
     text,
     blocks,
@@ -137,65 +153,43 @@ async function runAndStore(
   return text;
 }
 
-/** 每轮结束后按未总结消息数判定；最近 keepRecent 条继续保留原文。 */
+/** 每轮结束后用本地原文判定。日常和剧本使用同一触发规则，各自落库。 */
 export async function maybeSummarize(opts: {
   conversationId: string;
   replyId?: string;
-  /** 这一轮**发出去**的那份历史（顺序 = 发出去的顺序） */
-  history: ApiMessage[];
   systemTokens: number;
   toolTokens: number;
 }): Promise<void> {
-  const conv = useApp.getState().conversations.find((c) => c.id === opts.conversationId);
+  const { conversations, settings } = useApp.getState();
+  if (settings.autoCompact === false || pendingSummaries.has(opts.conversationId)) return;
+  const conv = conversations.find((item) => item.id === opts.conversationId);
   if (!conv || conv.incognito) return;
-  const settings = useApp.getState().settings;
   const budget = settings.contextBudget || 12000;
-  const room = Math.max(0, budget - opts.systemTokens - opts.toolTokens);
-
-  const historyTokens = opts.history.reduce(
-    (n, m) => n + (typeof m.content === "string" ? estimateTokens(m.content) : 260),
-    0,
-  );
-
-  /**
-   * ⚠️ 判定用的下标是"**库里**的下标"，不是"发出去那份"的下标 ——
-   * 两者不一样：库里还有空消息、以及已经被摘要吸收过的那些。
-   * 所以这里先按水位线切出"还没摘过的那一段"，再把最近 `keepRecent` 条留在外面。
-   */
-  const keep = Math.max(2, settings.keepRecent);
-  const from = watermark(conv);
-  const messages: SummaryMsg[] = conv.messages.map((m) => ({ id: m.id, role: m.role, content: storyMessageText(m) }));
-
-  /** 用户关掉「自动折叠」就别再自动摘了（他手动点"重新总结"仍然可以） */
-  if (settings.autoCompact === false) return;
-
   const plan = planSummary({
-    messages,
+    messages: conv.messages.map((message) => ({
+      id: message.id,
+      role: message.role,
+      content: message.requestError ? "" : storyMessageText(message),
+    })),
     summary: conv.summary,
-    historyTokens,
-    historyRoom: room,
-    keepRecent: keep,
-    /* 触发改成"没摘过的攒够多少条"（用户 m09621："25 轮摘一次"） */
+    historyRoom: Math.max(1, budget - opts.systemTokens - opts.toolTokens),
+    keepRecent: Math.max(2, settings.keepRecent ?? 16),
     everyMessages: settings.summaryEvery || 50,
-    minBatch: 6,
   });
-  if (!plan.should) return;
 
-  const batch = plan.batch.filter((message) => message.content.trim());
-  if (plan.upToIndex <= from) return;
-  await runAndStore(opts.conversationId, batch, conv.summary, plan.upToIndex, batch.length, opts.replyId);
+  if (plan.should) await saveSummaryBatch(conv.id, plan.batch, conv.summary, plan.upToIndex, plan.batch.length, opts.replyId);
 }
 
 /** 界面上「重新生成摘要」用：立刻重摘一次（不看触发线） */
-export async function summarizeNow(conversationId: string): Promise<string | null> {
+export async function summarizeNow(conversationId: string, reportFailure = false): Promise<string | null> {
   const st = useApp.getState();
   const conv = st.conversations.find((c) => c.id === conversationId);
   if (!conv || conv.incognito) return null;
   const lastMessage = conv.messages.at(-1);
-  const batchEnd = lastMessage?.role === "assistant" && !lastMessage.content.trim()
+  const batchEnd = lastMessage?.role === "assistant" && !storyMessageText(lastMessage).trim()
     ? conv.messages.length - 1
     : conv.messages.length;
-  const batchSrc = sliceMessages(conv, batchEnd).filter((m) => storyMessageText(m).trim());
+  const batchSrc = sliceMessages(conv, batchEnd).filter((m) => !m.requestError && storyMessageText(m).trim());
   if (batchSrc.length === 0) return null;
 
   /**
@@ -203,15 +197,14 @@ export async function summarizeNow(conversationId: string): Promise<string | nul
    * 一次性全塞给上游有爆上下文的风险，所以这里按 token 从最早未总结的消息依次收取：
    * 超了就只总结连续的前一段，水位线停在真正压到的那一条，剩下的下次再压。
    */
-  const MAX_SRC_TOKENS = 24000;
   let src = batchSrc;
   const allTokens = batchSrc.reduce((n, m) => n + estimateTokens(storyMessageText(m)), 0);
-  if (allTokens > MAX_SRC_TOKENS) {
+  if (allTokens > SUMMARY_SOURCE_TOKENS) {
     const kept: typeof batchSrc = [];
     let used = 0;
     for (const item of batchSrc) {
       const tokens = estimateTokens(storyMessageText(item));
-      if (used + tokens > MAX_SRC_TOKENS) break;
+      if (kept.length && used + tokens > SUMMARY_SOURCE_TOKENS) break;
       kept.push(item); used += tokens;
     }
     if (!kept.length) return null;
@@ -226,7 +219,9 @@ export async function summarizeNow(conversationId: string): Promise<string | nul
     const idx = conv.messages.lastIndexOf(last);
     if (idx >= 0) upTo = idx + 1;
   }
-  return runAndStore(conversationId, batch, conv.summary, upTo, src.length);
+  const saved = await saveSummaryBatch(conversationId, batch, conv.summary, upTo, src.length);
+  if (!saved && reportFailure) throw new Error("摘要未生成");
+  return saved;
 }
 
 export async function prepareContinuation(conversationId: string, signal: AbortSignal): Promise<string> {

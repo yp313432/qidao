@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { summarizeNow } from "@/lib/summarizer";
 import { summaryEntries } from "@/lib/summary-library";
 import { blockIndexOf, summaryIdOfBlock } from "@/lib/summary-blocks";
-import { looseSummaryBlocks } from "@/lib/summary";
+import { looseSummaryBlocks, SUMMARY_EARLY_TOKENS } from "@/lib/summary";
 import { useApp } from "@/lib/store";
 import { dailyConversation, inConversationScope, inStoryWindow, latestStoryChapter } from "@/lib/story";
 import { chatFontPx } from "@/lib/ux";
@@ -15,19 +15,22 @@ const dateFormat = new Intl.DateTimeFormat("zh-CN", {
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
 });
 
-export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: string } } = {}) {
+export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: string; windowTitle: string } } = {}) {
   const conversations = useApp((state) => state.conversations);
   const activeId = useApp((state) => state.activeId);
   const stories = useApp((state) => state.stories);
   const lastDailyChatId = useApp((state) => state.lastDailyChatId);
+  const { autoCompact, summaryEvery } = useApp((state) => state.settings);
   const fontSize = useApp((state) => chatFontPx(state.settings.chatFontSize));
   const routeHash = useRouterState({ select: (state) => state.location.hash });
-  const source = scope ? "" : routeHash;
+  const embedded = scope !== undefined;
+  const source = embedded ? "" : routeHash;
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [selection, setSelection] = useState<{ source: string; id: string }>();
   const dialog = useRef<HTMLDialogElement>(null);
+  const panelScroll = useRef<HTMLElement>(null);
   const hashId = (source ?? "").replace(/^#/, "");
   const targetId = hashId.startsWith("block:") ? summaryIdOfBlock(hashId) : hashId;
   const targetChat = conversations.find((chat) => targetId?.startsWith(`summary:${chat.id}:`));
@@ -54,6 +57,7 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
     : dailyConversation({ conversations, activeId, lastDailyChatId });
 
   useEffect(() => {
+    if (embedded) { panelScroll.current?.scrollTo(0, 0); return; }
     if (!dialog.current) return;
     if (!selectedId || !dialog.current.querySelector("[data-summary-body]")) {
       dialog.current.close();
@@ -69,7 +73,7 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
         dialog.current?.querySelector(`[data-block="${targetBlock}"]`)?.scrollIntoView({ block: "center" });
       });
     }
-  }, [selectedId, selected?.id, targetBlock]);
+  }, [embedded, selectedId, selected?.id, targetBlock]);
 
   function close() {
     dialog.current?.close();
@@ -81,7 +85,7 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
     setBusy(true);
     setNotice("");
     try {
-      if (!(await summarizeNow(active.id))) {
+      if (!(await summarizeNow(active.id, true))) {
         setNotice("当前会话没有可保存的新摘要。");
         return;
       }
@@ -91,7 +95,7 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
       setSelection({ source: hashId, id: newest?.id ?? "" });
       setNotice("摘要已保存。");
     } catch {
-      setNotice("摘要生成失败，可以重试。");
+      setNotice("摘要生成失败，请稍后重试。原文仍保留。");
     } finally {
       setBusy(false);
     }
@@ -130,8 +134,9 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
   );
 
   return (
-    <section className="summary-library flex min-h-0 flex-1 flex-col overflow-y-auto" style={{ fontSize }}>
+    <section ref={panelScroll} className={`summary-library flex min-h-0 flex-1 flex-col overflow-y-auto${scope ? " summary-library--story" : ""}`} style={{ fontSize }}>
       {!scope && <PageHeader title={story ? `${story.title} · 摘要库` : "摘要库"} />}
+      {scope && <p className="summary-library__scope">{story?.title} · {scope.windowTitle}</p>}
       {(!scope || !selected) && <div className="summary-library__content">
         <div className="summary-library__actions">
           <label>
@@ -144,7 +149,9 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
             {busy ? "正在写摘要…" : "让 AI 写摘要"}
           </button>
         </div>
-        {notice && <p role="status">{notice}</p>}
+        {notice && <p className="summary-library__note" role="status">{notice}</p>}
+        <p className="summary-library__note">{autoCompact === false ? "自动摘要已关闭，可手动生成。"
+          : `自动摘要 · 较早原文约 ${SUMMARY_EARLY_TOKENS.toLocaleString("zh-CN")} tokens 或 ${summaryEvery ?? 50} 条，接近上下文预算时提前整理。`}</p>
         {!visible.length && <p className="summary-library__empty">{needle ? "没有匹配的摘要" : "还没有摘要"}</p>}
         <ol className="summary-library__trail">
           {visible.map(({ id, summary, title }, index) => (
@@ -156,7 +163,7 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
                     : "M 22 0 C 22 52, 78 48, 78 100"} />
                 </svg>
               )}
-              <button type="button" aria-haspopup="dialog" data-lit={id === selectedId}
+              <button type="button" aria-haspopup={embedded ? undefined : "dialog"} data-lit={id === selectedId}
                 onClick={() => setSelection({ source, id })}>
                 <i aria-hidden="true" />
                 <span>

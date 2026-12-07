@@ -11,12 +11,12 @@ import { KButton, KSwitch } from "@/components/ui-kit";
 import { Handbook } from "@/components/views/worldbook-view";
 import { pushDismiss } from "@/lib/dismiss-stack";
 import { readImageFile } from "@/lib/image-file";
-import { inStoryWindow, latestStoryChapter } from "@/lib/story";
+import { inStoryWindow, latestStoryChapter, storyWindowName } from "@/lib/story";
 import { useApp } from "@/lib/store";
 import type { Story, StoryRole, StoryWriting } from "@/lib/types";
 import { cn, uid } from "@/lib/utils";
 import { StoryMemoryLibrary } from "./story-memory";
-import { SharedStoryWorldBooks, StoryWorldSelection } from "./story-world";
+import { SharedStoryWorldBooks, StoryWorldEditor, StoryWorldSelection } from "./story-world";
 
 export type StoryPanelScreen = "list" | "detail" | "writings" | "newWindow";
 type Screen = StoryPanelScreen | "create" | "ai" | "user" | "plot" | "world" | "books" | "memory" | "summary";
@@ -27,7 +27,7 @@ const smallAction = "inline-flex min-h-11 items-center justify-center gap-1.5 ro
 const formClass = "space-y-4";
 
 function emptyRole(): StoryRole {
-  return { id: uid("role"), name: "", background: "", personality: "", voice: "", goal: "", worldEntries: [] };
+  return { id: uid("role"), name: "", background: "", personality: "", voice: "", goal: "" };
 }
 
 function newDraft(): Draft {
@@ -155,7 +155,7 @@ function NewWindow({ sourceId, onCreate }: {
 
 const titles: Record<Exclude<Screen, "detail">, string> = {
   list: "剧本", create: "新建剧本", ai: "AI 角色", user: "我的角色", plot: "关系与开场", world: "世界书",
-  books: "共用世界书", memory: "记忆库", summary: "摘要库", writings: "日记与信件", newWindow: "新建窗口",
+  books: "公共世界书", memory: "记忆库", summary: "摘要库", writings: "日记与信件", newWindow: "新建窗口",
 };
 
 export function StoryPanel({ initial, onClose, onJump }: {
@@ -175,7 +175,7 @@ export function StoryPanel({ initial, onClose, onJump }: {
   const story = stories.find((item) => item.id === storyId);
   const role = roles.find((item) => item.id === story?.roleId);
   const windowId = active?.storyId === storyId ? active?.storyWindow?.id : undefined;
-  const windowTitle = active?.storyId === storyId ? active?.storyWindow?.title ?? "主线" : "主线";
+  const windowTitle = storyId ? storyWindowName(conversations.filter((chat) => inStoryWindow(chat, storyId, windowId))) : "主线";
 
   function back() {
     if (screen === "books") setScreen("world");
@@ -241,7 +241,8 @@ export function StoryPanel({ initial, onClose, onJump }: {
           <Dialog.Close aria-label="关闭剧本面板" className="grid size-11 place-items-center rounded-full hover:bg-chip"><X size={19} strokeWidth={1.6} /></Dialog.Close>
         </div>
         <Dialog.Description className="sr-only">剧本与角色资料</Dialog.Description>
-        <div ref={scroller} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {screen === "summary" && story ? <SummaryList scope={{ storyId: story.id, windowId, windowTitle }} />
+          : <div ref={scroller} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {screen === "list" && <>
             <div className="grid grid-cols-2 gap-2">
               <button type="button" className={smallAction} onClick={() => {
@@ -305,11 +306,7 @@ export function StoryPanel({ initial, onClose, onJump }: {
                   <select aria-label="选择角色卡" className={fieldClass} value={roles.some((item) => item.id === draft.role.id) ? draft.role.id : ""}
                     onChange={(event) => {
                       const picked = roles.find((item) => item.id === event.target.value) ?? emptyRole();
-                      const bookId = `role-${picked.id}`;
-                      const hasBook = useApp.getState().storyWorldBooks.some((book) => book.id === bookId);
-                      setDraft({ role: picked, story: {
-                        ...draft.story, roleId: picked.id, worldSelection: hasBook ? [{ bookId }] : [],
-                      } });
+                      setDraft({ role: picked, story: { ...draft.story, roleId: picked.id } });
                     }}>
                     <option value="">新建角色卡</option>
                     {roles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -324,13 +321,22 @@ export function StoryPanel({ initial, onClose, onJump }: {
                 disabled={(screen === "ai" || screen === "create") && !draft.role.name.trim()
                   || (screen === "plot" || screen === "create") && !draft.story.title.trim()}>保存</KButton>
             </form>}
-          {screen === "world" && story && <StoryWorldSelection value={story.worldSelection ?? []}
-            onChange={(worldSelection) => patchStory(story.id, { worldSelection })} onManage={() => setScreen("books")} />}
+          {screen === "world" && story && <>
+            <section className="space-y-2">
+              <h3 className="font-serif text-base font-semibold">本剧本世界书</h3>
+              <p className="text-xs text-muted">这些条目只在《{story.title}》中使用。</p>
+              <StoryWorldEditor entries={story.worldEntries} onChange={(worldEntries) => patchStory(story.id, { worldEntries })} />
+            </section>
+            <section className="space-y-2 border-t border-line pt-3">
+              <h3 className="font-serif text-base font-semibold">公共世界书</h3>
+              <StoryWorldSelection value={story.worldSelection ?? []}
+                onChange={(worldSelection) => patchStory(story.id, { worldSelection })} onManage={() => setScreen("books")} />
+            </section>
+          </>}
           {screen === "books" && <><SharedStoryWorldBooks /><Handbook story /></>}
-          {(screen === "memory" || screen === "summary" || screen === "writings") && story &&
+          {(screen === "memory" || screen === "writings") && story &&
             <p className="text-xs text-muted">{story.title} · {windowTitle}</p>}
           {screen === "memory" && story && <StoryMemoryLibrary story={story} windowId={windowId} />}
-          {screen === "summary" && story && <SummaryList scope={{ storyId: story.id, windowId }} />}
           {screen === "newWindow" && story && <NewWindow sourceId={active?.storyId === story.id ? active.id : undefined}
             onCreate={(title, opening, sourceId) => {
               useApp.getState().newChat({ storyId: story.id, branch: {
@@ -344,7 +350,7 @@ export function StoryPanel({ initial, onClose, onJump }: {
               <StoryWritingCard key={`${message.id}-${index}`} note={note} chapter={chat.title}
                 jump={() => { onClose(); onJump(chat.id, message.id); }} />)}
           </>}
-        </div>
+        </div>}
         {screen === "detail" && story && <div className="shrink-0 px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button type="button" className="min-h-12 w-full rounded-full bg-[color-mix(in_oklab,var(--k-accent)_80%,var(--k-fg))] text-sm font-semibold text-white"
             onClick={() => { useApp.getState().enterStory(story.id, windowId); onClose(); }}>继续剧情</button>

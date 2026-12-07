@@ -2,6 +2,8 @@
  * 本文件为纯逻辑，不依赖浏览器或 store。
  */
 
+import { estimateTokens } from "./tokens.ts";
+
 /**
  * 摘要里的一小块（2026-11 用户："摘要是被切分成一件一件的小事"）。
  *
@@ -48,8 +50,6 @@ export type SummaryPlan = {
   should: boolean;
   /** 要交给模型去压的那些消息（已经切好） */
   batch: SummaryMsg[];
-  /** 交给模型的完整提示词 */
-  prompt: string;
   /** 摘要写回来之后，`upToIndex` 应该是多少 */
   upToIndex: number;
 };
@@ -64,63 +64,51 @@ export const SUMMARY_EVERY_MESSAGES = 50;
 /** 单次最多摘多少条 —— 攒了很久也不会一口气摘几百条 */
 export const SUMMARY_BATCH_MAX = 50;
 
-/**
- * 决定"现在该不该摘、摘哪几条"。
- *
- * 不摘的三种情况（都要想清楚，否则会白花钱或摘出废话）：
- *   ① 没超触发线
- *   ② 能摘的（除去要保留的最近 N 条）太少 —— 摘两句话不值得花一次调用
- *   ③ 要摘的那些**一个字都没有**（空消息/纯附件）→ 摘出来是空话，还污染上下文
- */
-export function planSummary(input: {
-  /** 这次要发出去的历史（已经裁过的，顺序 = 要发的顺序） */
+export const SUMMARY_EARLY_TOKENS = 8000;
+export const SUMMARY_SOURCE_TOKENS = 24000;
+
+/** 基于库里的原文计算，返回连续覆盖到的消息下标。 */
+export function planSummary({ messages, summary, historyRoom, keepRecent, everyMessages = SUMMARY_EVERY_MESSAGES }: {
   messages: SummaryMsg[];
-  /** 已有的摘要（没有就 undefined） */
   summary?: ConversationSummary;
-  /** 历史占多少 token（仅用于界面显示，不再决定触发） */
-  historyTokens: number;
-  /** 留给历史的额度（同上，仅显示） */
   historyRoom: number;
-  /** 至少保留最近多少条不动（跟上下文设置里那个同一套值） */
   keepRecent: number;
-  /** 每攒多少条就摘一次；不传用 SUMMARY_EVERY_MESSAGES */
   everyMessages?: number;
-  /** 一次至少摘几条才划算（默认 6） */
-  minBatch?: number;
 }): SummaryPlan {
-  const none: SummaryPlan = { should: false, batch: [], prompt: "", upToIndex: 0 };
-  const minBatch = input.minBatch ?? 6;
-  const every = Math.max(minBatch, input.everyMessages ?? SUMMARY_EVERY_MESSAGES);
+  const none: SummaryPlan = { should: false, batch: [], upToIndex: 0 };
+  const from = Math.max(0, summary?.upToIndex ?? 0);
+  const pending = messages.slice(from).flatMap((message, offset) => {
+    if (!message.content.trim()) return [];
+    return [{ index: from + offset, message, tokens: estimateTokens(message.content.trim()) }];
+  });
 
-  /**
-   * 可摘范围：`summary.upToIndex` 之后、并且**不碰**最近 `keepRecent` 条。
-   *
-   * ⚠️ 2026-10 改（用户 m09621）：触发条件从"历史用到 80% token"改成
-   * **"没摘过的攒到 every 条"**。旧写法有两个毛病：①`historyTokens` 算的是
-   * "要发出去的历史"（只有最近 16 条），几乎永远碰不到线；②一旦碰到线，
-   * 要摘的却是"上次摘要之后到现在"的全部（用户真机上一次性摘了 434 条）。
-   */
-  const keep = Math.max(0, input.keepRecent);
-  const start = Math.max(0, input.summary?.upToIndex ?? 0);
-  const end = Math.max(start, input.messages.length - keep);
-  const pending = end - start;
-  const nearBudget = input.historyRoom > 0 && input.historyTokens >= input.historyRoom * 0.8;
-  if (pending < (nearBudget ? minBatch : every)) return none;
+  const recentBudget = Math.min(SUMMARY_EARLY_TOKENS, historyRoom * 0.6);
+  const minRecent = Math.min(2, keepRecent);
+  let olderCount = pending.length;
+  let recentTokens = 0;
+  while (olderCount > 0 && pending.length - olderCount < keepRecent) {
+    const next = pending[olderCount - 1]!;
+    if (pending.length - olderCount >= minRecent && recentTokens + next.tokens > recentBudget) break;
+    recentTokens += next.tokens;
+    olderCount--;
+  }
 
-  /** 一次最多摘 SUMMARY_BATCH_MAX 条，剩下的留给下次 */
-  const take = Math.min(pending, SUMMARY_BATCH_MAX);
-  const batch = input.messages.slice(start, start + take);
-  /** 全是空壳就别摘（省一次调用） */
-  const hasText = batch.some((m) => (m.content ?? "").trim().length > 0);
-  if (!hasText) return none;
+  if (olderCount === 0) return none;
+  const older = pending.slice(0, olderCount);
+  const olderTokens = older.reduce((total, message) => total + message.tokens, 0);
+  const nearBudget = olderTokens + recentTokens >= historyRoom * 0.8;
+  if (!nearBudget && olderCount < everyMessages && olderTokens < SUMMARY_EARLY_TOKENS) return none;
 
-  const upToIndex = start + take;
-  return {
-    should: true,
-    batch,
-    prompt: buildSummaryPrompt(batch),
-    upToIndex,
-  };
+  let sourceTokens = 0;
+  let upToIndex = from;
+  const batch: SummaryMsg[] = [];
+  for (const item of older.slice(0, SUMMARY_BATCH_MAX)) {
+    if (batch.length && sourceTokens + item.tokens > SUMMARY_SOURCE_TOKENS) break;
+    sourceTokens += item.tokens;
+    batch.push(item.message);
+    upToIndex = item.index + 1;
+  }
+  return { should: true, batch, upToIndex };
 }
 
 export type SummaryMindset = { now?: string; mood?: string; recent?: string };

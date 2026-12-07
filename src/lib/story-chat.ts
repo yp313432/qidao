@@ -122,6 +122,6 @@ export async function runStoryTurn(input: {
   useApp.setState((current) => ({ stories: current.stories.map((item) => item.id === story.id
     ? { ...item, memories: item.memories.filter((memory) => memory.source !== input.messageId) } : item) }));
   for (const memory of result.memories) app.addStoryMemory(story.id, memory, input.messageId, windowId);
-  await maybeSummarize({ conversationId: input.conversationId, history: input.history,
-    systemTokens: estimateTokens(system), toolTokens: 0 });
+  void maybeSummarize({ conversationId: input.conversationId,
+    systemTokens: estimateTokens(system), toolTokens: 0 }).catch(() => {});
 }

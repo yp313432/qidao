@@ -54,7 +54,7 @@ export function SharedStoryWorldBooks() {
     storyWorldBooks: state.storyWorldBooks.map((book) => book.id === id ? { ...book, ...patch } : book),
   }));
   return <div className="space-y-3">
-    {books.length === 0 && <p className="py-4 text-center text-sm text-muted">还没有共用世界书。</p>}
+    {books.length === 0 && <p className="py-4 text-center text-sm text-muted">还没有公共世界书。</p>}
     {books.map((book) => <details key={book.id} open={openedId === book.id}
       onToggle={(event) => {
         if (event.currentTarget.open) setOpenedId(book.id);
@@ -112,9 +112,9 @@ export function StoryWorldSelection({ value, onChange, onManage }: {
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-1">
       <p className="text-xs text-muted">选择这个剧本要读的书和条目。</p>
-      <button type="button" className="min-h-9 rounded-xl bg-chip px-3 text-sm" onClick={onManage}>管理共用世界书</button>
+      <button type="button" className="min-h-9 rounded-xl bg-chip px-3 text-sm" onClick={onManage}>管理公共世界书</button>
     </div>
-    {!books.length && <p className="py-8 text-center text-sm text-muted">共用世界书里还没有条目。</p>}
+    {!books.length && <p className="py-8 text-center text-sm text-muted">公共世界书里还没有条目。</p>}
     {books.map((book) => {
       const link = value.find((item) => item.bookId === book.id);
       const selectedIds = link?.entryIds ?? (link ? book.entries.map((entry) => entry.id) : []);

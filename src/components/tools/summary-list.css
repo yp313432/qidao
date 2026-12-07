@@ -92,7 +92,22 @@
 .summary-library__dialog:focus { outline: none; }
 .summary-library__dialog::backdrop { background: var(--sl-backdrop); }
 .summary-library__reading { display: flex; flex-direction: column; max-height: calc(78dvh - 2em); padding: 1em; }
-.story-summary-reading { max-height: none; padding: 0; }
+/* 剧本面板的列表和正文都由摘要库本身纵向滚动。 */
+.summary-library--story {
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+}
+.summary-library--story .summary-library__content { flex: none; }
+.summary-library__scope { flex: none; padding: 1rem 1rem .25rem; color: var(--sl-time); font-size: .8em; }
+.summary-library__note { margin: .7rem 0 0; color: var(--sl-time); font-size: .78em; line-height: 1.5; }
+.summary-library--story .story-summary-reading {
+  flex: none;
+  width: min(100%, 36rem);
+  max-height: none;
+  margin-inline: auto;
+  padding: .65rem 1rem max(2rem, env(safe-area-inset-bottom));
+}
+.summary-library--story .story-summary-reading [data-summary-body] { overflow: visible; overscroll-behavior: auto; }
 .summary-library__reading header {
   display: flex; justify-content: space-between; gap: 1em; align-items: flex-start;
   padding-bottom: .65em; border-bottom: 1px solid var(--sl-dialog-line);

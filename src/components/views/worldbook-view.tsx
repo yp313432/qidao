@@ -179,7 +179,7 @@ export function WorldbookView() {
           </KButton>
         </KFold>
         <Handbook />
-        <KFold title="共用世界书" meta="在这里编写，由各剧本选择使用的条目"><SharedStoryWorldBooks /></KFold>
+        <KFold title="公共世界书" meta="在这里编写，由各剧本选择使用的条目"><SharedStoryWorldBooks /></KFold>
 
         {adding && (
           <div className="k-card">

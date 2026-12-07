@@ -66,7 +66,7 @@ import { DEFAULT_STICKER_GROUP, type Sticker } from "@/lib/stickers";
 import type { WordCard } from "./learn-data";
 import { thinkingToPrune } from "./tokens";
 import { drawCards, type DrawnCard } from "@/lib/tarot";
-import { dailyConversation, inStoryWindow, latestStoryChapter, makeContinuation, migrateStoryWorldBooks } from "@/lib/story";
+import { dailyConversation, inStoryWindow, latestStoryChapter, makeContinuation, migrateStoryWorldBooks, storyWindowName } from "@/lib/story";
 import type {
   ActionLogEntry,
   ActivityEntry,
@@ -1084,12 +1084,20 @@ export const useApp = create<AppState>()(
       setUiEffect: (e) => set({ uiEffect: { ...e, at: Date.now() } }),
       setPanel: (p, index) => set({ openPanel: p ? { id: p, index } : null }),
       setGameContext: (g) => set({ gameContext: g ? { ...g, at: Date.now() } : null }),
-      renameChat: (id, title) =>
-        set((s) => ({
-          conversations: s.conversations.map((c) =>
-            c.id === id ? { ...c, title: title.trim().slice(0, 40) || c.title, updatedAt: Date.now() } : c,
-          ),
-        })),
+      renameChat: (id, input) => {
+        const title = input.trim().slice(0, 40);
+        if (!title) return;
+        set((state) => {
+          const target = state.conversations.find((chat) => chat.id === id);
+          if (!target) return state;
+          return { conversations: state.conversations.map((chat) => {
+            if (target.storyId && inStoryWindow(chat, target.storyId, target.storyWindow?.id)) {
+              return { ...chat, storyWindowTitle: title, ...(chat.id === id ? { title, updatedAt: Date.now() } : {}) };
+            }
+            return chat.id === id ? { ...chat, title, updatedAt: Date.now() } : chat;
+          }) };
+        });
+      },
       appendGardenTalk: (turns) => {
         if (!turns.length) return;
         const st = get();
@@ -1586,9 +1594,8 @@ export const useApp = create<AppState>()(
         const storyId = opts?.incognito || opts?.daily ? undefined : opts?.storyId ?? active?.storyId;
         const branch = storyId ? opts?.branch : undefined;
         const storyWindow = storyId ? branch?.window ?? (active?.storyId === storyId ? active.storyWindow : undefined) : undefined;
-        const previous = storyId
-          ? latestStoryChapter(state.conversations.filter((item) => inStoryWindow(item, storyId, storyWindow?.id)))
-          : dailyConversation(state);
+        const chapters = storyId ? state.conversations.filter((item) => inStoryWindow(item, storyId, storyWindow?.id)) : [];
+        const previous = storyId ? latestStoryChapter(chapters) : dailyConversation(state);
         const source = branch
           ? state.conversations.find((item) => item.id === branch.sourceId && item.storyId === storyId)
           : previous;
@@ -1604,6 +1611,7 @@ export const useApp = create<AppState>()(
           storyId,
           chapter,
           storyWindow,
+          storyWindowTitle: chapters.length ? storyWindowName(chapters) : undefined,
           continuation: opts?.incognito ? undefined : makeContinuation(source, state.settings.keepRecent),
         };
         set((s) => ({ conversations: [conv, ...s.conversations], activeId: id,

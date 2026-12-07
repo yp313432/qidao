@@ -204,8 +204,8 @@ export function MemoryView() {
             onNext={() => patch({ contextBudget: step(BUDGET_STEPS, settings.contextBudget, 1) })}
           />
           <Stepper
-            label="至少保留最近"
-            hint="预算再紧也不裁这些"
+            label="优先保留最近"
+            hint="自动摘要优先保留这些原文。较长时提前整理，最近一轮仍保留。"
             value={`${settings.keepRecent} 条`}
             onPrev={() => patch({ keepRecent: step(KEEP_STEPS, settings.keepRecent, -1) })}
             onNext={() => patch({ keepRecent: step(KEEP_STEPS, settings.keepRecent, 1) })}
@@ -222,7 +222,7 @@ export function MemoryView() {
           </div>
           <Stepper
             label="每攒多少条摘一次"
-            hint="按消息条数触发，调高输入预算不会改变这个频率。"
+            hint="日常与剧本共用。待摘要原文较长或接近预算时会提前整理。"
             value={`${settings.summaryEvery ?? 50} 条`}
             disabled={!settings.autoCompact}
             onPrev={() => patch({ summaryEvery: step(SUMMARY_EVERY_STEPS, settings.summaryEvery ?? 50, -1) })}
@@ -263,16 +263,12 @@ export function MemoryView() {
           />
         </div>
 
-        {/*
-          手动摘一次的入口：自动触发是"用到 80% 才摘"，如果他嫌晚
-          （或者想立刻把前面的对话压掉），这里能现在就摘。
-        */}
         <div className="k-card mt-3">
           <p className="k-row__title">更早的对话（摘要）</p>
           <p className="k-row__meta mt-0.5">
             {ctx?.hasSummary
               ? `已经有一份摘要（约 ${ctx.summaryTokens} tokens）—— 原文不再发出，省了约 ${ctx.summarySaved} tokens。`
-              : `开启自动折叠后，每攒够约 ${settings.summaryEvery ?? 50} 条未摘要的消息，就会把较早的内容整理成摘要。原文仍保存在聊天里。`}
+              : `开启自动折叠后，较早的原文达到 ${settings.summaryEvery ?? 50} 条、约 8,000 tokens，或未摘要历史接近预算时会生成摘要。`}
           </p>
           <div className="mt-2 flex gap-2">
             <button
@@ -282,21 +278,12 @@ export function MemoryView() {
                 if (!conversationId) return;
                 setSummarizing(true);
                 setSummaryMsg("");
-                /**
-                 * ⚠️ **点完必须有回话**（2026-11 用户："这个摘要总结完在哪，没看到啊"）。
-                 *
-                 * `summarizeNow()` 在"没得可摘"时返回 null（对话还不够长 ——
-                 * 它只压「最近 N 条之外」的更早消息），原来这里**一个字都不说**，
-                 * 用户只能以为按钮坏了。现在两种情况都当场说清，并把摘要正文
-                 * 直接摊在下面（不用跑去对话顶部找）。
-                 */
-                void summarizeNow(conversationId)
+                void summarizeNow(conversationId, true)
                   .then((text) => {
                     setSummaryMsg(
                       text
                         ? `摘好了（约 ${text.length} 字）—— 下面就是，点开能看；对话顶部那条线也在。`
-                        : `没得可摘 —— 摘要压的是「最近 ${settings.keepRecent ?? 16} 条之外」的更早消息；` +
-                            "这段对话还不够长（或者那一截已经摘过了）。聊长了它会自己摘。",
+                        : "当前会话没有待摘要的文字。",
                     );
                   })
                   .catch(() => {

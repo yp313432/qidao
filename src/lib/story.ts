@@ -18,34 +18,66 @@ export function latestStoryChapter(chats: Conversation[]) {
     !latest || (chat.chapter ?? 0) > (latest.chapter ?? 0) ? chat : latest, undefined);
 }
 
+function hasNamedChapter(chat: Conversation) {
+  return chat.title.trim() && !/^第\s*\d+\s*章$/u.test(chat.title.trim());
+}
+
+export function storyWindowName(chats: Conversation[]) {
+  const named = latestStoryChapter(chats.filter((chat) => chat.storyWindowTitle?.trim()));
+  const legacy = latestStoryChapter(chats.filter(hasNamedChapter));
+  return named?.storyWindowTitle?.trim() || legacy?.title.trim() || latestStoryChapter(chats)?.storyWindow?.title || "主线";
+}
+
 export function storyWorldEntries(story: Story, books: StoryWorldBook[]) {
-  if (!story.worldSelection) return story.worldEntries;
-  return story.worldSelection.flatMap(({ bookId, entryIds }) => {
+  return [...story.worldEntries, ...(story.worldSelection ?? []).flatMap(({ bookId, entryIds }) => {
     const entries = books.find((book) => book.id === bookId)?.entries ?? [];
     return entryIds === undefined ? entries : entries.filter((entry) => entryIds.includes(entry.id));
-  });
+  })];
 }
 
 export function migrateStoryWorldBooks(stories: Story[], roles: StoryRole[], books: StoryWorldBook[]) {
+  const migrated = stories.map((story) => ({
+    ...story, worldEntries: [...(story.worldEntries ?? [])], worldSelection: [...(story.worldSelection ?? [])],
+  }));
   const storyWorldBooks = [...books];
-  function retainBook(id: string, title: string, entries: StoryWorldBook["entries"]) {
-    if (!storyWorldBooks.some((book) => book.id === id)) storyWorldBooks.push({ id, title, entries });
-  }
   for (const role of roles) {
-    if (role.worldEntries.length) retainBook(`role-${role.id}`, role.name, role.worldEntries);
+    if (!role.worldEntries?.length || books.some((book) => book.id === `role-${role.id}`)) continue;
+    storyWorldBooks.push({ id: `role-${role.id}`, title: role.name, entries: role.worldEntries });
   }
+
+  const publicBooks = storyWorldBooks.flatMap((book) => {
+    const legacyStoryId = book.id.startsWith("story-") ? book.id.slice(6) : undefined;
+    const legacyRoleId = book.id.startsWith("role-") ? book.id.slice(5) : undefined;
+    if (!legacyStoryId && !legacyRoleId) return [book];
+
+    const attached = migrated.filter((story) => story.worldSelection.some((link) => link.bookId === book.id));
+    const owner = legacyStoryId
+      ? migrated.find((story) => story.id === legacyStoryId)
+      : attached.length === 1 && attached[0]?.roleId === legacyRoleId ? attached[0] : undefined;
+    if (owner) {
+      const link = owner.worldSelection.find((item) => item.bookId === book.id);
+      const existing = new Set(owner.worldEntries.map((entry) => entry.id));
+      for (const entry of book.entries) {
+        if (existing.has(entry.id)) continue;
+        const selected = Boolean(link) && (link?.entryIds?.includes(entry.id) ?? true);
+        owner.worldEntries.push({ ...entry, enabled: entry.enabled && selected });
+        existing.add(entry.id);
+      }
+      owner.worldSelection = owner.worldSelection.filter((item) => item.bookId !== book.id);
+      if (!attached.some((story) => story.id !== owner.id)) return [];
+    }
+
+    const id = `public-${book.id}`;
+    for (const story of attached) {
+      story.worldSelection = story.worldSelection.map((link) => link.bookId === book.id ? { ...link, bookId: id } : link);
+    }
+    return [{ ...book, id }];
+  });
+
   return {
-    storyRoles: roles.map((role) => role.worldEntries.length ? { ...role, worldEntries: [] } : role),
-    stories: stories.map((story) => {
-      if (story.worldSelection) return story;
-      if (!story.worldEntries.length) return { ...story, worldSelection: [] };
-      const defaultBook = storyWorldBooks.find((book) => book.id === `role-${story.roleId}`);
-      const matchesDefault = defaultBook && JSON.stringify(defaultBook.entries) === JSON.stringify(story.worldEntries);
-      const id = matchesDefault ? defaultBook.id : `story-${story.id}`;
-      retainBook(id, story.title, story.worldEntries);
-      return { ...story, worldEntries: [], worldSelection: [{ bookId: id }] };
-    }),
-    storyWorldBooks,
+    storyRoles: roles.map(({ worldEntries: _legacyWorldEntries, ...role }) => role),
+    stories: migrated,
+    storyWorldBooks: publicBooks,
   };
 }
 

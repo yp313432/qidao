@@ -386,6 +386,7 @@ export type Conversation = {
   storyId?: string;
   chapter?: number;
   storyWindow?: StoryWindow;
+  storyWindowTitle?: string;
   continuation?: { sourceId: string; summary: string; recent: string[]; uncovered: string[] };
   /**
    * **更早那部分的滚动摘要**（见 `lib/summary.ts`）。
@@ -435,7 +436,7 @@ export type StoryRole = {
   voice: string;
   goal: string;
   avatar?: string;
-  worldEntries: WorldEntry[];
+  worldEntries?: WorldEntry[];
 };
 
 export type Story = {
