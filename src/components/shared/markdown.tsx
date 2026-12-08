@@ -1,5 +1,6 @@
 import { memo, useContext, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { markdownQuoteBlocks } from "@/lib/markdown-quotes";
 import { messageLinks } from "@/lib/message-links";
 import { openPluginWeb } from "@/lib/plugin-open";
 import { pushToast } from "@/lib/toast";
@@ -97,6 +98,23 @@ export const Markdown = memo(function Markdown({ text, className }: { text: stri
   );
 });
 
+function paragraphs(text: string, key: string, context: WebSourcesContextValue | null) {
+  return text.trim().split(/\r?\n(?:[ \t]*\r?\n)+/).filter(Boolean).map((para, j) => {
+    const id = `${key}-${j}`;
+    const lines = para.split(/\r?\n/);
+    if (lines.every((line) => /^\s*([-*]|\d+\.)\s+/.test(line))) {
+      return <ul key={id} className="space-y-1 pl-5">
+        {lines.map((line, k) => <li key={k} className="list-disc">
+          {inline(line.replace(/^\s*([-*]|\d+\.)\s+/, ""), `${id}-${k}`, context)}
+        </li>)}
+      </ul>;
+    }
+    return <p key={id}>{lines.map((line, k) => (
+      <span key={k}>{k > 0 && <br />}{inline(line, `${id}-${k}`, context)}</span>
+    ))}</p>;
+  });
+}
+
 const PlainMarkdown = memo(function PlainMarkdown({ text, className }: { text: string; className?: string }) {
   const sourcesContext = useContext(WebSourcesContext);
   const blocks = text.split(/```/);
@@ -124,30 +142,10 @@ const PlainMarkdown = memo(function PlainMarkdown({ text, className }: { text: s
             </pre>
           );
         }
-        return block.split(/\n\n+/).map((para, j) => {
-          const lines = para.split("\n");
-          const list = lines.every((l) => /^\s*([-*]|\d+\.)\s+/.test(l));
-          if (list) {
-            return (
-              <ul key={`${i}-${j}`} className="space-y-1 pl-5">
-                {lines.map((l, k) => (
-                  <li key={k} className="list-disc">
-                    {inline(l.replace(/^\s*([-*]|\d+\.)\s+/, ""), `${i}-${j}-${k}`, sourcesContext)}
-                  </li>
-                ))}
-              </ul>
-            );
-          }
-          return (
-            <p key={`${i}-${j}`}>
-              {lines.map((l, k) => (
-                <span key={k}>
-                  {k > 0 && <br />}
-                  {inline(l, `${i}-${j}-${k}`, sourcesContext)}
-                </span>
-              ))}
-            </p>
-          );
+        return markdownQuoteBlocks(block).map(({ quoted, text }, j) => {
+          const key = `${i}-${j}`;
+          const body = paragraphs(text, key, sourcesContext);
+          return quoted ? <blockquote className="k-md-quote" key={key}>{body}</blockquote> : body;
         });
       })}
     </div>

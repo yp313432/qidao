@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type HTMLAttributes } from "react";
+import { useEffect, useMemo, useRef, useState, type HTMLAttributes } from "react";
 import { Markdown } from "@/components/shared/markdown";
 import { cn } from "@/lib/utils";
 import { chatModeSettings } from "@/lib/chat-mode-settings";
@@ -23,13 +23,14 @@ export function SegmentBubbles({ plain, story, parts, liveTail = false, delay, f
   pace.current = { smart, charDelayMs, delayMs: delay };
   const animate = useRef(fresh && (!deliveryKey || !seen.has(deliveryKey)));
   const model = useRef(new BubbleDelivery((text) => typingDelay(text, pace.current)));
-  const [shown, setShown] = useState<string[]>(animate.current ? [] : parts);
-  const clean = parts.map(cleanPart).filter((s) => s.trim().length > 0);
-  const signature = JSON.stringify(clean);
+  const [shown, setShown] = useState<string[]>([]);
+  const clean = useMemo(() => parts.map(cleanPart).filter((s) => s.trim().length > 0), [parts, cleanPart]);
+  const paced = animate.current && pacing;
+  const signature = paced ? JSON.stringify(clean) : "[]";
   const unfinished = liveTail && !/[。！？!?….][”’"'」』）)\]}]*$|```\s*$|~~~\s*$/.test(clean.at(-1) ?? "");
   useEffect(() => {
     if (deliveryKey) seen.add(deliveryKey);
-    if (!animate.current || !pacing) { setShown(JSON.parse(signature)); return; }
+    if (!paced) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const queue = model.current;
     queue.update(JSON.parse(signature), unfinished, Date.now());
@@ -40,10 +41,10 @@ export function SegmentBubbles({ plain, story, parts, liveTail = false, delay, f
     };
     tick();
     return () => clearTimeout(timer);
-  }, [signature, unfinished, deliveryKey, smart, charDelayMs, delay, pacing]);
-  const pending = animate.current && pacing && (shown.length < clean.length || unfinished);
+  }, [signature, unfinished, deliveryKey, smart, charDelayMs, delay, paced]);
+  const pending = paced && (shown.length < clean.length || unfinished);
   return <div className="space-y-1.5">
-    {shown.map((part, index) => <div key={index} ref={hideIfEmpty}
+    {(paced ? shown : clean).map((part, index) => <div key={index} ref={hideIfEmpty}
       {...(!press ? {} : press(part) as HTMLAttributes<HTMLDivElement>)} data-role="ai"
       className={cn("k-bubble w-max min-w-0 max-w-full select-none [-webkit-touch-callout:none] [touch-action:manipulation]", plain && "k-bubble--plain", animate.current && "bubble-in")}>
       <Markdown text={part} />

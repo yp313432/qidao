@@ -907,6 +907,17 @@
   font-weight: 600;
 }
 
+.k-md-quote {
+  margin-block: 0;
+  margin-inline: 0;
+  padding-inline-start: .7em;
+  border-inline-start: .17em solid color-mix(in oklab, currentColor 24%, transparent);
+}
+
+.k-md-quote > * + * {
+  margin-block-start: .5em;
+}
+
 /* 附件（图/文件）在气泡里的占位块 */
 .k-media {
   inline-size: 100%;
@@ -1469,6 +1480,15 @@ html[data-keyboard="up"] .k-chat-composer textarea {
 
 .k-chat-scroll > ol .k-bubble[data-glass-culled] {
   --k-chat-bubble-backdrop: none;
+}
+
+.k-chat-scroll > ol > :is([data-glass-light], [data-glass-streaming]) .k-bubble:not(.k-bubble--plain, .k-bubble--ghost) {
+  --k-chat-bubble-backdrop: none;
+  --k-bubble-glow-content: none;
+  --k-bubble-shadow: inset 0 1px 0 color-mix(in oklab, white 74%, transparent),
+    inset 0 -1px 0 color-mix(in oklab, white 28%, transparent),
+    0 1px 3px color-mix(in oklab, var(--k-fg) 12%, transparent);
+  background-color: color-mix(in oklab, var(--k-bg) 13%, transparent);
 }
 
 /* ══════════════════════════════════════════════════════════════════

@@ -1,4 +1,5 @@
 import { ChatCrab } from "@/components/chat/chat-crab";
+import { containsMarkdownQuote } from "@/lib/markdown-quotes";
 import { chatModeSettings } from "@/lib/chat-mode-settings";
 import { StoryPanel, StoryWritingCard, type StoryPanelScreen } from "@/components/story/story-panel";
 import { StoryWindowMenu } from "@/components/story/story-window-menu";
@@ -327,6 +328,16 @@ type PreparedRow = {
 };
 const preparedRows = new WeakMap<ChatMessage, PreparedRow>();
 
+const storySegments = new WeakMap<ChatMessage, { sentences?: number; parts: string[] }>();
+
+function storyParts(message: ChatMessage, sentences?: number) {
+  const cached = storySegments.get(message);
+  if (cached && cached.sentences === sentences) return cached.parts;
+  const parts = splitSegments(message.content, { maxSentences: sentences });
+  storySegments.set(message, { sentences, parts });
+  return parts;
+}
+
 /** 分段正文的第一段若也带着引用头，一起摘掉（否则气泡里会重复出现那行字） */
 function stripPartQuote(parts: string[] | undefined): string[] | undefined {
   if (!parts?.length) return parts;
@@ -528,8 +539,9 @@ export function ChatView() {
   }, []);
   const conv = conversations.find((c) => c.id === activeId) ?? null;
   const empty = !conv || conv.messages.length === 0;
+  const liquid = materialOf(settings) === "liquid";
   /* 长对话只铺最近几十条，往上翻再补（微信式分批渲染，见 use-message-window） */
-  const win = useMessageWindow(conv?.messages ?? [], conv?.id ?? "", scroller);
+  const win = useMessageWindow(conv?.messages ?? [], conv?.id ?? "", scroller, liquid && story ? 24 : undefined);
   const summaryAt = conv?.summary?.upToIndex ?? 0;
   /* AI 引用校验用：她说过的原话（用户 m01264 —— 模型编造引句时宁可不画引用条） */
   const userWords = useMemo(
@@ -560,7 +572,6 @@ export function ChatView() {
   const solidPaper = isSolid(settings);
   /* 液态：抽屉换玻璃壳、功能区八条、螃蟹桌宠进对话页、抽屉斜插折角（第 3/4/8/9/10/11 条）。
      判材质只走 materialOf（lib/material.ts 的规矩），纯色下这些 DOM 一份都不渲染。 */
-  const liquid = materialOf(settings) === "liquid";
   useDismissable(solidPaper && Boolean(rowMenu || renameFor), () => {
     if (renameFor) setRenameFor(null);
     else setRowMenu(null);
@@ -640,6 +651,7 @@ export function ChatView() {
   useChatGlass(
     scroller,
     liquid && !empty && Boolean(chatStyleValue(bubbleGlass, "blur") || chatStyleValue(bubbleGlass, "refraction")),
+    liquid && !empty && Boolean(story),
   );
 
   /** 翻上去超过一屏半就浮出「回到最新」 */
@@ -1048,16 +1060,8 @@ export function ChatView() {
                     )}
                     <li
                       id={`msg-${m.id}`}
+                      data-glass-streaming={liquid && story && streaming ? "" : undefined}
                       className={cn(
-                        /*
-                      ⭐ 用户 m02250 / m02816 定稿的**方案丁**（"头像放在上面，气泡另起一行"）：
-                        原来是一条 `flex` 行里"头像 + 气泡"并排，头像会把气泡往里顶：
-                        他那边顶右 40px、我这边顶左 40px → **气泡左右边距不一样大**，
-                        跟底下悬浮对话框的边也就错开（用户原话"会有交错"）。
-                        现在改成**竖着一列**：第一行是"头像 + 名字 + 时间"，气泡单独一行，
-                        于是气泡左右都贴同一条 14px 边距、长度也能用满整行。
-                        `mine ? items-end : items-start` 只管整列靠哪边。
-                    */
                         "flex flex-col rounded-3xl",
                         // 搜索跳过来的那条闪一圈，不然不知道跳到哪了
                         flashId === m.id && "aster-highlight",
@@ -1253,7 +1257,7 @@ export function ChatView() {
                                         ))}
                                       </div>
                                     )}
-                                    {body}
+                                    {containsMarkdownQuote(body) ? <Markdown text={body} /> : body}
                                   </div>
                                 )}
                                 {rest.map((a) => a.text && !a.truncated && (/\.html?$/i.test(a.name) || a.mime === "text/html")
@@ -1365,21 +1369,12 @@ export function ChatView() {
                               const delay = Math.max(400, delivery.segmentDelayMs ?? 1200);
                               const fresh = streaming || Date.now() - (m.createdAt ?? 0) < 20_000;
 
-                              /**
-                               * ⭐ **边写边分**（用户 m06419 第 3 条："把所有的话放在一整条消息里，
-                               * 过一两秒才能把它切割成几条消息"）。收尾时 `partsFor` 用的是同一个
-                               * 函数、同一份旋钮 —— 所以这里切出来的段就是最终结果，不会重排。
-                               */
-                              const live =
-                                streaming && delivery.segmentReply !== false
-                                  ? splitSegments(stripInvisible(m.content ?? ""), {
-                                      maxParts: delivery.segmentMaxParts,
-                                      maxSentences: delivery.segmentMaxSentences,
-                                    })
-                                  : null;
-                              const shownParts = delivery.segmentReply !== false
-                                ? live ?? (!story && visibleParts.length ? visibleParts : splitSegments(m.content ?? "", { maxParts: delivery.segmentMaxParts, maxSentences: delivery.segmentMaxSentences }))
+                              const live = streaming && delivery.segmentReply !== false
+                                ? splitSegments(stripInvisible(m.content ?? ""), { maxSentences: delivery.segmentMaxSentences })
                                 : null;
+                              const shownParts = delivery.segmentReply === false ? null : live
+                                ?? (story ? storyParts(m, delivery.segmentMaxSentences)
+                                  : visibleParts.length ? visibleParts : splitSegments(m.content, { maxSentences: delivery.segmentMaxSentences }));
 
                               if (shownParts?.length && shownParts.some((p) => hasRenderedText(cleanPartForRender(p)))) {
                                 return (

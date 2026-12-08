@@ -27,6 +27,7 @@ export function useMessageWindow<T extends Msg>(
   messages: readonly T[],
   conversationId: string,
   scroller: ScrollerLike,
+  firstView = FIRST_VIEW,
 ) {
   const total = messages.length;
   const [state, setState] = useState<{ id: string; start: number }>({ id: "", start: 0 });
@@ -36,9 +37,9 @@ export function useMessageWindow<T extends Msg>(
    * 定下来之后就钉住不动：新消息是往下追加的，不该把正在看的上文挤掉。
    */
   if (state.id !== conversationId) {
-    setState({ id: conversationId, start: Math.max(0, total - FIRST_VIEW) });
+    setState({ id: conversationId, start: Math.max(0, total - firstView) });
   }
-  const pinned = state.id === conversationId ? state.start : Math.max(0, total - FIRST_VIEW);
+  const pinned = state.id === conversationId ? state.start : Math.max(0, total - firstView);
   /** 消息被删/清空时别让起点越过末尾 */
   const start = Math.min(pinned, Math.max(0, total - 1));
 
@@ -48,7 +49,7 @@ export function useMessageWindow<T extends Msg>(
   const loadEarlier = useCallback(() => {
     const el = scroller.current;
     const before = el?.scrollHeight ?? 0;
-    const next = Math.max(0, startRef.current - STEP);
+    const next = Math.max(0, startRef.current - Math.min(STEP, firstView));
     setState({ id: conversationId, start: next });
     /* 上面补进来内容会把视口往下顶：量完新高度把 scrollTop 补回去 */
     requestAnimationFrame(() => {
@@ -56,7 +57,7 @@ export function useMessageWindow<T extends Msg>(
       if (!node) return;
       node.scrollTop += node.scrollHeight - before;
     });
-  }, [conversationId, scroller]);
+  }, [conversationId, scroller, firstView]);
 
   /**
    * 对话内搜索要跳到很老的一条时调用：先把窗口扩到那条附近再滚，
