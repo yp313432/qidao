@@ -2,9 +2,11 @@ import { useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { ChevronDown, ChevronRight, Pencil, Plus } from "lucide-react";
 import { useDismissable } from "@/lib/dismiss-stack";
+import { materialOf } from "@/lib/material";
 import { latestStoryChapter, storyWindowName } from "@/lib/story";
 import { useApp } from "@/lib/store";
 import type { Conversation, Story } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 export function StoryWindowMenu({ story, conversation, onSettings, onNew }: {
   story: Story;
@@ -14,6 +16,7 @@ export function StoryWindowMenu({ story, conversation, onSettings, onNew }: {
 }) {
   const conversations = useApp((state) => state.conversations);
   const setActive = useApp((state) => state.setActive);
+  const liquid = useApp((state) => materialOf(state.settings) === "liquid");
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState<{ id: string; title: string }>();
   const windows = new Map<string | undefined, Conversation[]>();
@@ -40,7 +43,8 @@ export function StoryWindowMenu({ story, conversation, onSettings, onNew }: {
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Content sideOffset={7} collisionPadding={12} align="start"
-        className="story-window-menu z-[185] w-[min(19rem,calc(100vw-1.5rem))] rounded-2xl border border-line bg-elevated p-3 text-fg shadow-xl">
+        className={cn("story-window-menu z-[185] w-[min(19rem,calc(100vw-1.5rem))] rounded-2xl border border-line p-3 text-fg shadow-xl",
+          liquid ? "lq-dialog [--lq-dialog-radius:1rem]" : "bg-elevated")}>
         <h2 className="px-1 pb-2 pt-0.5 text-sm font-semibold">剧本窗口</h2>
         {renaming ? <form className="space-y-2 border-y border-line py-2" onSubmit={(event) => {
           event.preventDefault();

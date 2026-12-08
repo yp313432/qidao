@@ -34,7 +34,7 @@ export function StoryMemoryLibrary({ story, windowId }: { story: Story; windowId
       </div>
     </form>}
     {!available.length && <p className="py-8 text-center text-sm text-muted">{query ? "没有匹配的记忆" : "这个窗口还没有记忆。"}</p>}
-    {available.map((memory) => <article key={memory.id} className="rounded-2xl border border-line bg-surface p-3 text-sm">
+    {available.map((memory) => <article key={memory.id} className="rounded-2xl border border-line bg-[var(--k-surface)] p-3 text-sm">
       <p className="whitespace-pre-wrap break-words leading-6">{memory.content}</p>
       <div className="mt-1 flex gap-3 text-xs text-muted">
         <button type="button" className="inline-flex min-h-9 items-center gap-1"

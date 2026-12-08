@@ -1616,18 +1616,18 @@
   align-items: center;
 }
 
-/* 中转站弹层的薄底和亮边。弹层可以挂到 body，侧边栏本体有自己的材质。 */
+/* 液态弹层统一用白膜，文字跟随全局外观。 */
 .lq-dialog.lq-dialog,
 .lq-skin :is(.glass-menu, .sticker-sheet) {
   border-color: var(--aster-line);
-  background-color: var(--k-liquid-overlay-fill, var(--aster-menu, var(--aster-bg)));
+  background-color: var(--aster-glass-highlight);
   color: var(--aster-user-fg, var(--aster-fg));
 }
 
 .lq-dialog.lq-dialog {
   border-width: 1px;
   border-style: solid;
-  border-radius: 26px;
+  border-radius: var(--lq-dialog-radius, 26px);
 }
 
 .lq-dialog--sheet.lq-dialog--sheet {
@@ -1639,7 +1639,7 @@
 }
 
 .lq-dialog-scrim.lq-dialog-scrim {
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(0, 0, 0, var(--lq-dialog-scrim-opacity, 0.45));
 }
 
 .lq-dialog--bar.lq-dialog--bar {

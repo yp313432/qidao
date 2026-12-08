@@ -1520,7 +1520,7 @@ export function ChatView() {
                             <div
                               className={cn(
                                 "fixed inset-0 z-[80] flex items-center justify-center p-6",
-                                liquid ? "lq-dialog-scrim backdrop-blur-sm" : "bg-fg/45",
+                                liquid ? "lq-dialog-scrim [--lq-dialog-scrim-opacity:0.28] backdrop-blur-sm" : "bg-fg/45",
                               )}
                               onClick={() => setMsgMenu(null)}
                             >
@@ -1531,7 +1531,7 @@ export function ChatView() {
                                   solidPaper && "paper-card",
                                   liquid && "lq-dialog",
                                 )}
-                                data-contrast=""
+                                data-contrast={liquid ? undefined : ""}
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 {settings.quoteEnabled !== false && (

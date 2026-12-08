@@ -13,6 +13,7 @@ import { KButton, KSwitch } from "@/components/ui-kit";
 import { Handbook } from "@/components/views/worldbook-view";
 import { pushDismiss } from "@/lib/dismiss-stack";
 import { readImageFile } from "@/lib/image-file";
+import { materialOf } from "@/lib/material";
 import { inStoryWindow, latestStoryChapter, storyWindowName } from "@/lib/story";
 import { useApp } from "@/lib/store";
 import type { Story, StoryRole, StoryWriting } from "@/lib/types";
@@ -142,6 +143,7 @@ export function StoryPanel({ initial, onClose, onJump }: {
   const roles = useApp((state) => state.storyRoles);
   const conversations = useApp((state) => state.conversations);
   const activeId = useApp((state) => state.activeId);
+  const liquid = useApp((state) => materialOf(state.settings) === "liquid");
   const active = conversations.find((chat) => chat.id === activeId);
   const [storyId, setStoryId] = useState(active?.storyId);
   const [screen, setScreen] = useState<Screen>(initial);
@@ -208,9 +210,10 @@ export function StoryPanel({ initial, onClose, onJump }: {
 
   return <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
     <Dialog.Portal>
-      <Dialog.Overlay className="fixed inset-0 z-[190] bg-black/35" />
+      <Dialog.Overlay className={cn("fixed inset-0 z-[190]", liquid ? "lq-dialog-scrim [--lq-dialog-scrim-opacity:0.28]" : "bg-black/35")} />
       <Dialog.Content className={cn(
-        "story-panel fixed inset-x-0 bottom-0 z-[191] mx-auto flex max-h-[calc(100dvh-var(--safe-top,0px)-1rem)] w-full max-w-lg flex-col rounded-t-[26px] border border-line bg-elevated text-fg shadow-xl sm:bottom-[6vh] sm:max-h-[88dvh] sm:rounded-[26px]",
+        "story-panel fixed inset-x-0 bottom-0 z-[191] mx-auto flex max-h-[calc(100dvh-var(--safe-top,0px)-1rem)] w-full max-w-lg flex-col rounded-t-[26px] border border-line text-fg shadow-xl sm:bottom-[6vh] sm:max-h-[88dvh] sm:rounded-[26px]",
+        liquid ? "lq-dialog [--lq-dialog-radius:26px_26px_0_0] [--lq-dialog-blur:var(--aster-blur)] sm:[--lq-dialog-radius:26px]" : "bg-elevated",
         full && "h-[calc(100dvh-var(--safe-top,0px)-1rem)] sm:h-[88dvh]",
       )} onEscapeKeyDown={(event) => { event.preventDefault(); back(); }}>
         <div className="grid shrink-0 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-1 border-b border-line px-4 py-2">
@@ -371,7 +374,7 @@ export function StoryWritingCard({ note, chapter, jump }: { note: StoryWriting; 
         <ChevronRight size={15} className="shrink-0 text-muted" />
       </summary>
       <p className="mt-2 whitespace-pre-wrap break-words border-t border-line pt-2 leading-6">{note.body}</p>
-      {jump && <button type="button" className="mt-2 min-h-9 rounded-lg bg-surface px-2 text-xs" onClick={jump}>跳回这一幕</button>}
+      {jump && <button type="button" className="mt-2 min-h-9 rounded-lg bg-chip px-2 text-xs" onClick={jump}>跳回这一幕</button>}
     </details>
   );
 }

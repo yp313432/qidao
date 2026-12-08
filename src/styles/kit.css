@@ -1961,12 +1961,11 @@ html[data-motion="off"] .k-source-deck__track {
 }
 
 
-/* 保留中转站弹层的薄底，增加背景模糊以压住底下的字。 */
+/* 液态弹层使用共享模糊值，全屏面板可用主题自带的较轻模糊。 */
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .lq-dialog.lq-dialog,
   .lq-skin :is(.glass-menu, .sticker-sheet) {
-    --k-liquid-overlay-fill: var(--aster-surface);
-    --k-liquid-overlay-blur: 18px;
+    --k-liquid-overlay-blur: var(--lq-dialog-blur, 18px);
   }
 }
 
