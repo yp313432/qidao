@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
-  ArrowLeft, BookOpen, Check, ChevronRight, FileText, Layers, Mail, Plus, X,
+  ArrowLeft, BookOpen, Check, ChevronRight, FileText, Layers, Mail, FolderOpen, Plus, Trash2, X,
 } from "lucide-react";
 import { ContextPolicySettings } from "@/components/me/context-policy-settings";
 import { SegmentSettings } from "@/components/me/chat-delivery-settings";
@@ -18,11 +18,12 @@ import { inStoryWindow, latestStoryChapter, storyWindowName } from "@/lib/story"
 import { useApp } from "@/lib/store";
 import type { Story, StoryRole, StoryWriting } from "@/lib/types";
 import { cn, uid } from "@/lib/utils";
+import { StoryFileLibrary } from "./story-file-library";
 import { StoryStartForm } from "./story-start-form";
 import { StoryMemoryLibrary } from "./story-memory";
 import { SharedStoryWorldBooks, StoryWorldEditor, StoryWorldSelection } from "./story-world";
 
-export type StoryPanelScreen = "list" | "detail" | "writings" | "newWindow";
+export type StoryPanelScreen = "list" | "detail" | "files" | "newWindow";
 type Screen = StoryPanelScreen | "create" | "ai" | "user" | "plot" | "world" | "books" | "memory" | "summary" | "preferences";
 type Draft = { story: Story; role: StoryRole };
 
@@ -39,7 +40,7 @@ function newDraft(): Draft {
   return { role, story: {
     id: uid("story"), title: "", roleId: role.id, opening: "",
     player: { name: "", background: "", relationship: "" }, perspective: "first",
-    supportingCast: true, readGlobalMemory: false, worldEntries: [], worldSelection: [], memories: [],
+    supportingCast: true, readGlobalMemory: false, worldEntries: [], worldSelection: [], memories: [], files: [],
   } };
 }
 
@@ -131,13 +132,12 @@ function RoleRow({ side, profile, onAvatar, onEdit }: {
 
 const titles: Record<Exclude<Screen, "detail">, string> = {
   list: "剧本", create: "新建剧本", ai: "AI 角色", user: "我的角色", plot: "关系与开场", world: "世界书",
-  books: "公共世界书", memory: "记忆库", summary: "摘要库", writings: "日记与信件", newWindow: "开启剧情", preferences: "剧本对话与摘要",
+  books: "公共世界书", memory: "记忆库", summary: "摘要库", files: "文件库", newWindow: "开启剧情", preferences: "剧本对话与摘要",
 };
 
-export function StoryPanel({ initial, onClose, onJump }: {
+export function StoryPanel({ initial, onClose }: {
   initial: StoryPanelScreen;
   onClose: () => void;
-  onJump: (conversationId: string, messageId: string) => void;
 }) {
   const stories = useApp((state) => state.stories);
   const roles = useApp((state) => state.storyRoles);
@@ -148,6 +148,7 @@ export function StoryPanel({ initial, onClose, onJump }: {
   const [storyId, setStoryId] = useState(active?.storyId);
   const [screen, setScreen] = useState<Screen>(initial);
   const [draft, setDraft] = useState<Draft>();
+  const [deleting, setDeleting] = useState<string>();
   const scroller = useRef<HTMLDivElement>(null);
   const story = stories.find((item) => item.id === storyId);
   const role = roles.find((item) => item.id === story?.roleId);
@@ -159,10 +160,11 @@ export function StoryPanel({ initial, onClose, onJump }: {
   const sourceLabel = (chat?: typeof active) => chat ? `${windowTitle} · 第 ${chat.chapter ?? 1} 章` : undefined;
 
   function back() {
-    if (screen === "books") setScreen("world");
+    if (deleting) setDeleting(undefined);
+    else if (screen === "books") setScreen("world");
     else if (screen === "detail" && initial === "detail") onClose();
     else if (screen === "detail" || screen === "create") setScreen("list");
-    else if (screen === "list" || screen === "writings" || screen === "newWindow") onClose();
+    else if (screen === "list" || screen === "files" && initial === "files" || screen === "newWindow") onClose();
     else setScreen("detail");
   }
   const backRef = useRef(back);
@@ -200,13 +202,9 @@ export function StoryPanel({ initial, onClose, onJump }: {
     setScreen("detail");
   }
 
-  const manuscript = screen === "writings" && story
-    ? conversations.filter((chat) => inStoryWindow(chat, story.id, windowId)).flatMap((chat) => chat.messages.flatMap((message) =>
-      (message.storyWritings ?? []).map((note, index) => ({ note, index, chat, message })))).sort((a, b) => b.message.createdAt - a.message.createdAt)
-    : [];
   const heading = screen === "detail" ? story?.title ?? "剧本设置" : titles[screen];
-  const full = !["list", "writings", "newWindow"].includes(screen);
-  const backVisible = full;
+  const full = !["list", "newWindow"].includes(screen);
+  const backVisible = full && !(screen === "files" && initial === "files");
 
   return <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
     <Dialog.Portal>
@@ -243,16 +241,32 @@ export function StoryPanel({ initial, onClose, onJump }: {
                 const protagonist = roles.find((item) => item.id === entry.roleId);
                 const main = latestStoryChapter(conversations.filter((chat) => inStoryWindow(chat, entry.id)));
                 const selected = active?.storyId === entry.id;
-                return <button key={entry.id} type="button" className="flex min-h-[4.25rem] w-full items-center gap-3 py-2 text-left"
-                  onClick={() => { setStoryId(entry.id); setScreen("detail"); }}>
-                  <Avatar role="ai" size={42} profile={protagonist} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold">{entry.title}</span>
-                    <span className="block truncate pt-0.5 text-xs text-muted">{[protagonist?.name, main?.title].filter(Boolean).join(" · ")}</span>
-                  </span>
-                  {selected && <Check size={17} className="shrink-0 text-accent" aria-label="当前剧本" />}
-                  <ChevronRight size={17} className="shrink-0 text-muted" />
-                </button>;
+                return <div key={entry.id}>
+                  <div className="flex items-center gap-1">
+                    <button type="button" className="flex min-h-[4.25rem] min-w-0 flex-1 items-center gap-3 py-2 text-left"
+                      onClick={() => { setDeleting(undefined); setStoryId(entry.id); setScreen("detail"); }}>
+                      <Avatar role="ai" size={42} profile={protagonist} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold">{entry.title}</span>
+                        <span className="block truncate pt-0.5 text-xs text-muted">{[protagonist?.name, main?.title].filter(Boolean).join(" · ")}</span>
+                      </span>
+                      {selected && <Check size={17} className="shrink-0 text-accent" aria-label="当前剧本" />}
+                    </button>
+                    <button type="button" aria-label={`删除剧本 ${entry.title}`}
+                      className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-chip"
+                      onClick={() => setDeleting(entry.id)}><Trash2 size={17} /></button>
+                  </div>
+                  {deleting === entry.id && <div className="space-y-2 pb-3" role="group" aria-label="确认删除剧本">
+                    <p className="text-xs text-muted">删除《{entry.title}》及其全部对话、记忆和文件，无法撤销。</p>
+                    <div className="flex justify-end gap-2">
+                      <KButton onClick={() => setDeleting(undefined)}>取消</KButton>
+                      <KButton variant="primary" onClick={() => {
+                        useApp.getState().deleteStory(entry.id);
+                        setDeleting(undefined);
+                      }}>确认删除剧本</KButton>
+                    </div>
+                  </div>}
+                </div>;
               })}
               {!stories.length && <p className="py-7 text-center text-sm text-muted">还没有剧本。</p>}
             </div>
@@ -277,6 +291,7 @@ export function StoryPanel({ initial, onClose, onJump }: {
                 <DetailRow icon={<BookOpen size={18} strokeWidth={1.6} />} onClick={() => setScreen("world")}>世界书</DetailRow>
                 <DetailRow icon={<Layers size={18} strokeWidth={1.6} />} onClick={() => setScreen("memory")}>记忆库</DetailRow>
                 <DetailRow icon={<FileText size={18} strokeWidth={1.6} />} onClick={() => setScreen("summary")}>摘要库</DetailRow>
+                <DetailRow icon={<FolderOpen size={18} strokeWidth={1.6} />} onClick={() => setScreen("files")}>文件库</DetailRow>
               </div>
             </section>
           </>}
@@ -317,7 +332,7 @@ export function StoryPanel({ initial, onClose, onJump }: {
             </section>
           </>}
           {screen === "books" && <><SharedStoryWorldBooks /><Handbook story /></>}
-          {(screen === "memory" || screen === "writings") && story &&
+          {screen === "memory" && story &&
             <p className="text-xs text-muted">{story.title} · {windowTitle}</p>}
           {screen === "memory" && story && <StoryMemoryLibrary story={story} windowId={windowId} />}
           {screen === "preferences" && <>
@@ -345,12 +360,7 @@ export function StoryPanel({ initial, onClose, onJump }: {
               }
               onClose();
             }} />}
-          {screen === "writings" && <>
-            {!manuscript.length && <p className="py-8 text-center text-sm text-muted">这个窗口还没有日记或信。</p>}
-            {manuscript.map(({ note, index, chat, message }) =>
-              <StoryWritingCard key={`${message.id}-${index}`} note={note} chapter={chat.title}
-                jump={() => { onClose(); onJump(chat.id, message.id); }} />)}
-          </>}
+          {screen === "files" && story && <StoryFileLibrary key={story.id} story={story} />}
         </div>}
         {screen === "detail" && story && <div className="shrink-0 px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button type="button" className="min-h-12 w-full rounded-full bg-[color-mix(in_oklab,var(--k-accent)_80%,var(--k-fg))] text-sm font-semibold text-white"
@@ -361,7 +371,7 @@ export function StoryPanel({ initial, onClose, onJump }: {
   </Dialog.Root>;
 }
 
-export function StoryWritingCard({ note, chapter, jump }: { note: StoryWriting; chapter?: string; jump?: () => void }) {
+export function StoryWritingCard({ note }: { note: StoryWriting }) {
   const Icon = note.kind === "letter" ? Mail : FileText;
   return (
     <details className="my-1 w-full max-w-md rounded-2xl border border-line bg-chip px-3.5 py-2.5 text-sm">
@@ -369,12 +379,11 @@ export function StoryWritingCard({ note, chapter, jump }: { note: StoryWriting; 
         <Icon size={17} className="shrink-0 text-accent" strokeWidth={1.6} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{note.title}</span>
-          <span className="block truncate text-xs text-muted">{note.author}{chapter ? ` · ${chapter}` : ""}</span>
+          <span className="block truncate text-xs text-muted">{note.author}</span>
         </span>
         <ChevronRight size={15} className="shrink-0 text-muted" />
       </summary>
       <p className="mt-2 whitespace-pre-wrap break-words border-t border-line pt-2 leading-6">{note.body}</p>
-      {jump && <button type="button" className="mt-2 min-h-9 rounded-lg bg-chip px-2 text-xs" onClick={jump}>跳回这一幕</button>}
     </details>
   );
 }

@@ -439,6 +439,8 @@ export type StoryRole = {
   worldEntries?: WorldEntry[];
 };
 
+export type StoryFile = { id: string; title: string; kind: "html" | "svg" | "image"; source: string; updatedAt: number };
+
 export type Story = {
   id: string;
   title: string;
@@ -452,6 +454,7 @@ export type Story = {
   readGlobalMemory: boolean;
   worldEntries: WorldEntry[];
   memories: (Memory & { storyWindowId?: string })[];
+  files?: StoryFile[];
 };
 
 export type StoryWriting = { kind: "letter" | "diary"; title: string; author: string; body: string };

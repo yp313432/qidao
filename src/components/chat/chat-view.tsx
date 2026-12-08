@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   BookOpen,
-  Mail,
+  FolderOpen,
   ChevronDown,
   ChevronUp,
   Ghost,
@@ -474,7 +474,6 @@ export function ChatView() {
   const aiPlain = (story ? story.messageStyles?.ai : settings.aiMessageStyle) === "plain";
   const userPlain = (story ? story.messageStyles?.user : settings.userMessageStyle) === "plain";
   const [storyPanel, setStoryPanel] = useState<StoryPanelScreen | null>(null);
-  const [sceneJump, setSceneJump] = useState<{ chat: string; message: string }>();
   const [drawerPage, setDrawerPage] = useState<DrawerPage | null>(null);
   const menu = drawerPage !== null;
   /** 会话列表每行的 ⋯ 菜单（第 3 条：重命名 / 置顶 / 删除 收进一个菜单） */
@@ -814,17 +813,7 @@ export function ChatView() {
       .map((m) => m.id);
   }, [query, conv]);
   const hitKey = hits.join(",");
-  useEffect(() => {
-    if (!sceneJump || sceneJump.chat !== activeId) return;
-    stickBottom.current = false;
-    win.reveal(sceneJump.message);
-    const timer = requestAnimationFrame(() => {
-      document.getElementById(`msg-${sceneJump.message}`)?.scrollIntoView({ block: "center" });
-      setFlashId(sceneJump.message);
-      setSceneJump(undefined);
-    });
-    return () => cancelAnimationFrame(timer);
-  }, [activeId, sceneJump, win.reveal]);
+
 
   /** 命中集合或游标一变，就滚过去并闪一下 */
   useEffect(() => {
@@ -897,11 +886,11 @@ export function ChatView() {
           </button>
           <button
             type="button"
-            aria-label={story ? "日记与信件" : "语音模式"}
+            aria-label={story ? "剧本文件库" : "语音模式"}
             className="flex size-11 items-center justify-center"
-            onClick={() => story ? setStoryPanel("writings") : void navigate({ to: "/voice" })}
+            onClick={() => story ? setStoryPanel("files") : void navigate({ to: "/voice" })}
           >
-            {story ? <Mail className="size-5" strokeWidth={1.6} /> : <Mic className="size-6" strokeWidth={1.6} />}
+            {story ? <FolderOpen className="size-5" strokeWidth={1.6} /> : <Mic className="size-6" strokeWidth={1.6} />}
           </button>
           <button
             type="button"
@@ -1772,8 +1761,7 @@ export function ChatView() {
         )}
 
       {copyMessage && <CopyMessageSheet message={copyMessage} onClose={() => setCopyMessage(null)} />}
-      {storyPanel && <StoryPanel initial={storyPanel} onClose={() => setStoryPanel(null)}
-        onJump={(chat, message) => { useApp.getState().setActive(chat); setSceneJump({ chat, message }); }} />}
+      {storyPanel && <StoryPanel initial={storyPanel} onClose={() => setStoryPanel(null)} />}
       {summarySources && summarySources.conversationId === conv?.id && <SummarySourceDeck ids={summarySources.ids} trigger={summarySources.trigger} onClose={() => setSummarySources(null)} />}
 
       {/*

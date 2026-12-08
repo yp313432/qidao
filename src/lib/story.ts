@@ -125,14 +125,12 @@ export function storyInstruction(story: Story, role: StoryRole, windowOpening?: 
     story.player.relationship && `双方关系：${story.player.relationship}`,
     (windowOpening ?? story.opening) && `开场设定：${windowOpening ?? story.opening}`,
     `用${story.perspective === "first" ? "第一" : "第三"}人称叙事。${story.supportingCast ? "可以描写环境和扮演必要的配角。" : "只扮演主角，环境描写适量。"}用户决定自己的行动、台词和内心。根据已有进展续演，开场设定只在故事起点使用。`,
-    '故事中的日记或信件用单独的 story-note 围栏代码块，内容是 JSON {"kind":"diary 或 letter","title":"标题","author":"写的人","body":"完整正文"}。在这轮展示它时才输出。',
     '只有出现值得长期记住的新剧情事实时，可用 story-memory 围栏代码块，内容是 JSON 字符串数组，每项一条事实。把设定、推测和事实区别开。',
-    '需要交付 Word、PDF 或网页文件时，可用 document 或 html 围栏。剧中行动写成剧情文字。',
+    '需要交付 Word、PDF 或网页时，用 document 或 html 围栏。剧情网页和动画用自包含的 html 围栏，CSS 和脚本内嵌，完成后自动进入本剧本文件库。剧中的日记和信直接写入剧情。',
   ].filter(Boolean).join("\n\n");
 }
 
-export function storyResponse(raw: string, author: string) {
-  const writings: StoryWriting[] = [];
+export function storyResponse(raw: string) {
   const memories: string[] = [];
   const text = raw.replace(/^\x60{3}(story-note|story-memory)[ \t]*\r?\n([\s\S]*?)(?:^\x60{3}[ \t]*$|$(?![\s\S]))/gm, (_block, type, body) => {
     try {
@@ -143,9 +141,7 @@ export function storyResponse(raw: string, author: string) {
       if (type === "story-note" && value && typeof value === "object") {
         const note = value as Partial<StoryWriting>;
         if ((note.kind === "diary" || note.kind === "letter") && typeof note.body === "string" && note.body.trim()) {
-          writings.push({ kind: note.kind, title: typeof note.title === "string" && note.title.trim() ? note.title.trim().slice(0, 80) : note.kind === "diary" ? "日记" : "信",
-            author: typeof note.author === "string" && note.author.trim() ? note.author.trim().slice(0, 50) : author,
-            body: note.body.trim().slice(0, 16000) });
+          return [typeof note.title === "string" ? note.title.trim() : "", note.body.trim()].filter(Boolean).join("\n\n");
         }
       }
       return "";
@@ -153,7 +149,7 @@ export function storyResponse(raw: string, author: string) {
       return type === "story-note" && !body.trimStart().startsWith("{") ? body.trim() : "";
     }
   });
-  return { text: text.trim(), writings: writings.slice(0, 6), memories: [...new Set(memories)].slice(0, 6) };
+  return { text: text.trim(), memories: [...new Set(memories)].slice(0, 6) };
 }
 
 export function storyMessageText(message: Conversation["messages"][number]) {

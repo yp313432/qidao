@@ -106,6 +106,7 @@ import type {
 import { uid } from "./utils";
 import { chatModeSettings, copyChatModeSettings } from "./chat-mode-settings";
 import { MAX_HTML_CHARS } from "./file-blocks";
+import { addGeneratedStoryFiles, collectStoryFiles, generatedStoryFiles } from "./story-files";
 import { materialOf, normalizeMaterial } from "./material";
 import { applyChatStyle, solidBubbleOpacity } from "./chat-style";
 import { BOARD as GOBANG_BOARD, boardFull, emptyBoard, idx, inb, lineOfFive } from "./gobang";
@@ -693,6 +694,8 @@ export type AppState = {
   storyWorldBooks: StoryWorldBook[];
   lastDailyChatId: string | null;
   enterStory: (id: string, windowId?: string) => void;
+  updateStoryFiles: (storyId: string, change?: (files: NonNullable<Story["files"]>) => NonNullable<Story["files"]>) => void;
+  deleteStory: (storyId: string) => void;
   enterDailyChat: () => void;
   addStoryMemory: (storyId: string, content: string, source?: string, windowId?: string) => void;
   newChat: (opts?: { incognito?: boolean; storyId?: string; daily?: boolean; branch?: { window: StoryWindow; sourceId?: string } }) => string;
@@ -1637,6 +1640,24 @@ export const useApp = create<AppState>()(
         if (recent) state.setActive(recent.id);
         else state.newChat({ storyId: id });
       },
+      updateStoryFiles: (storyId, change) => set((state) => {
+        const story = state.stories.find((item) => item.id === storyId);
+        if (!story || (story.files && !change)) return state;
+        const files = story.files ?? collectStoryFiles(state.conversations, storyId);
+        return { stories: state.stories.map((item) => item.id === storyId
+          ? { ...item, files: change ? change(files) : files } : item) };
+      }),
+      deleteStory: (storyId) => set((state) => {
+        if (!state.stories.some((story) => story.id === storyId)) return state;
+        const stories = state.stories.filter((story) => story.id !== storyId);
+        const conversations = state.conversations.filter((chat) => chat.storyId !== storyId);
+        const activeDeleted = state.conversations.some((chat) => chat.id === state.activeId && chat.storyId === storyId);
+        if (!activeDeleted) return { stories, conversations };
+        const nextStory = conversations.reduce<Conversation | undefined>((latest, chat) =>
+          chat.storyId && !chat.incognito && (!latest || chat.updatedAt > latest.updatedAt) ? chat : latest, undefined);
+        const daily = dailyConversation({ ...state, conversations, activeId: null });
+        return { stories, conversations, activeId: nextStory?.id ?? daily?.id ?? null };
+      }),
       enterDailyChat: () => {
         const state = get();
         const daily = dailyConversation(state);
@@ -1781,9 +1802,17 @@ export const useApp = create<AppState>()(
         })),
       finalizeAssistant: (conversationId, messageId, patch) => {
         set((s) => {
+          const chat = s.conversations.find((item) => item.id === conversationId);
+          const story = chat?.storyId && !chat.incognito ? s.stories.find((item) => item.id === chat.storyId) : undefined;
+          const generated = story && chat?.messages.some((message) => message.id === messageId)
+            ? generatedStoryFiles(patch.content ?? "", messageId, Date.now()) : [];
+          const stories = story && generated.length ? s.stories.map((item) => item.id === story.id
+            ? { ...item, files: addGeneratedStoryFiles(item.files ?? collectStoryFiles(s.conversations, item.id), generated) }
+            : item) : s.stories;
           // 思考链**不再归档**：回复时当场就能看到，再存一份纯占地方。
           // 老版本存下的那些会在迁移里清掉（见 persist 的 migrate）。
           return {
+            stories,
             conversations: s.conversations.map((c) => {
               if (c.id !== conversationId) return c;
               const mode = chatModeSettings(s.settings, Boolean(c.storyId));
