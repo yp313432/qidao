@@ -1,6 +1,6 @@
 import type { Attachment } from "@/lib/types";
 import { documentFormat, MAX_DOCUMENT_BYTES, readDocument } from "./document-import";
-import { MAX_HTML_CHARS } from "./file-blocks";
+import { isHtmlFile, MAX_HTML_CHARS } from "./file-blocks";
 import { uid } from "@/lib/utils";
 
 /**
@@ -125,8 +125,8 @@ export async function fileToAttachment(file: File): Promise<Attachment> {
     return { ...base, kind: "file", readError: "请另存为 .docx 后发送" };
   }
 
-  const html = /\.html?$/i.test(file.name) || file.type === "text/html";
-  if (TEXT_EXT.test(file.name) || file.type.startsWith("text/")) {
+  const html = isHtmlFile(base);
+  if (html || TEXT_EXT.test(file.name) || file.type.startsWith("text/")) {
     try {
       const raw = await file.text();
       const limit = html ? MAX_HTML_CHARS : MAX_TEXT_CHARS;

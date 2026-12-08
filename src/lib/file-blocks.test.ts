@@ -27,3 +27,23 @@ test("chat keeps the document and surrounding text in the body, separating compl
   assert.equal(preview.body, `前言\n\n${doc}\n后记`);
   assert.equal(separateChatHtml(html).body, "");
 });
+
+test("raw HTML with surrounding prose becomes a preview without mutating CSS or scripts", () => {
+  const html = '<style>.dialogue{color:#2c3e50}</style> <div class="dialogue"><div>“你来了。”</div></div> <script>const a = "</div>";</script><p>窗外还在下雨。</p>';
+  const text = '我测试一下 ' + html + ' 然后继续。';
+  const separated = separateChatHtml(text);
+  assert.equal(separated.pages.length, 1);
+  assert.equal(separated.pages[0].content, html);
+  assert.equal(separated.body, '我测试一下  然后继续。');
+  assert.equal(preserveFileBlocks(text, (body) => body.replaceAll("div", "changed")), text);
+  assert.equal(omitFileBlocks(text).includes("<script>"), false);
+});
+
+test("raw HTML examples in Markdown code and stray or incomplete tags stay literal", () => {
+  const fence = String.fromCharCode(96).repeat(3);
+  const tick = String.fromCharCode(96);
+  const text = '标签示例 ' + tick + '<div>这里是代码</div>' + tick + '\n\n' + fence + 'markdown\n<div>原样保留</div>\n' + fence + '\n\n没闭合的 <section>';
+  assert.deepEqual(separateChatHtml(text), { body: text, pages: [] });
+  const full = '<!doctype html><html><head><title>示例</title></head><body><p>成品</p></body></html>';
+  assert.equal(separateChatHtml(full).pages[0].content, full);
+});

@@ -106,7 +106,7 @@ import type {
 import { uid } from "./utils";
 import { chatModeSettings, copyChatModeSettings } from "./chat-mode-settings";
 import { MAX_HTML_CHARS } from "./file-blocks";
-import { addGeneratedStoryFiles, collectStoryFiles, generatedStoryFiles } from "./story-files";
+import { addNewStoryFiles, collectStoryFiles, storyFilesFromMessage } from "./story-files";
 import { materialOf, normalizeMaterial } from "./material";
 import { applyChatStyle, solidBubbleOpacity } from "./chat-style";
 import { BOARD as GOBANG_BOARD, boardFull, emptyBoard, idx, inb, lineOfFive } from "./gobang";
@@ -1739,10 +1739,19 @@ export const useApp = create<AppState>()(
         const user: ChatMessage = { id: uid("m"), role: "user", content: text,
           attachments: attachments?.length ? attachments : undefined,
           thinking: "", thinkingDurationMs: 0, createdAt: Date.now() };
-        set((s) => ({ conversations: s.conversations.map((c) => c.id !== conversationId ? c : {
-          ...c, title: c.messages.length === 0 && !c.incognito && !c.storyId ? titleFrom(text || (attachments?.length ? "附件" : "")) : c.title,
-          updatedAt: Date.now(), messages: [...c.messages, user],
-        }) }));
+        set((s) => {
+          const chat = s.conversations.find((item) => item.id === conversationId);
+          const storyId = chat && !chat.incognito ? chat.storyId : undefined;
+          const files = storyId ? storyFilesFromMessage(text, user.id, user.createdAt, attachments) : [];
+          return {
+            stories: files.length ? s.stories.map((story) => story.id === storyId
+              ? { ...story, files: addNewStoryFiles(story.files ?? collectStoryFiles(s.conversations, story.id), files) } : story) : s.stories,
+            conversations: s.conversations.map((c) => c.id !== conversationId ? c : {
+              ...c, title: c.messages.length === 0 && !c.incognito && !c.storyId ? titleFrom(text || (attachments?.length ? "附件" : "")) : c.title,
+              updatedAt: Date.now(), messages: [...c.messages, user],
+            }),
+          };
+        });
         return { conversationId: conversationId!, user };
       },
       beginAssistantReply: (conversationId) => {
@@ -1805,9 +1814,9 @@ export const useApp = create<AppState>()(
           const chat = s.conversations.find((item) => item.id === conversationId);
           const story = chat?.storyId && !chat.incognito ? s.stories.find((item) => item.id === chat.storyId) : undefined;
           const generated = story && chat?.messages.some((message) => message.id === messageId)
-            ? generatedStoryFiles(patch.content ?? "", messageId, Date.now()) : [];
+            ? storyFilesFromMessage(patch.content ?? "", messageId, Date.now(), patch.attachments) : [];
           const stories = story && generated.length ? s.stories.map((item) => item.id === story.id
-            ? { ...item, files: addGeneratedStoryFiles(item.files ?? collectStoryFiles(s.conversations, item.id), generated) }
+            ? { ...item, files: addNewStoryFiles(item.files ?? collectStoryFiles(s.conversations, item.id), generated) }
             : item) : s.stories;
           // 思考链**不再归档**：回复时当场就能看到，再存一份纯占地方。
           // 老版本存下的那些会在迁移里清掉（见 persist 的 migrate）。

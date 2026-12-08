@@ -7,7 +7,7 @@ import { ACTION_SCHEMA, kindOfToolName } from "@/lib/action-schema";
 import { scanForeignCalls, stripForeignCalls } from "@/lib/foreign-calls";
 import { buildContext, modeOf } from "@/lib/awareness";
 import { describeUserMessageTiming } from "./chat-message-timing.ts";
-import { omitFileBlocks } from "@/lib/file-blocks";
+import { omitFileBlocks, preserveFileBlocks } from "@/lib/file-blocks";
 import { needsMarkdownLayout, preserveMarkdownLiterals } from "@/lib/markdown-syntax";
 import { documentContext } from "@/lib/document-context";
 import { recallMemories, type RecallableMemory } from "@/lib/recall";
@@ -445,9 +445,9 @@ export function useChatStream(opts: UseChatOpts = {}) {
       useApp.getState().takeReplyStickers(); // No sticker from an earlier, unrelated turn may leak in.
       const shownText = (raw: string) => {
         const layout = needsMarkdownLayout(raw);
-        return preserveMarkdownLiterals(raw, (text) => stripActions(
+        return preserveFileBlocks(raw, (body) => preserveMarkdownLiterals(body, (text) => stripActions(
           settings.assistantAutoClean !== false ? cleanAssistantMarkup(text, layout) : text, layout,
-        ));
+        )));
       };
       const attachStickers = () => {
         const fresh = useApp.getState().takeReplyStickers().map((url) => stickerAttachment(url, uid("att"))).filter((a) => a !== null);

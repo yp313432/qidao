@@ -421,7 +421,7 @@ function hideIfRenderedEmpty(el: HTMLDivElement | null): void {
   el.style.display = hasText || hasMedia ? "" : "none";
 }
 import { HtmlPreviewButton } from "@/components/shared/file-preview";
-import { separateChatHtml } from "@/lib/file-blocks";
+import { isHtmlFile, separateChatHtml } from "@/lib/file-blocks";
 import { Markdown } from "@/components/shared/markdown";
 import { SegmentBubbles } from "@/components/chat/segment-bubbles";
 import { Composer } from "@/components/chat/composer";
@@ -1233,7 +1233,7 @@ export function ChatView() {
                                     {hasMarkdownSyntax(body) ? <Markdown text={body} /> : body}
                                   </div>
                                 )}
-                                {rest.map((a) => a.text && !a.truncated && (/\.html?$/i.test(a.name) || a.mime === "text/html")
+                                {rest.map((a) => a.text && !a.truncated && isHtmlFile(a)
                                   ? <HtmlPreviewButton key={a.id} source={a.text} title={a.name} /> : null)}
                                 {pages.map((page) => <HtmlPreviewButton key={page.index} source={page.content} title={page.title} />)}
                               </div>

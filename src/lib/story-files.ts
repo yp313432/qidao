@@ -1,5 +1,5 @@
-import { fileBlocks, MAX_HTML_CHARS } from "./file-blocks.ts";
-import type { Conversation, StoryFile } from "./types.ts";
+import { chatHtmlBlocks, isHtmlFile, MAX_HTML_CHARS } from "./file-blocks.ts";
+import type { Attachment, Conversation, StoryFile } from "./types.ts";
 
 export const STORY_FILE_EXTENSIONS = ".html,.htm,.svg,.gif,.webp,.png,.apng";
 export const MAX_STORY_IMAGE_BYTES = 1024 * 1024;
@@ -10,13 +10,18 @@ export function storyFileTitle(source: string, title?: string) {
   return (title?.trim() || /<title[^>]*>([^<]+)<\/title>/i.exec(source)?.[1]?.trim() || "剧情网页").slice(0, 80);
 }
 
-export function generatedStoryFiles(content: string, messageId: string, now: number): StoryFile[] {
-  if (!/(?:`{3,}|~{3,})html\b/i.test(content)) return [];
-  return fileBlocks(content).flatMap((page, index) =>
-    page.format === "html" && page.closed && page.content && page.content.length <= MAX_HTML_CHARS
+export function storyFilesFromMessage(content: string, messageId: string, now: number, attachments?: Attachment[]): StoryFile[] {
+  const pages = chatHtmlBlocks(content).flatMap((page, index) =>
+    page.closed && page.content && page.content.length <= MAX_HTML_CHARS
       ? [{ id: `generated:${messageId}:${index}:${now}`, title: storyFileTitle(page.content, page.title),
         kind: "html" as const, source: page.content, updatedAt: now }]
       : []);
+  const imported = (attachments ?? []).flatMap((file) =>
+    isHtmlFile(file) && !file.truncated && file.text?.trim() && file.text.length <= MAX_HTML_CHARS
+      ? [{ id: `attached:${messageId}:${file.id}`, title: storyFileTitle(file.text, file.name.replace(/\.html?$/i, "")),
+        kind: "html" as const, source: file.text, updatedAt: now }]
+      : []);
+  return [...pages, ...imported];
 }
 
 export function collectStoryFiles(conversations: Conversation[], storyId: string) {
@@ -25,8 +30,7 @@ export function collectStoryFiles(conversations: Conversation[], storyId: string
   for (const chat of conversations) {
     if (chat.storyId !== storyId || chat.incognito) continue;
     for (const message of chat.messages) {
-      if (message.role !== "assistant") continue;
-      for (const file of generatedStoryFiles(message.content, message.id, message.createdAt)) {
+      for (const file of storyFilesFromMessage(message.content, message.id, message.createdAt, message.attachments)) {
         if (seen.has(file.source)) continue;
         seen.add(file.source);
         files.push(file);
@@ -36,7 +40,7 @@ export function collectStoryFiles(conversations: Conversation[], storyId: string
   return files.sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export function addGeneratedStoryFiles(files: StoryFile[], generated: StoryFile[]) {
+export function addNewStoryFiles(files: StoryFile[], generated: StoryFile[]) {
   const seen = new Set(files.filter((file) => file.kind === "html").map((file) => file.source));
   const additions = generated.filter((file) => {
     if (seen.has(file.source)) return false;
