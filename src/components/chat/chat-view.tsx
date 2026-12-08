@@ -1230,7 +1230,7 @@ export function ChatView() {
                                         ))}
                                       </div>
                                     )}
-                                    {hasMarkdownSyntax(body) ? <Markdown text={body} /> : body}
+                                    {body && (hasMarkdownSyntax(body) ? <Markdown text={body} /> : <p className="whitespace-pre-wrap">{body}</p>)}
                                   </div>
                                 )}
                                 {rest.map((a) => a.text && !a.truncated && isHtmlFile(a)

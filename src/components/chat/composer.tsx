@@ -1052,7 +1052,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
              外层 dock 的左右内缩 8→3、这层的 px-1.5→px-1，卡片比原来长 14px。 */
           rows={1}
           aria-label="消息输入框"
-          enterKeyHint="send"
+          enterKeyHint="enter"
           value={value}
           disabled={disabled}
           /*
@@ -1085,7 +1085,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
           }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
-            if (e.key === "Enter" && !e.shiftKey) {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
               e.preventDefault();
               submit();
             }
