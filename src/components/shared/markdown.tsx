@@ -1,83 +1,127 @@
-import { memo, useContext, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, memo, useContext, useId, type ComponentProps, type ReactNode } from "react";
+import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
+import remarkBreaks from "remark-breaks";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import { cn } from "@/lib/utils";
-import { markdownQuoteBlocks } from "@/lib/markdown-quotes";
-import { messageLinks } from "@/lib/message-links";
+import { messageLinks, messageWebUrl } from "@/lib/message-links";
+import { hasMarkdownSyntax, normalizeMarkdownMath } from "@/lib/markdown-syntax";
 import { openPluginWeb } from "@/lib/plugin-open";
 import { pushToast } from "@/lib/toast";
-import { WebSourcesContext, type WebSourcesContextValue } from "@/components/chat/web-sources-context";
+import { WebSourcesContext } from "@/components/chat/web-sources-context";
 import { sourceForUrl } from "@/lib/web-sources";
 import { fileBlocks } from "@/lib/file-blocks";
 import { GeneratedDocument, HtmlPreviewButton } from "./file-preview";
+import { MarkdownCode, MarkdownDiagram, MarkdownMath } from "./markdown-media";
 
-function linkedText(text: string, key: string, context: WebSourcesContextValue | null): ReactNode[] {
-  const nodes: ReactNode[] = [];
-  let last = 0;
-  for (const link of messageLinks(text)) {
-    if (link.start > last) nodes.push(text.slice(last, link.start));
-    const source = sourceForUrl(context?.sources, link.url);
-    if (source && /^(?:来源|出处|参考|source|\[?\d+\]?)$/i.test(link.label.trim())) {
-      nodes.push(<button key={`${key}-source-${link.start}`} type="button" className="k-source-citation"
-        aria-label={`查看来源 ${source.index}：${source.title}`} title={source.title}
-        onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}
-        onClick={(e) => { e.stopPropagation(); context?.onSelect(source.url); }}>[{source.index}]</button>);
-      last = link.end; continue;
-    }
-    nodes.push(<a key={`${key}-link-${link.start}`} href={link.url} target="_blank" rel="noopener noreferrer"
-      className="k-message-link"
-      onPointerDown={(e) => e.stopPropagation()}
-      onContextMenu={(e) => e.stopPropagation()}
-      onClick={(e) => {
-        e.preventDefault(); e.stopPropagation();
-        void openPluginWeb(link.url).catch(() => pushToast("打开链接失败，请长按链接复制网址后重试。"));
-      }}>{link.label}</a>);
-    last = link.end;
+function MarkdownLink({ children, href, title, ...props }: ComponentProps<"a"> & ExtraProps) {
+  const sourceContext = useContext(WebSourcesContext);
+  if (href?.startsWith("#") && (props.node?.properties.dataFootnoteRef !== undefined || props.node?.properties.dataFootnoteBackref !== undefined)) {
+    return <a href={href} title={title} id={props.id} aria-label={props["aria-label"]} aria-describedby={props["aria-describedby"]}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        document.getElementById(decodeURIComponent(href.slice(1)))?.scrollIntoView({ block: "center" });
+      }}>{children}</a>;
   }
-  if (last < text.length) nodes.push(text.slice(last));
-  return nodes;
+  if (href && /^mailto:[^\s?&#]+@[^\s?&#]+$/i.test(href)) {
+    return <a href={href} className="k-message-link"
+      onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>{children}</a>;
+  }
+  // Keep CJK punctuation outside bare URLs while preserving explicit Markdown link labels.
+  const label = typeof children === "string" ? children : "";
+  const bare = /^https?:\/\//i.test(label) ? messageLinks(label)[0] : undefined;
+  const isBare = bare && bare.start === 0 && messageWebUrl(label) === messageWebUrl(href || "");
+  const url = isBare ? bare.url : messageWebUrl(href || "");
+  if (!url) return <>{children}</>;
+  const source = sourceForUrl(sourceContext?.sources, url);
+  if (source && /^(?:来源|出处|参考|source|\[?\d+\]?)$/i.test(label.trim())) {
+    return <button type="button" className="k-source-citation"
+      aria-label={`查看来源 ${source.index}：${source.title}`} title={source.title}
+      onPointerDown={(event) => event.stopPropagation()} onContextMenu={(event) => event.stopPropagation()}
+      onClick={(event) => { event.stopPropagation(); sourceContext?.onSelect(source.url); }}>[{source.index}]</button>;
+  }
+  return <>
+    <a href={url} target="_blank" rel="noopener noreferrer" className="k-message-link" title={title}
+      onPointerDown={(event) => event.stopPropagation()} onContextMenu={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.preventDefault(); event.stopPropagation();
+        void openPluginWeb(url).catch(() => pushToast("打开链接失败，请长按链接复制网址后重试。"));
+      }}>{isBare ? bare.label : children}</a>{isBare && label.slice(bare.end)}
+  </>;
 }
 
-function inline(text: string, key: string, context: WebSourcesContextValue | null) {
-  const parts: ReactNode[] = [];
-  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
-  let last = 0;
-  let m: RegExpExecArray | null;
-  let i = 0;
-  while ((m = re.exec(text))) {
-    if (m.index > last) parts.push(...linkedText(text.slice(last, m.index), `${key}-t${i}`, context));
-    const token = m[0];
-    if (token.startsWith("**")) {
-      parts.push(
-        <strong key={`${key}-b${i}`} className="font-medium">
-          {linkedText(token.slice(2, -2), `${key}-b${i}`, context)}
-        </strong>,
-      );
-    } else {
-      parts.push(
-        <code key={`${key}-c${i}`} className="rounded-xl bg-chip-flat px-1 py-0.5 font-mono text-[0.85em]">
-          {token.slice(1, -1)}
-        </code>,
-      );
+const callouts: Record<string, string> = { NOTE: "说明", TIP: "提示", IMPORTANT: "重要", WARNING: "注意", CAUTION: "警告" };
+
+function MarkdownQuote({ children }: { children?: ReactNode }) {
+  const blocks = Children.toArray(children);
+  const first = blocks.findIndex((part) => isValidElement(part) && part.type === "p");
+  const intro = blocks[first];
+  if (isValidElement<{ children?: ReactNode }>(intro)) {
+    const items = Children.toArray(intro.props.children);
+    const lineEnd = items.findIndex((item) => isValidElement(item) && item.type === "br");
+    const marker = typeof items[0] === "string" && items[0].match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(.*)$/i);
+    if (marker) {
+      const kind = marker[1].toUpperCase();
+      const title = [marker[2], ...items.slice(1, lineEnd === -1 ? items.length : lineEnd)];
+      const rest = lineEnd === -1 ? [] : items.slice(lineEnd + 1);
+      return <aside className="k-md-quote k-md-callout" data-callout={kind.toLowerCase()}>
+        <div className="k-md-callout-title">{title.some(Boolean) ? title : callouts[kind]}</div>
+        {rest.length > 0 && cloneElement(intro, {}, rest)}
+        {blocks.slice(first + 1)}
+      </aside>;
     }
-    last = m.index + token.length;
-    i += 1;
   }
-  if (last < text.length) parts.push(...linkedText(text.slice(last), `${key}-tail`, context));
-  return parts;
+  return <blockquote className="k-md-quote">{children}</blockquote>;
 }
 
-/**
- * ⚠️ **必须 memo**（2026-10，用户真机"卡死闪退"的第二号元凶）。
- *
- * 聊天页的消息列表是**整个列表一起重渲染**的，而流式回复时会不停刷新
- * （改完节流后每秒 4 次）—— 列表里有几十条他的回复，每条都挂一个 `<Markdown>`。
- * 不 memo 的话，**每刷新一次就把所有回复重新解析一遍**（正则 + 切块 + 建元素），
- * 60 条消息 × 4 次/秒 = 每秒几百次解析 —— 主线程就是这么被占满的。
- *
- * `memo` 之后只有**内容真的变了的那一条**（正在流式输出的那条）才会重新解析。
- */
+function markdownCodeProps(children: ReactNode) {
+  if (!isValidElement<{ children?: ReactNode; className?: string }>(children)) return;
+  const { children: raw, className } = children.props;
+  if (typeof raw !== "string") return;
+  return { source: raw.replace(/\n$/, ""), language: /\blanguage-([^\s]+)/.exec(className || "")?.[1].toLowerCase() || "" };
+}
+
+const components: Components = {
+  a: MarkdownLink,
+  blockquote: MarkdownQuote,
+  code({ children, className }) {
+    if (className?.includes("math-inline") && typeof children === "string") return <MarkdownMath source={children} />;
+    return <code>{children}</code>;
+  },
+  pre({ children }) {
+    const code = markdownCodeProps(children);
+    if (!code) return <pre>{children}</pre>;
+    if (code.language === "math" || code.language === "latex" || code.language === "tex") return <MarkdownMath source={code.source} block />;
+    if (code.language === "mermaid") return <MarkdownDiagram source={code.source} />;
+    return <MarkdownCode {...code} />;
+  },
+  table({ children }) {
+    return <div className="k-md-table" tabIndex={0} role="region" aria-label="表格"><table>{children}</table></div>;
+  },
+  img({ src, alt, title }) {
+    const url = typeof src === "string" && messageWebUrl(src);
+    return url ? <img className="k-md-image" src={url} alt={alt || "图片"} title={title}
+      loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <>{alt}</>;
+  },
+};
+
+const plugins = [remarkGfm, remarkMath, remarkBreaks];
+const PlainMarkdown = memo(function PlainMarkdown({ text, className, scope }: { text: string; className?: string; scope: string }) {
+  return <div className={cn("k-markdown min-w-0 text-[1em] leading-[1.75] [overflow-wrap:anywhere] text-fg", className)}>
+    {hasMarkdownSyntax(text) ? <ReactMarkdown remarkPlugins={plugins} components={components}
+      remarkRehypeOptions={{ clobberPrefix: `yisle-${scope}-`, footnoteLabel: "脚注", footnoteBackLabel: () => "返回正文" }}>
+      {normalizeMarkdownMath(text)}
+    </ReactMarkdown> : <p className="whitespace-pre-wrap">{text}</p>}
+  </div>;
+});
+
+// Reparse only changed messages as the chat streams.
 export const Markdown = memo(function Markdown({ text, className }: { text: string; className?: string }) {
+  const id = useId();
   const files = fileBlocks(text).filter((file) => file.closed && file.content.length);
-  if (!files.length) return <PlainMarkdown text={text} className={className} />;
+  if (!files.length) return <PlainMarkdown text={text} className={className} scope={id} />;
   let offset = 0;
   return (
     <div className={cn("min-w-0 space-y-2.5 [overflow-wrap:anywhere]", className)}>
@@ -86,69 +130,14 @@ export const Markdown = memo(function Markdown({ text, className }: { text: stri
         offset = file.index + file.raw.length;
         return (
           <div key={file.index} className="min-w-0 space-y-2.5">
-            {previous && <PlainMarkdown text={previous} />}
+            {previous && <PlainMarkdown text={previous} scope={id + file.index} />}
             {file.format === "document"
               ? <GeneratedDocument title={file.title || "Yisle 文档"} body={file.content} />
               : <HtmlPreviewButton source={file.content} title={file.title || undefined} />}
           </div>
         );
       })}
-      {text.slice(offset).trim() && <PlainMarkdown text={text.slice(offset).trim()} />}
+      {text.slice(offset).trim() && <PlainMarkdown text={text.slice(offset).trim()} scope={id + offset} />}
     </div>
   );
 });
-
-function paragraphs(text: string, key: string, context: WebSourcesContextValue | null) {
-  return text.trim().split(/\r?\n(?:[ \t]*\r?\n)+/).filter(Boolean).map((para, j) => {
-    const id = `${key}-${j}`;
-    const lines = para.split(/\r?\n/);
-    if (lines.every((line) => /^\s*([-*]|\d+\.)\s+/.test(line))) {
-      return <ul key={id} className="space-y-1 pl-5">
-        {lines.map((line, k) => <li key={k} className="list-disc">
-          {inline(line.replace(/^\s*([-*]|\d+\.)\s+/, ""), `${id}-${k}`, context)}
-        </li>)}
-      </ul>;
-    }
-    return <p key={id}>{lines.map((line, k) => (
-      <span key={k}>{k > 0 && <br />}{inline(line, `${id}-${k}`, context)}</span>
-    ))}</p>;
-  });
-}
-
-const PlainMarkdown = memo(function PlainMarkdown({ text, className }: { text: string; className?: string }) {
-  const sourcesContext = useContext(WebSourcesContext);
-  const blocks = text.split(/```/);
-  return (
-    // 用 1em / 相对行高，跟着聊天页的字号设置走 ——
-    // 早先这里写死 15px，所以只有用户那条气泡会变、AI 的回复不变（实测踩到）
-    <div
-      className={cn(
-        // `[overflow-wrap:anywhere]`：长 URL / 超长英文单词 / base64 串也得在气泡里断行，
-        // 否则会整段顶出屏幕（用户 m04097："动手这个字体超出屏幕外了，看看还有哪里会出现这种情况"）
-        "space-y-3 text-[1em] leading-[1.75] [overflow-wrap:anywhere] text-fg",
-        className,
-      )}
-    >
-      {blocks.map((block, i) => {
-        if (i % 2 === 1) {
-          const nl = block.indexOf("\n");
-          const code = nl >= 0 ? block.slice(nl + 1) : block;
-          return (
-            <pre
-              key={i}
-              className="overflow-x-auto rounded-2xl bg-chip px-3 py-2.5 font-mono text-[13px] leading-5 text-fg"
-            >
-              <code>{code.replace(/\n$/, "")}</code>
-            </pre>
-          );
-        }
-        return markdownQuoteBlocks(block).map(({ quoted, text }, j) => {
-          const key = `${i}-${j}`;
-          const body = paragraphs(text, key, sourcesContext);
-          return quoted ? <blockquote className="k-md-quote" key={key}>{body}</blockquote> : body;
-        });
-      })}
-    </div>
-  );
-});
-

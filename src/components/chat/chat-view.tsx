@@ -1,5 +1,5 @@
 import { ChatCrab } from "@/components/chat/chat-crab";
-import { containsMarkdownQuote } from "@/lib/markdown-quotes";
+import { hasMarkdownSyntax, isMarkdownRule, needsMarkdownLayout, preserveMarkdownLiterals } from "@/lib/markdown-syntax";
 import { chatModeSettings } from "@/lib/chat-mode-settings";
 import { StoryPanel, StoryWritingCard, type StoryPanelScreen } from "@/components/story/story-panel";
 import { StoryWindowMenu } from "@/components/story/story-window-menu";
@@ -29,15 +29,6 @@ import { EmptyChat } from "@/components/chat/empty-chat";
 import { Avatar } from "@/components/shared/avatar";
 
 /**
- * 这段文字里**有没有看得见的东西**。
- *
- * 为什么不用 `.trim()`：用户 m04513 报的「定时回复空气泡」里，那一条的正文是
- * 零宽字符 / 看不见的空白（模型偶尔会吐 `\u200b`、BOM 之类），`trim()` 判它"非空"，
- * 于是气泡照常画出来、里面一个字都没有 —— 看着就是一个空的圆角框。
- * 这里把零宽字符一起剥掉再判。
- */
-
-/**
  * 去掉 **Markdown 记号**之后再判一次空。
  *
  * 为什么还得多这一层：`**`、`>`、`-`、`` ` ``、`[]()` 这些符号在正文里"看得见"，
@@ -46,6 +37,7 @@ import { Avatar } from "@/components/shared/avatar";
  */
 function hasRenderedText(s: string | undefined | null): boolean {
   if (!s) return false;
+  if (isMarkdownRule(s) || /!\[[^\]\n]*\]\(<?https?:\/\//i.test(s)) return true;
   const bare = s
     /*
       ⚠️ 2026-10（用户 m09523 截图：定时唤醒那条消息两段之间多一个空框）：
@@ -142,14 +134,15 @@ const TOOL_CALL_JSON_CUT = /(?:\[\s*)?\{\s*["']name["']\s*:\s*["'][^"']*["'][\s\
 const TOOL_ANNOUNCE =
   /(?:ツールを実行します[。！!]?|(?:I(?:'m| am) (?:going to|about to) (?:call|invoke)|Let'?s call (?:the )?tool)[^.!?\n]*[.!?]?)/gi;
 
-function cleanUpstreamNoise(s: string): string {
+function cleanUpstreamNoise(s: string, preserveLayout = false): string {
   if (!s) return s;
-  const out = s
+  const text = s
     .replace(TOOL_CALL_JSON_ARRAY, "")
     .replace(TOOL_CALL_JSON_OBJ, "")
     /* 截断版放在完整版之后：完整的先删掉，剩下的才是"写到一半"的 */
-    .replace(TOOL_CALL_JSON_CUT, "")
-    .replace(NOISE_RUN, "…")
+    .replace(TOOL_CALL_JSON_CUT, "");
+  if (preserveLayout) return text;
+  const out = text.replace(NOISE_RUN, "…")
     .replace(TOOL_ANNOUNCE, "")
     /* 折叠出来的孤零零一行「…」删掉（那是 JSON 残片被压扁，不是正文） */
     .replace(/^[ \t]*…[ \t]*$/gm, "")
@@ -161,12 +154,12 @@ function cleanUpstreamNoise(s: string): string {
 }
 
 /** 删掉内部标签（整段删 / 只删标签见上面两条规则的说明） */
-function stripInternalTags(s: string): string {
+function stripInternalTags(s: string, preserveLayout = false): string {
   if (!s) return s;
-  if (useApp.getState().settings.assistantAutoClean !== false) s = cleanAssistantMarkup(s);
+  if (useApp.getState().settings.assistantAutoClean !== false) s = cleanAssistantMarkup(s, preserveLayout);
   const t =
     s.indexOf("<") < 0 ? s : s.replace(INTERNAL_DROP_BLOCK, "").replace(INTERNAL_LOOSE_TAG, "");
-  return cleanUpstreamNoise(t);
+  return cleanUpstreamNoise(t, preserveLayout);
 }
 
 /** 去重比对用的归一化：内部标签、Markdown 记号、空白都不算数，只留下可读文字 */
@@ -274,7 +267,8 @@ function dedupeBody(text: string): string {
  * `[看图]( )` 这种 Markdown 不认（地址是空的），会原样显示成一行括号，
  * 屏幕上就是"一个带括号的空框"。这里把空地址链接压成纯文字、空地址图片直接删掉。
  */
-function cleanTextForRender(s: string): string {
+function cleanTextForRender(s: string, preserveLayout = false): string {
+  if (preserveLayout) return stripInternalTags(s, true);
   return (
     stripInternalTags(s)
       /**
@@ -303,14 +297,18 @@ function memoBy(cache: Map<string, string>, s: string, make: () => string): stri
   return out;
 }
 function cleanForRender(s: string): string {
-  return memoBy(cleanMemo, s, () =>
-    preserveFileBlocks(s, (text) => dedupeBody(cleanTextForRender(stripActionLines(text))).replace(/\n{3,}/g, "\n\n")),
-  );
+  return memoBy(cleanMemo, s, () => {
+    const layout = needsMarkdownLayout(s);
+    return preserveMarkdownLiterals(s, (text) => {
+      const clean = cleanTextForRender(stripActionLines(text), layout);
+      return layout ? clean : dedupeBody(clean).replace(/\n{3,}/g, "\n\n");
+    });
+  });
 }
 
 /** 分段气泡里的**某一段**：只清洗、不去重（跨段的重复由 `dedupeParts` 负责，别把一段删成半截） */
 function cleanPartForRender(s: string): string {
-  return memoBy(partMemo, s, () => preserveFileBlocks(s, (text) => cleanTextForRender(stripActionLines(text))));
+  return memoBy(partMemo, s, () => preserveMarkdownLiterals(s, (text) => cleanTextForRender(stripActionLines(text))));
 }
 
 /**
@@ -324,7 +322,7 @@ function cleanPartForRender(s: string): string {
  */
 type PreparedRow = {
   m: ChatMessage; visibleParts: string[]; noBody: boolean; quoted: string | null;
-  pages: ReturnType<typeof separateChatHtml>["pages"];
+  pages: ReturnType<typeof separateChatHtml>["pages"]; markdownLayout: boolean;
 };
 const preparedRows = new WeakMap<ChatMessage, PreparedRow>();
 
@@ -359,7 +357,7 @@ function prepareMessage(raw: ChatMessage): PreparedRow {
   const visibleParts = dedupeParts((m.parts ?? []).filter((p) => hasRenderedText(p) && !isPunctOnly(p)));
   const noBody = m.role !== "user" && !hasRenderedText(m.content) && !m.requestError &&
     messageWebSources(raw).length === 0 && visibleParts.length === 0 && !m.attachments?.length && !m.storyWritings?.length && !pages.length;
-  const made: PreparedRow = { m, visibleParts, noBody, quoted, pages };
+  const made: PreparedRow = { m, visibleParts, noBody, quoted, pages, markdownLayout: needsMarkdownLayout(m.content) };
   preparedRows.set(raw, made);
   return made;
 }
@@ -423,7 +421,7 @@ function hideIfRenderedEmpty(el: HTMLDivElement | null): void {
   el.style.display = hasText || hasMedia ? "" : "none";
 }
 import { HtmlPreviewButton } from "@/components/shared/file-preview";
-import { preserveFileBlocks, separateChatHtml } from "@/lib/file-blocks";
+import { separateChatHtml } from "@/lib/file-blocks";
 import { Markdown } from "@/components/shared/markdown";
 import { SegmentBubbles } from "@/components/chat/segment-bubbles";
 import { Composer } from "@/components/chat/composer";
@@ -1044,7 +1042,7 @@ export function ChatView() {
             >
               {/* 摘要线插在「摘要覆盖的最后一条」之后（m09634 钉顶上像被截断） */}
               {win.list((raw, i) => {
-                const { m, visibleParts, noBody, quoted, pages } = prepareMessage(raw);
+                const { m, visibleParts, noBody, quoted, pages, markdownLayout } = prepareMessage(raw);
                 const mine = m.role === "user";
                 const streaming = liveId === m.id;
                 const pendingPlaceholder =
@@ -1257,7 +1255,7 @@ export function ChatView() {
                                         ))}
                                       </div>
                                     )}
-                                    {containsMarkdownQuote(body) ? <Markdown text={body} /> : body}
+                                    {hasMarkdownSyntax(body) ? <Markdown text={body} /> : body}
                                   </div>
                                 )}
                                 {rest.map((a) => a.text && !a.truncated && (/\.html?$/i.test(a.name) || a.mime === "text/html")
@@ -1369,10 +1367,10 @@ export function ChatView() {
                               const delay = Math.max(400, delivery.segmentDelayMs ?? 1200);
                               const fresh = streaming || Date.now() - (m.createdAt ?? 0) < 20_000;
 
-                              const live = streaming && delivery.segmentReply !== false
+                              const live = streaming && !markdownLayout && delivery.segmentReply !== false
                                 ? splitSegments(stripInvisible(m.content ?? ""), { maxSentences: delivery.segmentMaxSentences })
                                 : null;
-                              const shownParts = delivery.segmentReply === false ? null : live
+                              const shownParts = delivery.segmentReply === false || markdownLayout ? null : live
                                 ?? (story ? storyParts(m, delivery.segmentMaxSentences)
                                   : visibleParts.length ? visibleParts : splitSegments(m.content, { maxSentences: delivery.segmentMaxSentences }));
 
@@ -1393,7 +1391,7 @@ export function ChatView() {
                               }
 
                               const liveText = m.content;
-                              return hasRenderedText(liveText) && !isPunctOnly(liveText) ? (
+                              return hasRenderedText(liveText) && (!isPunctOnly(liveText) || isMarkdownRule(liveText)) ? (
                                 <div
                                   ref={hideIfRenderedEmpty}
                                   {...quotePress(m.id, cleanForRender(liveText))}
@@ -1415,7 +1413,7 @@ export function ChatView() {
                                     /* 流式期间也把内部标签抹掉（它可能一大早就开始吐标签），
                                    但**不做去重**：中途去重会让字跳来跳去，收尾那一次才去重 */
                                     <p className="bubble-text whitespace-pre-wrap break-words">
-                                      {stripInternalTags(liveText)}
+                                      {preserveMarkdownLiterals(liveText, (text) => stripInternalTags(text, markdownLayout))}
                                     </p>
                                   ) : (
                                     <Markdown text={cleanForRender(liveText)} />

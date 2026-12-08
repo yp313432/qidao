@@ -7,7 +7,8 @@ import { ACTION_SCHEMA, kindOfToolName } from "@/lib/action-schema";
 import { scanForeignCalls, stripForeignCalls } from "@/lib/foreign-calls";
 import { buildContext, modeOf } from "@/lib/awareness";
 import { describeUserMessageTiming } from "./chat-message-timing.ts";
-import { omitFileBlocks, preserveFileBlocks } from "@/lib/file-blocks";
+import { omitFileBlocks } from "@/lib/file-blocks";
+import { needsMarkdownLayout, preserveMarkdownLiterals } from "@/lib/markdown-syntax";
 import { documentContext } from "@/lib/document-context";
 import { recallMemories, type RecallableMemory } from "@/lib/recall";
 import { blockToRecallable, summaryBlockRefs, summaryQuoteNeighbor, verifiedSummaryQuote } from "@/lib/summary-blocks";
@@ -249,13 +250,12 @@ export function stripActionLines(text: string): string {
   return out.join("\n");
 }
 
-export function stripActions(text: string): string {
+export function stripActions(text: string, preserveLayout = false): string {
   const withoutFences = text.replace(STRICT_BLOCK, "").replace(/```[ \t]*qidao[\s\S]*$/i, "");
   // Remove complete tool envelopes before the fallback for partial action fields.
   // Otherwise a nested field can leave an unbalanced envelope that hides the answer after it.
-  return stripActionLines(stripForeignCalls(withoutFences).replace(BARE_ACTION_TAIL, ""))
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+  const body = stripActionLines(stripForeignCalls(withoutFences).replace(BARE_ACTION_TAIL, ""));
+  return preserveLayout ? body : body.replace(/\n{3,}/g, "\n\n").trim();
 }
 
 /** 取出回复里的动作。四层兜底，尽量别把模型的动作丢掉。 */
@@ -443,7 +443,12 @@ export function useChatStream(opts: UseChatOpts = {}) {
         return results;
       });
       useApp.getState().takeReplyStickers(); // No sticker from an earlier, unrelated turn may leak in.
-      const shownText = (raw: string) => preserveFileBlocks(raw, (text) => stripActions(settings.assistantAutoClean !== false ? cleanAssistantMarkup(text) : text));
+      const shownText = (raw: string) => {
+        const layout = needsMarkdownLayout(raw);
+        return preserveMarkdownLiterals(raw, (text) => stripActions(
+          settings.assistantAutoClean !== false ? cleanAssistantMarkup(text, layout) : text, layout,
+        ));
+      };
       const attachStickers = () => {
         const fresh = useApp.getState().takeReplyStickers().map((url) => stickerAttachment(url, uid("att"))).filter((a) => a !== null);
         if (!fresh.length) return;

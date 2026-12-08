@@ -6,7 +6,7 @@ function internalObject(text: string): boolean {
     || /["']primaryEmotion["']\s*:/.test(text)
     || (/\b(?:intensity|confidence)\s*[:=]/i.test(text) && /\b(?:primaryEmotion|suggestedMode|secondaryEmotions)\s*[:=]/i.test(text));
 }
-export function cleanAssistantMarkup(raw: string): string {
+export function cleanAssistantMarkup(raw: string, preserveLayout = false): string {
   let text = (raw || "")
     .replace(/```(?:json|qidao)?[ \t]*\n([\s\S]*?)```/gi, (all, body: string) => internalObject(body) ? "" : all)
     .replace(/```(?:json|qidao)\b[\s\S]*$/i, (all) => internalObject(all) ? "" : all)
@@ -29,11 +29,11 @@ export function cleanAssistantMarkup(raw: string): string {
     if (!internalObject(chunk)) out += chunk;
     i = end;
   }
-  return out
+  const cleaned = out
     .replace(/(?:\[|【|（|\()\s*(?:表情包|sticker|emotion)(?:\s*[:：][^\]】）)\n]*)?\s*(?:\]|】|）|\))/gi, "")
     .replace(/^\s*表情包\s*$/gm, "")
-    .replace(/^\s*(?:primaryEmotion|secondaryEmotions|suggestedMode|intensity|confidence)\s*[:=：][^\n]*$/gm, "")
-    .replace(/\n{3,}/g, "\n\n").trim();
+    .replace(/^\s*(?:primaryEmotion|secondaryEmotions|suggestedMode|intensity|confidence)\s*[:=：][^\n]*$/gm, "");
+  return preserveLayout ? cleaned : cleaned.replace(/\n{3,}/g, "\n\n").trim();
 }
 
 export function stickerAttachment(url: string, id: string) {

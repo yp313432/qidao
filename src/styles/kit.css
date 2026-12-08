@@ -918,6 +918,137 @@
   margin-block-start: .5em;
 }
 
+.k-markdown {
+  white-space: normal;
+}
+
+.k-markdown > * + *,
+.k-markdown section > * + * {
+  margin-block-start: .75em;
+}
+
+.k-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 650;
+  line-height: 1.35;
+}
+.k-markdown h1 { font-size: 1.55em; }
+.k-markdown h2 { font-size: 1.32em; }
+.k-markdown h3 { font-size: 1.15em; }
+
+.k-markdown :is(ul, ol) { padding-inline-start: 1.45em; }
+.k-markdown ul { list-style: disc; }
+.k-markdown ol { list-style: decimal; }
+.k-markdown ul ul { list-style: circle; }
+.k-markdown li + li { margin-block-start: .2em; }
+.k-markdown .task-list-item { list-style: none; }
+.k-markdown .task-list-item input {
+  inline-size: .9em;
+  block-size: .9em;
+  margin-inline: -1.1em .35em;
+  vertical-align: -.02em;
+  accent-color: var(--k-accent);
+}
+
+.k-markdown hr {
+  border: 0;
+  border-block-start: 1px solid color-mix(in oklab, currentColor 25%, transparent);
+}
+
+.k-md-callout {
+  --k-callout-tone: var(--k-accent);
+  padding-block: .5em;
+  padding-inline-end: .6em;
+  border-inline-start-color: var(--k-callout-tone);
+  border-radius: .25em .6em .6em .25em;
+  background: color-mix(in oklab, var(--k-callout-tone) 12%, transparent);
+}
+.k-md-callout[data-callout="tip"] { --k-callout-tone: var(--k-ok); }
+.k-md-callout:is([data-callout="warning"], [data-callout="caution"]) { --k-callout-tone: var(--k-warn); }
+.k-md-callout-title { font-weight: 650; }
+
+.k-md-code,
+.k-md-table {
+  max-inline-size: 100%;
+  border: 1px solid color-mix(in oklab, currentColor 20%, transparent);
+  border-radius: var(--k-card-radius);
+  overflow: hidden;
+}
+.k-md-table { overflow-x: auto; }
+.k-md-table table {
+  inline-size: 100%;
+  font-size: .94em;
+  border-collapse: collapse;
+  overflow-wrap: normal;
+}
+.k-md-table :is(th, td) {
+  min-inline-size: 5em;
+  padding: .4em .65em;
+  border-block-end: 1px solid color-mix(in oklab, currentColor 15%, transparent);
+  vertical-align: top;
+}
+.k-md-table th {
+  background: color-mix(in oklab, currentColor 10%, transparent);
+  font-weight: 650;
+}
+.k-md-table tbody tr:nth-child(even) { background: color-mix(in oklab, currentColor 5%, transparent); }
+.k-md-table tbody tr:last-child td { border-block-end: 0; }
+
+.k-markdown :not(pre) > code {
+  padding-inline: .25em;
+  border-radius: .3em;
+  background: color-mix(in oklab, currentColor 10%, transparent);
+}
+.k-md-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  padding-inline: .8em;
+  border-block-end: 1px solid color-mix(in oklab, currentColor 15%, transparent);
+  background: color-mix(in oklab, currentColor 6%, transparent);
+  font-size: .83em;
+}
+.k-md-code-bar button { min-block-size: 2.75rem; }
+.k-md-code pre {
+  padding: .7em .8em;
+  overflow-x: auto;
+  font-size: .86em;
+  line-height: 1.55;
+  white-space: pre;
+  overflow-wrap: normal;
+  user-select: text;
+}
+.k-md-code :is(.hljs-keyword, .hljs-selector-tag, .hljs-title, .hljs-type) {
+  color: color-mix(in oklab, currentColor 40%, var(--k-accent));
+  font-weight: 650;
+}
+.k-md-code :is(.hljs-string, .hljs-attribute, .hljs-number, .hljs-literal) {
+  color: color-mix(in oklab, currentColor 55%, var(--k-ok));
+}
+.k-md-code :is(.hljs-comment, .hljs-quote) { color: var(--k-muted); font-style: italic; }
+
+.k-md-math,
+.k-md-diagram {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+.k-md-image,
+.k-md-diagram img {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: min(55dvh, 32rem);
+  object-fit: contain;
+}
+.k-md-image { border-radius: var(--k-card-radius); }
+.k-md-diagram img { margin-inline: auto; }
+.k-markdown .footnotes {
+  padding-block-start: .6em;
+  border-block-start: 1px solid color-mix(in oklab, currentColor 20%, transparent);
+  font-size: .9em;
+}
+.k-markdown .footnotes a,
+.k-markdown [id][aria-describedby="footnote-label"] { text-decoration: underline; }
+
 /* 附件（图/文件）在气泡里的占位块 */
 .k-media {
   inline-size: 100%;

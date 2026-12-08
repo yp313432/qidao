@@ -10,7 +10,7 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 
 function sentences(text: string): string[] {
   const protectedAt = new Uint8Array(text.length);
-  for (const match of text.matchAll(/`[^`\n]+`|!?\[[^\]\n]*\]\([^\n)]*\)|https?:\/\/[^\s<>。！？]+|\b[\w.+-]+@[\w.-]+\.[a-z]+/gi)) {
+  for (const match of text.matchAll(/(`+|\*{1,3}|_{1,3}|~{1,2}|\$)(?=\S)[^\n]+?\1|!?\[[^\]\n]*\]\([^\n)]*\)|https?:\/\/[^\s<>。！？]+|\b[\w.+-]+@[\w.-]+\.[a-z]+/gi)) {
     const protectedText = /^https?:/i.test(match[0]) ? match[0].replace(/[.,!?;:…”’"'）)\]}]+$/, "") : match[0];
     protectedAt.fill(1, match.index, match.index + protectedText.length);
   }
