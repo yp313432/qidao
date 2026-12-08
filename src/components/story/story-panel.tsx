@@ -3,6 +3,8 @@ import * as Dialog from "@radix-ui/react-dialog";
 import {
   ArrowLeft, BookOpen, Check, ChevronRight, FileText, Layers, Mail, Plus, X,
 } from "lucide-react";
+import { ContextPolicySettings } from "@/components/me/context-policy-settings";
+import { SegmentSettings } from "@/components/me/chat-delivery-settings";
 import { MessageStylePicker } from "@/components/chat/message-style-picker";
 import { Avatar } from "@/components/shared/avatar";
 import { FileButton } from "@/components/shared/file-button";
@@ -15,11 +17,12 @@ import { inStoryWindow, latestStoryChapter, storyWindowName } from "@/lib/story"
 import { useApp } from "@/lib/store";
 import type { Story, StoryRole, StoryWriting } from "@/lib/types";
 import { cn, uid } from "@/lib/utils";
+import { StoryStartForm } from "./story-start-form";
 import { StoryMemoryLibrary } from "./story-memory";
 import { SharedStoryWorldBooks, StoryWorldEditor, StoryWorldSelection } from "./story-world";
 
 export type StoryPanelScreen = "list" | "detail" | "writings" | "newWindow";
-type Screen = StoryPanelScreen | "create" | "ai" | "user" | "plot" | "world" | "books" | "memory" | "summary";
+type Screen = StoryPanelScreen | "create" | "ai" | "user" | "plot" | "world" | "books" | "memory" | "summary" | "preferences";
 type Draft = { story: Story; role: StoryRole };
 
 const fieldClass = "min-h-11 w-full rounded-xl border border-line bg-chip px-3 py-2 text-sm text-fg outline-none focus:border-accent";
@@ -125,37 +128,9 @@ function RoleRow({ side, profile, onAvatar, onEdit }: {
   </div>;
 }
 
-function NewWindow({ sourceId, onCreate }: {
-  sourceId?: string;
-  onCreate: (title: string, opening: string, sourceId?: string) => void;
-}) {
-  const [title, setTitle] = useState("");
-  const [opening, setOpening] = useState("");
-  const [copy, setCopy] = useState(false);
-  return <form className={formClass} onSubmit={(event) => {
-    event.preventDefault();
-    if (title.trim()) onCreate(title.trim(), opening.trim(), copy ? sourceId : undefined);
-  }}>
-    <StoryField label="窗口名称" limit={40} value={title} onChange={setTitle} />
-    <fieldset className="space-y-2 rounded-2xl border border-line p-3 text-sm">
-      <legend className="px-1 text-xs text-muted">从哪里开始</legend>
-      <label className="flex min-h-10 cursor-pointer items-center gap-2">
-        <input type="radio" name="story-start" className="accent-accent" checked={!copy} onChange={() => setCopy(false)} />
-        用新设定开场
-      </label>
-      <label className="flex min-h-10 cursor-pointer items-center gap-2">
-        <input type="radio" name="story-start" className="accent-accent" checked={copy} onChange={() => setCopy(true)} disabled={!sourceId} />
-        从当前剧情分支
-      </label>
-    </fieldset>
-    {!copy && <StoryField label="这个窗口的开场设定" multiline limit={3000} value={opening} onChange={setOpening} />}
-    <KButton type="submit" variant="primary" disabled={!title.trim()} className="w-full">创建并进入</KButton>
-  </form>;
-}
-
 const titles: Record<Exclude<Screen, "detail">, string> = {
   list: "剧本", create: "新建剧本", ai: "AI 角色", user: "我的角色", plot: "关系与开场", world: "世界书",
-  books: "公共世界书", memory: "记忆库", summary: "摘要库", writings: "日记与信件", newWindow: "新建窗口",
+  books: "公共世界书", memory: "记忆库", summary: "摘要库", writings: "日记与信件", newWindow: "开启剧情", preferences: "剧本对话与摘要",
 };
 
 export function StoryPanel({ initial, onClose, onJump }: {
@@ -175,7 +150,11 @@ export function StoryPanel({ initial, onClose, onJump }: {
   const story = stories.find((item) => item.id === storyId);
   const role = roles.find((item) => item.id === story?.roleId);
   const windowId = active?.storyId === storyId ? active?.storyWindow?.id : undefined;
-  const windowTitle = storyId ? storyWindowName(conversations.filter((chat) => inStoryWindow(chat, storyId, windowId))) : "主线";
+  const chapters = storyId ? conversations.filter((chat) => inStoryWindow(chat, storyId, windowId)) : [];
+  const windowTitle = storyWindowName(chapters);
+  const latestChapter = latestStoryChapter(chapters);
+  const currentChapter = active?.storyId === storyId ? active : undefined;
+  const sourceLabel = (chat?: typeof active) => chat ? `${windowTitle} · 第 ${chat.chapter ?? 1} 章` : undefined;
 
   function back() {
     if (screen === "books") setScreen("world");
@@ -287,6 +266,7 @@ export function StoryPanel({ initial, onClose, onJump }: {
                   onChange={(value) => patchStory(story.id, { messageStyles: { ...story.messageStyles, [side]: value } })} />
               </section>)}
               <DetailRow onClick={() => { setDraft({ story, role }); setScreen("plot"); }}>关系与开场</DetailRow>
+              <DetailRow onClick={() => setScreen("preferences")}>剧本对话与摘要</DetailRow>
             </div>
             <section>
               <h3 className="pb-1 font-serif text-[17px] font-semibold">本剧本资料</h3>
@@ -337,11 +317,29 @@ export function StoryPanel({ initial, onClose, onJump }: {
           {(screen === "memory" || screen === "writings") && story &&
             <p className="text-xs text-muted">{story.title} · {windowTitle}</p>}
           {screen === "memory" && story && <StoryMemoryLibrary story={story} windowId={windowId} />}
-          {screen === "newWindow" && story && <NewWindow sourceId={active?.storyId === story.id ? active.id : undefined}
-            onCreate={(title, opening, sourceId) => {
-              useApp.getState().newChat({ storyId: story.id, branch: {
-                window: { id: uid("plot"), title, opening: sourceId ? active?.storyWindow?.opening : opening || undefined }, sourceId,
-              } });
+          {screen === "preferences" && <>
+            <p className="text-xs text-muted">以下选项用于所有剧本对话。</p>
+            <section className="k-card space-y-3">
+              <h3 className="k-row__title">分段回复</h3>
+              <SegmentSettings story />
+            </section>
+            <section className="k-card divide-y divide-line">
+              <h3 className="k-row__title pb-2">上下文与自动摘要</h3>
+              <ContextPolicySettings story />
+            </section>
+          </>}
+          {screen === "newWindow" && story && <StoryStartForm
+            currentSource={sourceLabel(currentChapter)} latestSource={sourceLabel(latestChapter)}
+            onCreate={(start, title, opening) => {
+              const app = useApp.getState();
+              if (start === "continue") app.newChat({ storyId: story.id });
+              else {
+                const source = start === "branch" ? currentChapter : undefined;
+                app.newChat({ storyId: story.id, branch: {
+                  window: { id: uid("plot"), title, opening: source ? source.storyWindow?.opening : opening || undefined },
+                  sourceId: source?.id,
+                } });
+              }
               onClose();
             }} />}
           {screen === "writings" && <>

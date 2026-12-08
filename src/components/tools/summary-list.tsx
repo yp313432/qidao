@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { Search, Sparkles, X } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
+import { chatModeSettings } from "@/lib/chat-mode-settings";
 import { summarizeNow } from "@/lib/summarizer";
 import { summaryEntries } from "@/lib/summary-library";
 import { blockIndexOf, summaryIdOfBlock } from "@/lib/summary-blocks";
@@ -20,7 +21,7 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
   const activeId = useApp((state) => state.activeId);
   const stories = useApp((state) => state.stories);
   const lastDailyChatId = useApp((state) => state.lastDailyChatId);
-  const { autoCompact, summaryEvery } = useApp((state) => state.settings);
+  const settings = useApp((state) => state.settings);
   const fontSize = useApp((state) => chatFontPx(state.settings.chatFontSize));
   const routeHash = useRouterState({ select: (state) => state.location.hash });
   const embedded = scope !== undefined;
@@ -37,6 +38,7 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
   const storyId = scope?.storyId ?? targetChat?.storyId;
   const windowId = scope ? scope.windowId : targetChat?.storyWindow?.id;
   const story = stories.find((item) => item.id === storyId);
+  const { autoCompact, summaryEvery, summaryEarlyTokens } = chatModeSettings(settings, Boolean(storyId));
   const scoped = useMemo(() => conversations.filter((chat) => storyId
     ? inStoryWindow(chat, storyId, windowId) : inConversationScope(chat)), [conversations, storyId, windowId]);
   const entries = useMemo(() => summaryEntries(scoped), [scoped]);
@@ -151,7 +153,7 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
         </div>
         {notice && <p className="summary-library__note" role="status">{notice}</p>}
         <p className="summary-library__note">{autoCompact === false ? "自动摘要已关闭，可手动生成。"
-          : `自动摘要 · 较早原文约 ${SUMMARY_EARLY_TOKENS.toLocaleString("zh-CN")} tokens 或 ${summaryEvery ?? 50} 条，接近上下文预算时提前整理。`}</p>
+          : `自动摘要 · 较早原文约 ${(summaryEarlyTokens ?? SUMMARY_EARLY_TOKENS).toLocaleString("zh-CN")} tokens 或 ${summaryEvery ?? 50} 条，接近上下文预算时提前整理。`}</p>
         {!visible.length && <p className="summary-library__empty">{needle ? "没有匹配的摘要" : "还没有摘要"}</p>}
         <ol className="summary-library__trail">
           {visible.map(({ id, summary, title }, index) => (

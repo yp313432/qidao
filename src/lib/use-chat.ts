@@ -37,6 +37,7 @@ import { useApp } from "@/lib/store";
 import { pushToast } from "@/lib/toast";
 import { maybeSummarize, prepareContinuation } from "@/lib/summarizer";
 import { runStoryTurn } from "@/lib/story-chat";
+import { modeHistoryOptions } from "@/lib/chat-mode-settings";
 import { inConversationScope } from "@/lib/story";
 import {
   buildVoiceAttachment,
@@ -403,13 +404,6 @@ export function useChatStream(opts: UseChatOpts = {}) {
   fillerRef.current = opts.onFiller;
   const forceProtocolRef = useRef(opts.forceProtocol);
   forceProtocolRef.current = opts.forceProtocol;
-
-  const histOpts = {
-    budget: settings.contextBudget,
-    keepRecent: settings.keepRecent,
-    autoCompact: settings.autoCompact,
-    compactAt: settings.compactAt,
-  };
 
   /**
    * 上一轮实测的**固定开销**（系统提示词 + 这一轮的工具定义）。
@@ -1396,9 +1390,9 @@ export function useChatStream(opts: UseChatOpts = {}) {
           const kept = prior.summary ? all.slice(prior.summary.upToIndex) : all;
           const currentSettings = useApp.getState().settings;
           const history = mergeUserMessages(historyForApi(kept, {
-            budget: currentSettings.contextBudget, keepRecent: currentSettings.keepRecent,
-            autoCompact: currentSettings.autoCompact, compactAt: currentSettings.compactAt,
-            systemTokens: fixedRef.current.system, toolTokens: fixedRef.current.tools,
+            ...modeHistoryOptions(currentSettings, Boolean(prior.storyId)),
+            systemTokens: prior.storyId ? 0 : fixedRef.current.system,
+            toolTokens: prior.storyId ? 0 : fixedRef.current.tools,
             summary: prior.summary ? { text: prior.summary.text, upToIndex: 0 } : undefined,
           }));
           await runStream(conversationId, assistant.id, history, prior.summary?.text);
@@ -1432,9 +1426,9 @@ export function useChatStream(opts: UseChatOpts = {}) {
           : target.messages.slice(0, idx);
         try {
           await runStream(conversationId, messageId, mergeUserMessages(historyForApi(kept, {
-            ...histOpts,
-            systemTokens: fixedRef.current.system,
-            toolTokens: fixedRef.current.tools,
+            ...modeHistoryOptions(st.settings, Boolean(target.storyId)),
+            systemTokens: target.storyId ? 0 : fixedRef.current.system,
+            toolTokens: target.storyId ? 0 : fixedRef.current.tools,
             summary: target.summary ? { text: target.summary.text, upToIndex: 0 } : undefined,
           })), target.summary?.text);
         } finally { setBusy(false); setStep(null); setLiveId(null); }

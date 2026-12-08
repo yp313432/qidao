@@ -99,10 +99,12 @@ import type {
   StoryWorldBook,
   StoryWindow,
   Settings,
+  ChatModeSettings,
   WorldEntry,
   ThemeId,
 } from "./types";
 import { uid } from "./utils";
+import { chatModeSettings, copyChatModeSettings } from "./chat-mode-settings";
 import { MAX_HTML_CHARS } from "./file-blocks";
 import { materialOf, normalizeMaterial } from "./material";
 import { applyChatStyle, solidBubbleOpacity } from "./chat-style";
@@ -683,6 +685,7 @@ export type AppState = {
   thinkingArchive: { id: string; conversationId: string; title: string; thinking: string; createdAt: number }[];
   setHydrated: (v: boolean) => void;
   patchSettings: (p: Partial<Settings>) => void;
+  patchStoryChat: (p: Partial<ChatModeSettings>) => void;
   setTheme: (theme: ThemeId) => void;
   setModel: (id: ModelId) => void;
   stories: Story[];
@@ -821,7 +824,7 @@ export const useApp = create<AppState>()(
       hydrated: false,
       awakeState: "asleep",
       setAwakeState: (state) => set({ awakeState: state }),
-      settings: defaultSettings,
+      settings: { ...defaultSettings, storyChat: copyChatModeSettings(defaultSettings) },
       quota: { used: 0, windowStart: Date.now() },
       conversations: [],
       activeId: null,
@@ -898,6 +901,9 @@ export const useApp = create<AppState>()(
           settings: { ...s.settings, ...p },
           model: p.defaultModel ?? s.model,
         })),
+      patchStoryChat: (patch) => set(({ settings }) => ({
+        settings: { ...settings, storyChat: { ...copyChatModeSettings(chatModeSettings(settings, true)), ...patch } },
+      })),
       setTheme: (theme) => set((s) => ({ settings: { ...s.settings, theme } })),
       setModel: (id) => set({ model: id }),
       addHttpTool: (tool) =>
@@ -1612,7 +1618,7 @@ export const useApp = create<AppState>()(
           chapter,
           storyWindow,
           storyWindowTitle: chapters.length ? storyWindowName(chapters) : undefined,
-          continuation: opts?.incognito ? undefined : makeContinuation(source, state.settings.keepRecent),
+          continuation: opts?.incognito ? undefined : makeContinuation(source, chatModeSettings(state.settings, Boolean(storyId)).keepRecent),
         };
         set((s) => ({ conversations: [conv, ...s.conversations], activeId: id,
           lastDailyChatId: !storyId && !opts?.incognito ? id : s.lastDailyChatId }));
@@ -1665,11 +1671,41 @@ export const useApp = create<AppState>()(
         set({ conversations: kept, activeId: back.id });
       },
       deleteChat: (id) =>
-        set((s) => ({
-          conversations: s.conversations.filter((c) => c.id !== id),
-          activeId: s.activeId === id ? null : s.activeId,
-          thinkingArchive: s.thinkingArchive.filter((t) => t.conversationId !== id),
-        })),
+        set((state) => {
+          const removed = state.conversations.find((chat) => chat.id === id);
+          if (!removed) return state;
+          const conversations = state.conversations.filter((chat) => chat.id !== id);
+          let activeId = state.activeId !== id ? state.activeId : null;
+          if (state.activeId === id && removed.storyId) {
+            const storyId = removed.storyId;
+            const sameWindow = latestStoryChapter(conversations.filter((chat) => inStoryWindow(chat, storyId, removed.storyWindow?.id)));
+            const sameStory = conversations.filter((chat) => chat.storyId === storyId && !chat.incognito)
+              .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+            activeId = (sameWindow ?? sameStory)?.id ?? null;
+            if (!activeId) {
+              activeId = uid("chat");
+              const now = Date.now();
+              conversations.unshift({
+                id: activeId,
+                title: "第 1 章",
+                messages: [],
+                pinned: false,
+                incognito: false,
+                createdAt: now,
+                updatedAt: now,
+                storyId,
+                chapter: 1,
+                storyWindow: removed.storyWindow,
+                storyWindowTitle: storyWindowName([removed]),
+              });
+            }
+          }
+          return {
+            conversations, activeId,
+            lastDailyChatId: state.lastDailyChatId === id ? dailyConversation({ ...state, conversations, activeId })?.id ?? null : state.lastDailyChatId,
+            thinkingArchive: state.thinkingArchive.filter((item) => item.conversationId !== id),
+          };
+        }),
       pinChat: (id) =>
         set((s) => ({
           conversations: s.conversations.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)),
@@ -1748,35 +1784,35 @@ export const useApp = create<AppState>()(
           // 思考链**不再归档**：回复时当场就能看到，再存一份纯占地方。
           // 老版本存下的那些会在迁移里清掉（见 persist 的 migrate）。
           return {
-            conversations: s.conversations.map((c) =>
-              c.id !== conversationId
-                ? c
-                : {
-                    ...c,
-                    updatedAt: Date.now(),
-                    messages: c.messages.map((m) =>
-                      m.id === messageId
-                        ? {
-                            ...m,
-                            ...patch,
-                            parts: typeof patch.content === "string" && !patch.parts
-                              ? partsFor(patch.content, {
-                                  enabled: s.settings.segmentReply !== false,
-                                  maxParts: s.settings.segmentMaxParts,
-                                  maxSentences: s.settings.segmentMaxSentences,
-                                })
-                              : patch.parts ?? m.parts,
-                            // 思考过程**留在这一条消息里**（折叠块要靠它才展得开），
-                            // 但不再另存一份档案 —— 省掉的就是那份重复的。
-                            thinking: patch.thinking ?? m.thinking,
-                            // 「他说这句时在干什么」：收尾那一刻的状态，按条留痕；
-                            // 已经写过就不覆盖（后续 patchMessage 不该冲掉它）
-                            status: patch.status ?? m.status ?? currentStatusText(),
-                          }
-                        : m,
-                    ),
-                  },
-            ),
+            conversations: s.conversations.map((c) => {
+              if (c.id !== conversationId) return c;
+              const mode = chatModeSettings(s.settings, Boolean(c.storyId));
+              return {
+                ...c,
+                updatedAt: Date.now(),
+                messages: c.messages.map((m) =>
+                  m.id === messageId
+                    ? {
+                        ...m,
+                        ...patch,
+                        parts: typeof patch.content === "string" && !patch.parts
+                          ? partsFor(patch.content, {
+                              enabled: mode.segmentReply !== false,
+                              maxParts: mode.segmentMaxParts,
+                              maxSentences: mode.segmentMaxSentences,
+                            })
+                          : patch.parts ?? m.parts,
+                        // 思考过程**留在这一条消息里**（折叠块要靠它才展得开），
+                        // 但不再另存一份档案 —— 省掉的就是那份重复的。
+                        thinking: patch.thinking ?? m.thinking,
+                        // 「他说这句时在干什么」：收尾那一刻的状态，按条留痕；
+                        // 已经写过就不覆盖（后续 patchMessage 不该冲掉它）
+                        status: patch.status ?? m.status ?? currentStatusText(),
+                      }
+                    : m,
+                ),
+              };
+            }),
           };
         });
       },
@@ -2133,6 +2169,7 @@ export const useApp = create<AppState>()(
           settings: {
             ...current.settings,
             ...savedSettings,
+            storyChat: { ...copyChatModeSettings({ ...current.settings, ...savedSettings }), ...savedSettings.storyChat },
             splashMotion: savedSettings.splashMotion ?? savedSettings.motion ?? "auto",
             material: normalizeMaterial(saved.settings?.material),
           },

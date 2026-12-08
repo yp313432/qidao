@@ -1,21 +1,24 @@
 import { useEffect, useRef, useState, type HTMLAttributes } from "react";
 import { Markdown } from "@/components/shared/markdown";
 import { cn } from "@/lib/utils";
+import { chatModeSettings } from "@/lib/chat-mode-settings";
 import { useApp } from "@/lib/store";
 import { BubbleDelivery, typingDelay } from "@/lib/segment";
 
 type Props = {
   plain?: boolean;
+  story?: boolean;
   parts: string[]; liveTail?: boolean; delay?: number; fresh: boolean; deliveryKey?: string;
   cleanPart: (raw: string) => string; cleanTail: (raw: string) => string;
   press?: (raw: string) => Record<string, unknown>;
   hideIfEmpty?: (el: HTMLDivElement | null) => void;
 };
 const seen = new Set<string>();
-export function SegmentBubbles({ plain, parts, liveTail = false, delay, fresh, deliveryKey, cleanPart, press, hideIfEmpty }: Props) {
-  const smart = useApp((s) => s.settings.segmentSmartDelay !== false);
-  const pacing = useApp((s) => s.settings.segmentPacing !== false);
-  const charDelayMs = useApp((s) => s.settings.segmentCharDelayMs ?? 60);
+export function SegmentBubbles({ plain, story, parts, liveTail = false, delay, fresh, deliveryKey, cleanPart, press, hideIfEmpty }: Props) {
+  const settings = useApp((s) => chatModeSettings(s.settings, story));
+  const smart = settings.segmentSmartDelay !== false;
+  const pacing = settings.segmentPacing !== false;
+  const charDelayMs = settings.segmentCharDelayMs ?? 60;
   const pace = useRef({ smart, charDelayMs, delayMs: delay });
   pace.current = { smart, charDelayMs, delayMs: delay };
   const animate = useRef(fresh && (!deliveryKey || !seen.has(deliveryKey)));

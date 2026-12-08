@@ -12,6 +12,7 @@ import {
   planSummary,
   SUMMARY_SOURCE_TOKENS,
   summarySystemPrompt,
+  summarySpeaker,
   parseSummaryOutput,
   SUMMARY_MAX_CHARS,
   type ConversationSummary,
@@ -21,6 +22,7 @@ import { estimateTokens, shortHash } from "@/lib/tokens";
 import { measureRequest, mergeReportedUsage } from "@/lib/request-accounting";
 import { uid } from "@/lib/utils";
 import type { Conversation } from "@/lib/types";
+import { chatModeSettings } from "@/lib/chat-mode-settings";
 import { chatRequestUpstream } from "@/lib/chatgpt-plan";
 import { continuationText, storyMessageText } from "@/lib/story";
 
@@ -36,23 +38,36 @@ function sliceMessages(conv: Conversation, endExclusive: number) {
   return conv.messages.slice(watermark(conv), endExclusive);
 }
 
+function storySummaryIdentity(state: ReturnType<typeof useApp.getState>, conversation?: Conversation) {
+  const story = state.stories.find((item) => item.id === conversation?.storyId);
+  if (!story) return;
+  const role = state.storyRoles.find((item) => item.id === story.roleId);
+  return {
+    title: story.title,
+    aiName: role?.name.trim() || "剧中主角",
+    userName: story.player.name.trim() || "玩家角色",
+  };
+}
+
 /** 总结使用独立指令，只携带本次原文、此前回顾和当前心态语境。 */
 export async function summarizeBatch(opts: {
   prompt: string;
   conversationId?: string;
   replyId?: string;
   signal?: AbortSignal;
-  story?: boolean;
 }): Promise<string | null> {
   const st = useApp.getState();
   const settings = st.settings;
-  const system = opts.story
-    ? `${summarySystemPrompt("剧中的主角", "玩家角色")}\n把本次内容视为虚构剧情，保留场景、人物知道的事、关系变化、未解线索和信件日记里的关键内容。`
+  const conversation = st.conversations.find((chat) => chat.id === opts.conversationId);
+  const plot = storySummaryIdentity(st, conversation);
+  if (conversation?.storyId && !plot) return null;
+  const system = plot
+    ? `${summarySystemPrompt(plot.aiName, plot.userName)}\n本次回顾的是虚构剧本《${plot.title}》。正文用本剧本的角色称呼，保留场景、人物知道的事、关系变化、未解线索和信件日记里的关键内容。`
     : summarySystemPrompt();
   const messages: ApiMessage[] = [{ role: "system", content: system }, { role: "user", content: opts.prompt }];
   const req: ChatRequest = {
     model: "haiku", messages, assembled: messages, assembledMessages: messages,
-    name: settings.displayName, style: settings.replyStyle, tools: [], actionTools: undefined,
+    name: plot?.userName ?? settings.displayName, style: settings.replyStyle, tools: [], actionTools: undefined,
     ...chatRequestUpstream(settings),
     effortOn: settings.effortProbeOk === true,
     maxTokens: 4096,
@@ -121,13 +136,14 @@ async function runAndStore(
   const sourceTokens = batch.reduce((n, m) => n + estimateTokens(m.content), 0);
   const state = useApp.getState();
   const active = state.conversations.find((conversation) => conversation.id === conversationId);
+  const participants = storySummaryIdentity(state, active);
   const mood = active?.storyId ? undefined : state.emotionEvents[0];
   const recent = active?.messages.filter((message) => message.content.trim()).slice(-4)
-    .map((message) => `${message.role === "user" ? "yan" : "我"}：${message.content.trim().slice(0, 240)}`).join("\n");
-  const output = await summarizeBatch({ conversationId, replyId, story: Boolean(active?.storyId), prompt: buildSummaryPrompt(batch, undefined, {
+    .map((message) => `${summarySpeaker(message.role, participants)}：${message.content.trim().slice(0, 240)}`).join("\n");
+  const output = await summarizeBatch({ conversationId, replyId, prompt: buildSummaryPrompt(batch, undefined, {
     now: new Date().toLocaleString("zh-CN", { hour12: false }),
     mood: mood ? `${mood.primaryEmotion}（${new Date(mood.at).toLocaleString("zh-CN", { hour12: false })}记录）` : undefined,
-    recent,
+    recent, participants,
   }) });
   if (!output) return null;
   const parsed = parseSummaryOutput(output, true, batch);
@@ -160,10 +176,12 @@ export async function maybeSummarize(opts: {
   systemTokens: number;
   toolTokens: number;
 }): Promise<void> {
-  const { conversations, settings } = useApp.getState();
-  if (settings.autoCompact === false || pendingSummaries.has(opts.conversationId)) return;
-  const conv = conversations.find((item) => item.id === opts.conversationId);
+  const state = useApp.getState();
+  if (pendingSummaries.has(opts.conversationId)) return;
+  const conv = state.conversations.find((item) => item.id === opts.conversationId);
   if (!conv || conv.incognito) return;
+  const settings = chatModeSettings(state.settings, Boolean(conv.storyId));
+  if (settings.autoCompact === false) return;
   const budget = settings.contextBudget || 12000;
   const plan = planSummary({
     messages: conv.messages.map((message) => ({
@@ -175,6 +193,7 @@ export async function maybeSummarize(opts: {
     historyRoom: Math.max(1, budget - opts.systemTokens - opts.toolTokens),
     keepRecent: Math.max(2, settings.keepRecent ?? 16),
     everyMessages: settings.summaryEvery || 50,
+    earlyTokens: settings.summaryEarlyTokens,
   });
 
   if (plan.should) await saveSummaryBatch(conv.id, plan.batch, conv.summary, plan.upToIndex, plan.batch.length, opts.replyId);
@@ -238,7 +257,7 @@ export async function prepareContinuation(conversationId: string, signal: AbortS
     }
     const batch = current.uncovered.slice(0, count);
     const output = await summarizeBatch({
-      conversationId, signal, story: Boolean(conversation.storyId),
+      conversationId, signal,
       prompt: `将已有摘要和上个窗口中还没总结过的消息整合为一份续接回顾。保留约定、语气、场景和未完成的事。\n\n已有摘要：\n${current.summary}\n\n未总结原文：\n${batch.join("\n")}`,
     });
     const parsed = output && parseSummaryOutput(output, true);

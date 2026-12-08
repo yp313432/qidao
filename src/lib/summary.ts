@@ -68,12 +68,13 @@ export const SUMMARY_EARLY_TOKENS = 8000;
 export const SUMMARY_SOURCE_TOKENS = 24000;
 
 /** 基于库里的原文计算，返回连续覆盖到的消息下标。 */
-export function planSummary({ messages, summary, historyRoom, keepRecent, everyMessages = SUMMARY_EVERY_MESSAGES }: {
+export function planSummary({ messages, summary, historyRoom, keepRecent, everyMessages = SUMMARY_EVERY_MESSAGES, earlyTokens = SUMMARY_EARLY_TOKENS }: {
   messages: SummaryMsg[];
   summary?: ConversationSummary;
   historyRoom: number;
   keepRecent: number;
   everyMessages?: number;
+  earlyTokens?: number;
 }): SummaryPlan {
   const none: SummaryPlan = { should: false, batch: [], upToIndex: 0 };
   const from = Math.max(0, summary?.upToIndex ?? 0);
@@ -82,7 +83,7 @@ export function planSummary({ messages, summary, historyRoom, keepRecent, everyM
     return [{ index: from + offset, message, tokens: estimateTokens(message.content.trim()) }];
   });
 
-  const recentBudget = Math.min(SUMMARY_EARLY_TOKENS, historyRoom * 0.6);
+  const recentBudget = Math.min(earlyTokens, historyRoom * 0.6);
   const minRecent = Math.min(2, keepRecent);
   let olderCount = pending.length;
   let recentTokens = 0;
@@ -97,7 +98,7 @@ export function planSummary({ messages, summary, historyRoom, keepRecent, everyM
   const older = pending.slice(0, olderCount);
   const olderTokens = older.reduce((total, message) => total + message.tokens, 0);
   const nearBudget = olderTokens + recentTokens >= historyRoom * 0.8;
-  if (!nearBudget && olderCount < everyMessages && olderTokens < SUMMARY_EARLY_TOKENS) return none;
+  if (!nearBudget && olderCount < everyMessages && olderTokens < earlyTokens) return none;
 
   let sourceTokens = 0;
   let upToIndex = from;
@@ -111,7 +112,14 @@ export function planSummary({ messages, summary, historyRoom, keepRecent, everyM
   return { should: true, batch, upToIndex };
 }
 
-export type SummaryMindset = { now?: string; mood?: string; recent?: string };
+export type SummaryParticipants = { aiName: string; userName: string };
+export type SummaryMindset = { now?: string; mood?: string; recent?: string; participants?: SummaryParticipants };
+
+export function summarySpeaker(role: SummaryMsg["role"], participants?: SummaryParticipants): string {
+  if (role === "user") return participants?.userName ?? "yan";
+  if (role === "assistant") return participants?.aiName ?? "我";
+  return "系统/工具结果";
+}
 
 /** 与聊天说明书分离，不携带工具清单、实时权限或无关的 App 状态。 */
 export function summarySystemPrompt(aiName = "小克", userName = "yan"): string {
@@ -128,7 +136,7 @@ export function summarySystemPrompt(aiName = "小克", userName = "yan"): string
 
 export function buildSummaryPrompt(batch: SummaryMsg[], previous?: ConversationSummary, mindset: SummaryMindset = {}): string {
   const lines = batch.filter((message) => message.content.trim()).map((message, index) =>
-    `[${index + 1}] ${message.role === "user" ? "yan" : message.role === "assistant" ? "我" : "系统/工具结果"}：${message.content.trim()}`,
+    `[${index + 1}] ${summarySpeaker(message.role, mindset.participants)}：${message.content.trim()}`,
   ).join("\n");
   const context = [
     mindset.now ? `现在：${mindset.now}` : "",

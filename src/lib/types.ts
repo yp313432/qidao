@@ -529,7 +529,14 @@ export type ChatSurface = "bubble" | "composer";
 export type ChatSurfaceStyle = Partial<Record<"radius" | "border" | "blur" | "fill" | "refraction", number>>;
 export type ChatStyle = Partial<Record<ChatSurface, ChatSurfaceStyle>>;
 
+export type ChatModeSettings = Pick<Settings,
+  "contextBudget" | "keepRecent" | "autoCompact" | "summaryEvery" | "summaryEarlyTokens" | "compactAt" | "recallEnabled"
+  | "segmentReply" | "segmentMaxParts" | "segmentMaxSentences" | "segmentDelayMs"
+  | "segmentSmartDelay" | "segmentPacing" | "segmentCharDelayMs"
+>;
+
 export type Settings = {
+  storyChat?: ChatModeSettings;
   aiMessageStyle?: MessageStyle;
   userMessageStyle?: MessageStyle;
 
@@ -649,6 +656,7 @@ export type Settings = {
   autoCompact: boolean;
   /** 每攒多少条没摘过的消息就摘一次（用户 m09621："25 轮摘一次"，50 条） */
   summaryEvery: number;
+  summaryEarlyTokens?: number;
   /**
    * 对话时要不要翻旧记忆/旧摘要（默认开）。
    *

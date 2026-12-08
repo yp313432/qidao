@@ -28,14 +28,17 @@ export function SolidChatDrawer({
   page,
   onPage,
   onClose,
+  onNewChat,
   setRowMenu,
 }: {
   page: DrawerPage;
   onPage: (page: DrawerPage) => void;
   onClose: () => void;
+  onNewChat: () => void;
   setRowMenu: (id: string | null) => void;
 }) {
   const settings = useApp((state) => state.settings);
+  const story = useApp(activeStory);
   const navigate = useNavigate();
   const back = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -44,11 +47,6 @@ export function SolidChatDrawer({
   const pending = useRef<number | undefined>(undefined);
   const [pressed, setPressed] = useState<string | null>(null);
   const list = page === "conversations";
-
-  function createChat() {
-    useApp.getState().newChat();
-    onClose();
-  }
 
   function goBack() {
     window.clearTimeout(pending.current);
@@ -99,7 +97,7 @@ export function SolidChatDrawer({
         }}
       >
         {list ? (
-          <ConversationPage onBack={goBack} back={back} pressed={pressed} onClose={onClose} onNewChat={createChat} select={select} setRowMenu={setRowMenu} />
+          <ConversationPage onBack={goBack} back={back} pressed={pressed} onClose={onClose} onNewChat={onNewChat} select={select} setRowMenu={setRowMenu} />
         ) : (
           <>
             <SolidChatRipple />
@@ -162,7 +160,7 @@ export function SolidChatDrawer({
                 <span>{settings.displayName}</span>
                 <Settings size={15} strokeWidth={1.5} aria-hidden="true" />
               </Link>
-              <button type="button" className="solid-drawer-add" aria-label="新建对话" onClick={createChat}>
+              <button type="button" className="solid-drawer-add" aria-label={story ? "开启剧情" : "新建对话"} onClick={onNewChat}>
                 <Plus size={22} strokeWidth={1.7} aria-hidden="true" />
               </button>
             </div>
@@ -201,7 +199,7 @@ function ConversationPage({
         </button>
         <h2 key={replay} className="solid-chat-list-title" data-motion-replay={replay ? "" : undefined}>{story ? "章节" : "Chat"}</h2>
         <button type="button" className="solid-chat-list-new" onClick={onNewChat}>
-          <Plus size={17} aria-hidden="true" />{story ? "续下一章" : "新对话"}
+          <Plus size={17} aria-hidden="true" />{story ? "开启剧情" : "新对话"}
         </button>
       </header>
       <div className="solid-chat-list-actions">

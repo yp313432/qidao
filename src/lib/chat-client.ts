@@ -845,11 +845,6 @@ function droppedBySummary(messages: ApiMessage[], upToIndex: number | undefined)
  * 「更早的对话摘要」放在最前面（那些原文已经不再发了）。
  */
 export function historyForApi(messages: ChatMessage[], opts: HistoryOpts = {}): ApiMessage[] {
-  const keep = Math.max(2, opts.keepRecent ?? 16);
-  const autoCompact = opts.autoCompact ?? true;
-  const budget = Math.max(500, opts.budget ?? 6000);
-  const limit = budget * ((opts.compactAt ?? 80) / 100);
-
   const built: ApiMessage[] = messages
     .filter((m) => m.content.trim() || m.role === "user" || m.storyWritings?.length)
     .map((m) => {
@@ -890,9 +885,16 @@ export function historyForApi(messages: ChatMessage[], opts: HistoryOpts = {}): 
       };
     });
 
-  const afterSummary = droppedBySummary(built, opts.summary?.upToIndex);
+  return fitApiHistory(droppedBySummary(built, opts.summary?.upToIndex), opts);
+}
 
-  if (!autoCompact) return afterSummary.slice(-keep);
+export function fitApiHistory(history: ApiMessage[], opts: HistoryOpts = {}): ApiMessage[] {
+  const keep = Math.max(2, opts.keepRecent ?? 16);
+  const autoCompact = opts.autoCompact ?? true;
+  const budget = Math.max(500, opts.budget ?? 6000);
+  const limit = budget * ((opts.compactAt ?? 80) / 100);
+
+  if (!autoCompact) return history.slice(-keep);
 
   /**
    * 整轮口径：额度 = 预算 − 系统提示词 − 工具定义。
@@ -903,9 +905,9 @@ export function historyForApi(messages: ChatMessage[], opts: HistoryOpts = {}): 
 
   const kept: ApiMessage[] = [];
   let used = 0;
-  for (let i = afterSummary.length - 1; i >= 0; i -= 1) {
-    const item = afterSummary[i]!;
-    const forced = afterSummary.length - i <= keep;
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    const item = history[i]!;
+    const forced = history.length - i <= keep;
     const t = tokensOf(item);
     if (!forced && used + t > fitLimit) break;
     used += t;

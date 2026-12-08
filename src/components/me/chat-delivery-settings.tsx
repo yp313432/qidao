@@ -1,11 +1,14 @@
+import { chatModeSettings } from "@/lib/chat-mode-settings";
 import { useApp } from "@/lib/store";
 import { KOpt, KOpts } from "@/components/ui-kit";
 import { Row, Sub } from "./me-widgets";
 
-export function ChatDeliverySettings() {
-  const settings = useApp((s) => s.settings);
-  const patch = useApp((s) => s.patchSettings);
-  return <Sub title="说话方式">
+export function SegmentSettings({ story = false }: { story?: boolean }) {
+  const settings = useApp((s) => chatModeSettings(s.settings, story));
+  const patchStory = useApp((s) => s.patchStoryChat);
+  const patchDaily = useApp((s) => s.patchSettings);
+  const patch = story ? patchStory : patchDaily;
+  return <>
     <Row label="按标点分句" checked={settings.segmentReply !== false} onChange={(v) => patch({ segmentReply: v })} />
     {settings.segmentReply !== false && <>
       <Row label="逐条发送" hint="关闭后，各句直接同时显示" checked={settings.segmentPacing !== false}
@@ -24,6 +27,14 @@ export function ChatDeliverySettings() {
         onClick={() => patch({ segmentMaxSentences: v })}>{v} 句</KOpt>)}</KOpts>
       <p className="k-hint mt-2">按句子自然拆分，不限制气泡总数。</p>
     </>}
+  </>;
+}
+
+export function ChatDeliverySettings() {
+  const settings = useApp((s) => s.settings);
+  const patch = useApp((s) => s.patchSettings);
+  return <Sub title="说话方式">
+    <SegmentSettings />
     <Row label="合并发送" hint="发送前等待片刻，收齐连续消息再回复"
       checked={settings.mergeSend !== false} onChange={(v) => patch({ mergeSend: v })} />
     {settings.mergeSend !== false && <KOpts cols={3}>{[600, 1200, 2000].map((v) => <KOpt key={v}

@@ -5,17 +5,14 @@ import { computeContext, computeStorage, prettyBytes, type StorageUsage } from "
 import { summarizeNow } from "@/lib/summarizer";
 import { StorageModeCard } from "@/components/shared/storage-mode-card";
 import { Row, SliderRow } from "@/components/me/me-widgets";
-import { KSwitch } from "@/components/ui-kit";
+import { ContextPolicySettings } from "@/components/me/context-policy-settings";
+import { dailyConversation } from "@/lib/story";
+import { SUMMARY_EARLY_TOKENS } from "@/lib/summary";
 import { backupAt, readFailedThisSession, recoveredFromBackup } from "@/lib/idb-storage";
 import { useApp } from "@/lib/store";
 import { useActivity } from "@/lib/use-activity";
 import { useScrollMemory } from "@/lib/ux";
 import { cn } from "@/lib/utils";
-
-const BUDGET_STEPS = [2000, 4000, 6000, 8000, 12000, 16000, 24000, 32000, 48000, 64000, 96000];
-const KEEP_STEPS = [4, 8, 12, 16, 24, 32, 40];
-/* 摘要把「攒多少条」当触发（用户 m09621：「25 轮摘一次」= 50 条） */
-const SUMMARY_EVERY_STEPS = [20, 30, 40, 50, 60, 80, 100, 150, 200];
 
 export function MemoryView() {
   const settings = useApp((s) => s.settings);
@@ -47,10 +44,10 @@ export function MemoryView() {
       })()
     : "";
   /** 当前这条对话的 id —— 摘要是**按对话**存的，所以要有它 */
-  const conversationId = useApp((s) => s.activeId);
+  const conversationId = useApp((s) => dailyConversation(s)?.id ?? null);
   /** 当前对话那版摘要的正文（卡片里直接摊开，省得用户跑去对话顶部找） */
   const activeSummaryText = useApp(
-    (s) => s.conversations.find((c) => c.id === s.activeId)?.summary?.text ?? "",
+    (s) => dailyConversation(s)?.summary?.text ?? "",
   );
 
   useEffect(() => setMounted(true), []);
@@ -60,7 +57,7 @@ export function MemoryView() {
 
   // 预览读本地数据，等挂载后再算，避免服务端/客户端不一致
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 后三个依赖不参与闭包，是"数据一变就重算"的触发器
-  const ctx = useMemo(() => (mounted ? computeContext() : null), [mounted, conversations, settings, requestLog]);
+  const ctx = useMemo(() => (mounted ? computeContext(conversationId) : null), [mounted, conversations, settings, requestLog, conversationId]);
 
 
   // `.k-page` 补左右 16px 留白：跟其它二级页保持一致（用户 m04469 第 3 条）
@@ -189,45 +186,10 @@ export function MemoryView() {
         </div>
       </section>
 
-      {/* 设置 */}
       <section className="mt-5">
         <div className="k-card divide-y divide-line">
-          <div className="pb-1">
-            <p className="k-row__title">保留策略</p>
-            <p className="k-row__meta">决定每一轮带多少旧内容、多久把更早的消息压成摘要</p>
-          </div>
-          <Stepper
-            label="每次请求的输入预算"
-            hint="含系统提示词、工具和聊天历史。请按模型窗口选档，给回复留出空间。"
-            value={`${settings.contextBudget} tokens`}
-            onPrev={() => patch({ contextBudget: step(BUDGET_STEPS, settings.contextBudget, -1) })}
-            onNext={() => patch({ contextBudget: step(BUDGET_STEPS, settings.contextBudget, 1) })}
-          />
-          <Stepper
-            label="优先保留最近"
-            hint="自动摘要优先保留这些原文。较长时提前整理，最近一轮仍保留。"
-            value={`${settings.keepRecent} 条`}
-            onPrev={() => patch({ keepRecent: step(KEEP_STEPS, settings.keepRecent, -1) })}
-            onNext={() => patch({ keepRecent: step(KEEP_STEPS, settings.keepRecent, 1) })}
-          />
-          <div className="flex items-center justify-between gap-3 py-3">
-            <div className="k-row__body">
-              <p className="k-row__title">自动折叠</p>
-            </div>
-            <KSwitch
-              checked={settings.autoCompact}
-              onChange={() => patch({ autoCompact: !settings.autoCompact })}
-              label="自动折叠"
-            />
-          </div>
-          <Stepper
-            label="每攒多少条摘一次"
-            hint="日常与剧本共用。待摘要原文较长或接近预算时会提前整理。"
-            value={`${settings.summaryEvery ?? 50} 条`}
-            disabled={!settings.autoCompact}
-            onPrev={() => patch({ summaryEvery: step(SUMMARY_EVERY_STEPS, settings.summaryEvery ?? 50, -1) })}
-            onNext={() => patch({ summaryEvery: step(SUMMARY_EVERY_STEPS, settings.summaryEvery ?? 50, 1) })}
-          />
+          <div className="pb-1"><p className="k-row__title">日常上下文与摘要</p></div>
+          <ContextPolicySettings />
         </div>
       </section>
 
@@ -268,7 +230,7 @@ export function MemoryView() {
           <p className="k-row__meta mt-0.5">
             {ctx?.hasSummary
               ? `已经有一份摘要（约 ${ctx.summaryTokens} tokens）—— 原文不再发出，省了约 ${ctx.summarySaved} tokens。`
-              : `开启自动折叠后，较早的原文达到 ${settings.summaryEvery ?? 50} 条、约 8,000 tokens，或未摘要历史接近预算时会生成摘要。`}
+              : `开启自动折叠后，较早的原文达到 ${settings.summaryEvery ?? 50} 条、约 ${(settings.summaryEarlyTokens ?? SUMMARY_EARLY_TOKENS).toLocaleString("zh-CN")} tokens，或未摘要历史接近预算时会生成摘要。`}
           </p>
           <div className="mt-2 flex gap-2">
             <button
@@ -402,63 +364,3 @@ export function MemoryView() {
     </div>
   );
 }
-
-function step(steps: number[], current: number, dir: number): number {
-  const i = steps.indexOf(current);
-  if (i < 0) {
-    // 不在档位里：找最接近的
-    const sorted = [...steps].sort((a, b) => a - b);
-    const next = sorted.find((s) => (dir > 0 ? s > current : s < current));
-    return next ?? current;
-  }
-  const j = Math.min(steps.length - 1, Math.max(0, i + dir));
-  return steps[j]!;
-}
-
-function Stepper({
-  label,
-  hint,
-  value,
-  onPrev,
-  onNext,
-  disabled,
-}: {
-  label: string;
-  /** 一句补充。留空不渲染 —— 能看懂的项不再挂解释。 */
-  hint?: string;
-  value: string;
-  onPrev: () => void;
-  onNext: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className={cn("flex items-center justify-between gap-3 py-3", disabled && "opacity-50")}>
-      <div className="k-row__body">
-        <p className="k-row__title">{label}</p>
-        {hint ? <p className="k-row__meta">{hint}</p> : null}
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <button
-          type="button"
-          aria-label={`${label} 减少`}
-          disabled={disabled}
-          onClick={onPrev}
-          className="k-btn k-btn--icon"
-        >
-          −
-        </button>
-        <span className="w-24 text-center text-[12px]">{value}</span>
-        <button
-          type="button"
-          aria-label={`${label} 增加`}
-          disabled={disabled}
-          onClick={onNext}
-          className="k-btn k-btn--icon"
-        >
-          ＋
-        </button>
-      </div>
-    </div>
-  );
-}
-

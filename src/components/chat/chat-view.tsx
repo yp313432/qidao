@@ -1,4 +1,5 @@
 import { ChatCrab } from "@/components/chat/chat-crab";
+import { chatModeSettings } from "@/lib/chat-mode-settings";
 import { StoryPanel, StoryWritingCard, type StoryPanelScreen } from "@/components/story/story-panel";
 import { StoryWindowMenu } from "@/components/story/story-window-menu";
 import { activeStory } from "@/lib/story";
@@ -460,6 +461,7 @@ export function ChatView() {
   const settings = useApp((s) => s.settings);
   const story = useApp(activeStory);
   const storyRole = useApp((s) => s.storyRoles.find((role) => role.id === story?.roleId));
+  const delivery = chatModeSettings(settings, Boolean(story));
   const aiPlain = (story ? story.messageStyles?.ai : settings.aiMessageStyle) === "plain";
   const userPlain = (story ? story.messageStyles?.user : settings.userMessageStyle) === "plain";
   const [storyPanel, setStoryPanel] = useState<StoryPanelScreen | null>(null);
@@ -1345,8 +1347,6 @@ export function ChatView() {
                             {/* 弹层本身挂在页面根节点（见文件下方 <ThinkingSheet>）——
                             原来写在 messages.map 里面，每条消息挂一个全屏浮层，
                             既冗余又容易被消息区的滚动/重渲染带歪。 */}
-                            {/* 他的回复也用气泡 —— 跟用户那条同一个尺寸和圆角，
-                            差别只在左右与一条细边框，一眼能分出谁说的。 */}
                             {/*
                           **分段回复**：一段一个气泡（JSX 见 `segment-bubbles.tsx`）。
                           · 流式期间就按同一套口径切 —— 写完的段当场定格，最后一段继续长，
@@ -1362,7 +1362,7 @@ export function ChatView() {
                                */
                               if ((m.attachments ?? []).some((a) => a.kind === "audio"))
                                 return null;
-                              const delay = Math.max(400, settings.segmentDelayMs ?? 1200);
+                              const delay = Math.max(400, delivery.segmentDelayMs ?? 1200);
                               const fresh = streaming || Date.now() - (m.createdAt ?? 0) < 20_000;
 
                               /**
@@ -1371,20 +1371,20 @@ export function ChatView() {
                                * 函数、同一份旋钮 —— 所以这里切出来的段就是最终结果，不会重排。
                                */
                               const live =
-                                streaming && settings.segmentReply !== false
+                                streaming && delivery.segmentReply !== false
                                   ? splitSegments(stripInvisible(m.content ?? ""), {
-                                      maxParts: settings.segmentMaxParts,
-                                      maxSentences: settings.segmentMaxSentences,
+                                      maxParts: delivery.segmentMaxParts,
+                                      maxSentences: delivery.segmentMaxSentences,
                                     })
                                   : null;
-                              const shownParts = settings.segmentReply !== false
-                                ? live ?? (visibleParts.length ? visibleParts : splitSegments(m.content ?? "", { maxParts: settings.segmentMaxParts, maxSentences: settings.segmentMaxSentences }))
+                              const shownParts = delivery.segmentReply !== false
+                                ? live ?? (!story && visibleParts.length ? visibleParts : splitSegments(m.content ?? "", { maxParts: delivery.segmentMaxParts, maxSentences: delivery.segmentMaxSentences }))
                                 : null;
 
                               if (shownParts?.length && shownParts.some((p) => hasRenderedText(cleanPartForRender(p)))) {
                                 return (
                                   <SegmentBubbles
-                                    plain={aiPlain}
+                                    plain={aiPlain} story={Boolean(story)}
                                     parts={shownParts}
                                     deliveryKey={m.id} liveTail={Boolean(live)}
                                     delay={delay}
@@ -1889,11 +1889,14 @@ export function ChatView() {
         onClose={() => setThinkSheetId(null)}
       />
 
-      {/* 抽屉：这一轮把它拆到 chat-drawer.tsx（样式守卫的「最大部件」只许 chat-view 变小，
-          加功能必须先拆小；组件里的逻辑一字节没改，纯色渲染路径也不变）。 */}
       <ChatDrawer
         open={menu}
         onClose={() => setDrawerPage(null)}
+        onNewChat={() => {
+          setDrawerPage(null);
+          if (story) setStoryPanel("newWindow");
+          else useApp.getState().newChat();
+        }}
         page={drawerPage ?? "entries"}
         onPage={setDrawerPage}
         rowMenu={rowMenu}

@@ -43,14 +43,14 @@ export type ContextBreakdown = {
 };
 
 /** 当前会话在预算里的分布（客户端估算）。 */
-export function computeContext(): ContextBreakdown {
+export function computeContext(conversationId?: string | null): ContextBreakdown {
   const st = useApp.getState();
-  const conv = st.conversations.find((c) => c.id === st.activeId);
+  const id = conversationId === undefined ? st.activeId : conversationId;
+  const conv = st.conversations.find((c) => c.id === id);
   const all = conv?.messages ?? [];
   const log = st.requestLog;
   const chatRequest = (entry: typeof log[number]) => entry.purpose !== "summary" && entry.purpose !== "recovery" && entry.purpose !== "continuation";
-  const latest = log.find((entry) => entry.conversationId === st.activeId && chatRequest(entry))
-    ?? log.find(chatRequest);
+  const latest = log.find((entry) => entry.conversationId === id && chatRequest(entry));
   const systemTokens = latest?.inputEstimate?.system ?? latest?.systemTokens ?? 0;
   const toolTokens = latest?.inputEstimate?.tools ?? latest?.tools ?? 0;
   const summary = conv?.summary;

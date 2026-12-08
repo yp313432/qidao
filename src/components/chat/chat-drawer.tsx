@@ -52,6 +52,7 @@ import { SolidChatDrawer, type DrawerPage } from "./solid-chat-drawer";
 export function ChatDrawer({
   open,
   onClose,
+  onNewChat,
   rowMenu,
   setRowMenu,
   page,
@@ -61,6 +62,7 @@ export function ChatDrawer({
   page: DrawerPage;
   onPage: (page: DrawerPage) => void;
   onClose: () => void;
+  onNewChat: () => void;
   rowMenu: string | null;
   setRowMenu: (id: string | null) => void;
 }) {
@@ -126,7 +128,7 @@ export function ChatDrawer({
   if (!open) return null;
   if (!liquid) {
     return createPortal(
-      <SolidChatDrawer page={page} onPage={onPage} onClose={onClose} setRowMenu={setRowMenu} />,
+      <SolidChatDrawer page={page} onPage={onPage} onClose={onClose} onNewChat={onNewChat} setRowMenu={setRowMenu} />,
       document.body,
     );
   }
@@ -257,12 +259,9 @@ export function ChatDrawer({
           </button>
           <button
             type="button"
-            aria-label={story ? "续下一章" : "新建对话"}
+            aria-label={story ? "开启剧情" : "新建对话"}
             className="k-add-action"
-            onClick={() => {
-              useApp.getState().newChat();
-              onClose();
-            }}
+            onClick={onNewChat}
           >
             <Plus className="size-5" />
           </button>

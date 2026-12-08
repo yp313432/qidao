@@ -77,7 +77,7 @@ export function StoryWindowMenu({ story, conversation, onSettings, onNew }: {
         </div>}
         <div className="mt-2 grid grid-cols-2 divide-x divide-line text-sm">
           <button type="button" className="flex min-h-10 items-center justify-center gap-1"
-            onClick={() => { changeOpen(false); onNew(); }}><Plus size={16} />新建窗口</button>
+            onClick={() => { changeOpen(false); onNew(); }}><Plus size={16} />开启剧情</button>
           <button type="button" className="min-h-10" onClick={() => { changeOpen(false); onSettings(); }}>剧本设置</button>
         </div>
       </Popover.Content>

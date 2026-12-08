@@ -1,4 +1,5 @@
-import { streamChat, type ApiMessage, type ChatDelta, type ChatRequest } from "@/lib/chat-client";
+import { fitApiHistory, streamChat, type ApiMessage, type ChatDelta, type ChatRequest } from "@/lib/chat-client";
+import { chatModeSettings, modeHistoryOptions } from "@/lib/chat-mode-settings";
 import { chatRequestUpstream } from "@/lib/chatgpt-plan";
 import { modeOf } from "@/lib/awareness";
 import { pickWorldEntries, segmentRule } from "@/lib/prompt";
@@ -33,6 +34,7 @@ export async function runStoryTurn(input: {
 }) {
   const state = useApp.getState();
   const { settings } = state;
+  const mode = chatModeSettings(settings, true);
   const conversation = state.conversations.find((chat) => chat.id === input.conversationId);
   const story = state.stories.find((item) => item.id === conversation?.storyId);
   const windowId = conversation?.storyWindow?.id;
@@ -45,10 +47,10 @@ export async function runStoryTurn(input: {
   const localMemories = story.memories.filter((memory) => memory.status === "active" && memory.storyWindowId === windowId && memory.source !== input.messageId);
   const dailyMemories = story.readGlobalMemory && modeOf("memory") !== "deny"
     ? state.memories.filter((memory) => memory.status === "active") : [];
-  const blocks = settings.recallEnabled !== false
+  const blocks = mode.recallEnabled !== false
     ? summaryBlockRefs(state.conversations.filter((chat) => inStoryWindow(chat, story.id, windowId)))
       .filter((ref) => ref.conversationId !== input.conversationId).map(blockToRecallable) : [];
-  const recalled = settings.recallEnabled !== false && query.trim()
+  const recalled = mode.recallEnabled !== false && query.trim()
     ? await recallMemories(query.slice(0, 800), {
       list: [...localMemories, ...blocks], limit: 5, timeoutMs: 3500, signal: input.signal,
     }).catch(() => null) : null;
@@ -59,7 +61,7 @@ export async function runStoryTurn(input: {
   const system = [
     storyInstruction(story, role, conversation?.storyWindow?.opening),
     '问 Yisle 或剧本功能时，可用 qidao 围栏 {"kind":"tool.search","query":"要查的功能"} 读说明书，等结果后在本次回复继续。剧本动作沿用剧本格式。',
-    settings.segmentReply !== false && segmentRule(),
+    mode.segmentReply !== false && segmentRule(),
     world.always.length && `【常驻世界书】\n${world.always.join("\n")}`,
     world.hit.length && `【本轮提及的设定】\n${world.hit.join("\n")}`,
     globalText && `【用户允许参考的日常偏好】只参考交互习惯，剧中身份和世界以剧本为准。\n${globalText}`,
@@ -67,11 +69,13 @@ export async function runStoryTurn(input: {
     input.continuation && `【上一章】\n${input.continuation}`,
     input.summary && `【本章前情摘要】\n${input.summary}`,
   ].filter(Boolean).join("\n\n");
-  const messages: ApiMessage[] = [{ role: "system", content: system }, ...input.history];
+  const systemTokens = estimateTokens(system);
+  const history = fitApiHistory(input.history, { ...modeHistoryOptions(settings, true), systemTokens });
+  const messages: ApiMessage[] = [{ role: "system", content: system }, ...history];
   const request: ChatRequest = {
     model: state.model, name: story.player.name, aiName: role.name, style: settings.replyStyle,
     ...chatRequestUpstream(settings), maxTokens: settings.maxTokens, effortOn: settings.effortProbeOk === true,
-    messages: input.history, assembled: messages, assembledMessages: messages, tools: [],
+    messages: history, assembled: messages, assembledMessages: messages, tools: [],
   };
   const started = Date.now();
   let raw = "";
@@ -123,5 +127,5 @@ export async function runStoryTurn(input: {
     ? { ...item, memories: item.memories.filter((memory) => memory.source !== input.messageId) } : item) }));
   for (const memory of result.memories) app.addStoryMemory(story.id, memory, input.messageId, windowId);
   void maybeSummarize({ conversationId: input.conversationId,
-    systemTokens: estimateTokens(system), toolTokens: 0 }).catch(() => {});
+    systemTokens, toolTokens: 0 }).catch(() => {});
 }
