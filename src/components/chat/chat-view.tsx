@@ -741,38 +741,21 @@ export function ChatView() {
   const pressFrom = useRef<{ x: number; y: number } | null>(null);
   /** 这次按下是手指还是鼠标（决定 contextmenu 要不要立刻开卡片，见 quotePress） */
   const pressType = useRef<string>("");
+  const suppressPressClick = useRef(false);
   /**
    * **长按菜单**（用户第 2/5 条）：长按任意消息 → **App 内**浮层（不是浏览器/系统那个），
    * 里面至少给"引用这一句"（分段时带的是**你按的那一段**）、复制，
    * 自己的消息多一个"修改"，他的消息多一个"重新生成"。
    * 下一步：把气泡下面那排图标（赞/踩/朗读/分享/收藏）也搬进来，只留统计那行。
    */
-  const [msgMenu, setMsgMenu] = useState<{ id: string; part: string } | null>(null);
+  const [msgMenu, setMsgMenu] = useState<{ id: string; part: string; error?: true } | null>(null);
   const [copyMessage, setCopyMessage] = useState<CopyMessage | null>(null);
   useEffect(() => { setMsgMenu(null); setCopyMessage(null); }, [activeId]);
   /** 点图片全屏看大图（用户 m01498 第 3 条："照片要能点击放大"）—— 存 dataUrl，null = 关着 */
   const [viewImg, setViewImg] = useState<string | null>(null);
-  const quotePress = (id: string, raw: string) => {
+  const quotePress = (id: string, raw: string, error?: true) => {
     const brief = raw.trim();
-    /**
-     * ⚠️ **长按自己的消息为什么一直没卡片**（真机踩了两回，这次弄明白了）：
-     *   气泡上有 `select-none`。安卓长按它时**没有可选中/可复制的东西**，
-     *   所以 `contextmenu` **不来**；可它照样把 pointer 序列 `pointercancel` 掉（只有触感）。
-     *   于是两条路一起死：计时器被 cancel 清掉、contextmenu 又不来。
-     *   而"他"那条消息里的文字是可选的 → contextmenu 会来 → 一直是靠那个兜底生效的。
-     * 现在的规则：
-     *   · 计时器 **600ms**（用户 m01498 第 5 条："长按弹层的时间长一些，不然我翻上下文，
-     *     还没停留多久，立马出现弹层很影响体验" —— 以前是 380ms，太灵敏）；
-     *   · `pointercancel` / `pointerleave` **不再无条件清零** —— 只有真滑动过才撤销；
-     *   · `pointerup`（正常松手）照旧清零，免得"点一下"过一会儿自己弹出来；
-     *   · ⭐ 用户 m03024 第 2 条："**只有按住不动才能弹层，滑动停留不能有弹层**（跟微信一样）"：
-     *     位移阈值收到 **8px**（原来 10px），而且**列表一滚动就作废**（`cancelPressRef`，
-     *     在 scroller 的 scroll 监听里调）—— 滚完手指停在原地那 600ms 也不会再弹。
-     *   · `contextmenu` **只在鼠标右键时**开卡片（用户 m02163 第 1 条：手机上"他的"气泡
-     *     文字可选 → 安卓长按会提前（约 500ms）发 contextmenu → 卡片比 600ms 更早弹出来，
-     *     和"我的"气泡手感不一致。现在手机上一律只认这个 600ms 计时器，两类气泡完全一样；
-     *     右键仍然立刻开（那是"主动点"不是"停留"）。`preventDefault` 照旧压掉系统菜单。
-     */
+    // 安卓可能在长按时先发 pointercancel；滑动、滚动或正常松手才撤销计时。
     const cancelIfMoved = () => {
       if (pressFrom.current === null) window.clearTimeout(pressTimer.current);
     };
@@ -788,8 +771,9 @@ export function ChatView() {
         pressFrom.current = { x: e.clientX, y: e.clientY };
         pressTimer.current = window.setTimeout(() => {
           pressFrom.current = null;
+          suppressPressClick.current = true;
           crumb("longpress", "计时器开卡片");
-          setMsgMenu({ id, part: raw });
+          setMsgMenu({ id, part: raw, error });
         }, 600);
       },
       onPointerMove: (e: React.PointerEvent) => {
@@ -814,8 +798,9 @@ export function ChatView() {
         pressFrom.current = null;
         window.clearTimeout(pressTimer.current);
         if (brief) {
+          suppressPressClick.current = false;
           crumb("longpress", "右键开卡片");
-          setMsgMenu({ id, part: raw });
+          setMsgMenu({ id, part: raw, error });
         }
       },
     };
@@ -1045,6 +1030,7 @@ export function ChatView() {
                 const { m, visibleParts, noBody, quoted, pages, markdownLayout } = prepareMessage(raw);
                 const mine = m.role === "user";
                 const streaming = liveId === m.id;
+                const requestError = m.requestError;
                 const pendingPlaceholder =
                   noBody && (streaming || Date.now() - (m.createdAt ?? 0) < 120_000);
                 if (noBody && !pendingPlaceholder) return null;
@@ -1355,7 +1341,13 @@ export function ChatView() {
                             不收尾再重排（用户 m06419 第 3 条）。
                           · 段间浮现靠 CSS 延迟（不挂计时器：翻历史会重播动画）；
                             `bubble-in` 只在生成后 20 秒内加。 */}
-                            {m.requestError && <div role="alert" data-testid="chat-request-error" className="k-note whitespace-pre-wrap break-words select-text">{m.requestError}</div>}
+                            {requestError && <button type="button" data-role="ai"
+                              {...quotePress(m.id, requestError, true)}
+                              aria-description="长按打开操作菜单" aria-haspopup="dialog"
+                              className={cn("k-bubble w-max min-w-0 max-w-full select-none whitespace-pre-wrap break-words text-left [-webkit-touch-callout:none] [touch-action:manipulation]", aiPlain && "k-bubble--plain")}
+                              onClick={(event) => { if (event.detail === 0) setMsgMenu({ id: m.id, part: requestError, error: true }); }}>
+                              <span role="alert" data-testid="chat-request-error">{requestError}</span>
+                            </button>}
                             {(() => {
                               /**
                                * 语音模式下**正文不再单独出一个气泡**（用户 m11599：
@@ -1509,10 +1501,7 @@ export function ChatView() {
                             )}
                           </MessageSourceScope>
                         )}
-                        {/* ⚠️ **这三个块（长按菜单 / 改 / 编辑框）必须放在 mine 与 他 的分支之外**：
-                          以前它们写在「他的」那个分支里 —— 长按自己的消息时状态设了、却什么都不渲染，
-                          表现成“长按我的消息没卡片、只有触感”（用户报了两回）；「改」和编辑框同一个坑。 */}
-                        {/* **长按菜单**（用户第 2/5 条）：App 内浮层，不是浏览器/系统那个 —— 引用这一句 / 复制 /（自己的）修改 /（他的）重新生成 */}
+                        {/* 共用长按菜单放在双方消息分支之外。 */}
                         {msgMenu?.id === m.id &&
                           createPortal(
                             <div
@@ -1520,6 +1509,13 @@ export function ChatView() {
                                 "fixed inset-0 z-[80] flex items-center justify-center p-6",
                                 liquid ? "lq-dialog-scrim [--lq-dialog-scrim-opacity:0.28] backdrop-blur-sm" : "bg-fg/45",
                               )}
+                              onPointerDownCapture={() => { suppressPressClick.current = false; }}
+                              onClickCapture={(event) => {
+                                if (!suppressPressClick.current || event.detail === 0) return;
+                                suppressPressClick.current = false;
+                                event.preventDefault();
+                                event.stopPropagation();
+                              }}
                               onClick={() => setMsgMenu(null)}
                             >
                               <div
@@ -1530,9 +1526,10 @@ export function ChatView() {
                                   liquid && "lq-dialog",
                                 )}
                                 data-contrast={liquid ? undefined : ""}
+                                role="dialog" aria-label={msgMenu.error ? "上游报错操作" : "消息操作"}
                                 onClick={(e) => e.stopPropagation()}
                               >
-                                {settings.quoteEnabled !== false && (
+                                {!msgMenu.error && settings.quoteEnabled !== false && (
                                 <button
                                   type="button"
                                   className="block w-full rounded-2xl px-3 py-3 text-left text-[13px]"
@@ -1550,7 +1547,8 @@ export function ChatView() {
                                   type="button"
                                   className="block w-full rounded-2xl px-3 py-3 text-left text-[13px]"
                                   onClick={() => {
-                                    setCopyMessage({ part: msgMenu.part, full: mine ? splitQuote(m.content).body : cleanForRender(m.content) });
+                                    const full = msgMenu.error ? msgMenu.part : mine ? splitQuote(m.content).body : cleanForRender(m.content);
+                                    setCopyMessage({ part: msgMenu.part, full });
                                     setMsgMenu(null);
                                   }}
                                 >
@@ -1572,18 +1570,19 @@ export function ChatView() {
                                   <button
                                     type="button"
                                     className="block w-full rounded-2xl px-3 py-3 text-left text-[13px]"
+                                    disabled={Boolean(requestError) && busy}
+                                    autoFocus={msgMenu.error}
                                     onClick={() => {
                                       void regenerate(m.id);
                                       setMsgMenu(null);
                                     }}
                                   >
-                                    重新生成
+                                    {requestError ? "重试" : "重新生成"}
                                   </button>
                                 )}
                                 {/* 赞/踩/朗读/分享/收藏/重新生成 —— 从气泡下面搬进来的（用户第 2/5 条） */}
-                                {!mine && !streaming && (
+                                {!mine && !streaming && !msgMenu.error && m.content && (
                                   <div className="mt-2 border-t border-line pt-2">
-                                    {m.content && !streaming && (
                                       <MessageActions
                                         content={m.content}
                                         onCopy={() => {
@@ -1611,7 +1610,6 @@ export function ChatView() {
                                           useApp.getState().markSavedToDocs(conv!.id, m.id);
                                         }}
                                       />
-                                    )}
                                   </div>
                                 )}
                               </div>
