@@ -12,6 +12,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
+import { AppConfirmDialog } from "@/components/shared/app-confirm-dialog";
 import { useApp } from "@/lib/store";
 import { LEXICON } from "@/plugins/emotion-lifeform/lib/emotion/lexicon";
 import { DIMENSIONS, type EmotionEvent, type Settings } from "@/plugins/emotion-lifeform/lib/emotion/types";
@@ -432,6 +433,7 @@ export function TrackScreen({ onOpenDetail }: { onOpenDetail: (eventId: string) 
   const settings = useEmotionStore((store) => store.settings);
   const reduced = settings.reducedMotion;
   const removeEmotionEvent = useApp((store) => store.removeEmotionEvent);
+  const [deleting, setDeleting] = useState<string>();
 
   /* 长按删单条：按住 550ms 弹确认。
      演示场景（eventId 不带 `qidao:` 前缀）不是真数据，不给删。 */
@@ -443,9 +445,7 @@ export function TrackScreen({ onOpenDetail }: { onOpenDetail: (eventId: string) 
     holdRef.current = window.setTimeout(() => {
       holdRef.current = null;
       firedRef.current = true;
-      if (window.confirm("删掉这一笔情绪？删了就找不回来了。")) {
-        removeEmotionEvent(eventId.slice("qidao:".length));
-      }
+      setDeleting(eventId);
     }, 550);
   };
   const endHold = () => {
@@ -563,9 +563,9 @@ export function TrackScreen({ onOpenDetail }: { onOpenDetail: (eventId: string) 
                   // 安卓长按会走 contextmenu：拦掉系统菜单，同一个确认
                   e.preventDefault();
                   if (!event.eventId.startsWith("qidao:")) return;
-                  if (window.confirm("删掉这一笔情绪？删了就找不回来了。")) {
-                    removeEmotionEvent(event.eventId.slice("qidao:".length));
-                  }
+                  endHold();
+                  firedRef.current = true;
+                  setDeleting(event.eventId);
                 }}
                 className="rounded-[12px] border px-2.5 py-2 text-left"
                 style={{
@@ -614,6 +614,9 @@ export function TrackScreen({ onOpenDetail }: { onOpenDetail: (eventId: string) 
         Nothing wasted, nothing lost.
       </ScriptLine>
 
+      <AppConfirmDialog open={Boolean(deleting)} title="删除这笔情绪记录？" description="删除后无法撤销。"
+        onClose={() => setDeleting(undefined)}
+        onConfirm={() => { if (deleting) removeEmotionEvent(deleting.slice("qidao:".length)); }} />
       <div className="h-20" />
     </div>
   );

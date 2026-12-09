@@ -7,7 +7,7 @@ import { mergeReportedUsage } from "@/lib/request-accounting";
 import { mergeReplyText } from "@/lib/reply-text";
 import { recallMemories } from "@/lib/recall";
 import { blockToRecallable, summaryBlockRefs } from "@/lib/summary-blocks";
-import { inStoryWindow, storyInstruction, storyResponse, storyWorldEntries } from "@/lib/story";
+import { inStoryWindow, storyCast, storyInstruction, storyPlayer, storyResponse, storyWorldEntries } from "@/lib/story";
 import { useApp } from "@/lib/store";
 import { maybeSummarize } from "@/lib/summarizer";
 import { estimateTokens } from "@/lib/tokens";
@@ -38,8 +38,9 @@ export async function runStoryTurn(input: {
   const conversation = state.conversations.find((chat) => chat.id === input.conversationId);
   const story = state.stories.find((item) => item.id === conversation?.storyId);
   const windowId = conversation?.storyWindow?.id;
-  const role = state.storyRoles.find((item) => item.id === story?.roleId);
-  if (!story || !role) throw new Error("剧本的角色卡已丢失，请重新选择主角。");
+  const cast = story ? storyCast(story, state.storyRoles) : [];
+  if (!story || !cast.length) throw new Error("剧本的角色卡已丢失，请重新选择主角。");
+  const player = storyPlayer(story, state.storyRoles);
   const latestUser = [...input.history].reverse().find((message) => message.role === "user");
   const query = typeof latestUser?.content === "string" ? latestUser.content : latestUser?.content
     .flatMap((part) => part.type === "text" ? [part.text] : []).join("\n") ?? "";
@@ -59,7 +60,7 @@ export async function runStoryTurn(input: {
     ...localMemories.slice(0, 4).map((memory) => memory.content)])].slice(0, 8).join("\n");
   const globalText = dailyMemories.slice(0, 5).map((memory) => memory.content.slice(0, 300)).join("\n");
   const system = [
-    storyInstruction(story, role, conversation?.storyWindow?.opening),
+    storyInstruction(story, cast, player, conversation?.storyWindow?.opening),
     '问 Yisle 或剧本功能时，可用 qidao 围栏 {"kind":"tool.search","query":"要查的功能"} 读说明书，等结果后在本次回复继续。剧本动作沿用剧本格式。',
     mode.segmentReply !== false && segmentRule(),
     world.always.length && `【常驻世界书】\n${world.always.join("\n")}`,
@@ -73,7 +74,7 @@ export async function runStoryTurn(input: {
   const history = fitApiHistory(input.history, { ...modeHistoryOptions(settings, true), systemTokens });
   const messages: ApiMessage[] = [{ role: "system", content: system }, ...history];
   const request: ChatRequest = {
-    model: state.model, name: story.player.name, aiName: role.name, style: settings.replyStyle,
+    model: state.model, name: player.name, aiName: cast.map((role) => role.name).join("、"), style: settings.replyStyle,
     ...chatRequestUpstream(settings), maxTokens: settings.maxTokens, effortOn: settings.effortProbeOk === true,
     messages: history, assembled: messages, assembledMessages: messages, tools: [],
   };

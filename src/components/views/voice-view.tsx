@@ -1,3 +1,4 @@
+import { ThemedChoice } from "@/components/shared/themed-choice";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Mic, PhoneOff } from "lucide-react";
@@ -295,21 +296,13 @@ export function VoiceView() {
 
       {/* 语言与字幕 */}
       <div className="mx-4 mt-2 flex items-center gap-2">
-        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-chip px-3.5 py-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-chip px-3.5">
           <span className="shrink-0 text-[11px] text-muted">语言</span>
-          <select
-            aria-label="语音语言"
-            value={settings.voiceLang}
-            onChange={(e) => patch({ voiceLang: e.target.value })}
-            className="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none"
-          >
-            {VOICE_LANGS.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.label}
-              </option>
-            ))}
-          </select>
-        </label>
+          <ThemedChoice label="语音语言" value={settings.voiceLang ?? ""}
+            onChange={(voiceLang) => patch({ voiceLang })}
+            className="flex-1 border-0 bg-transparent px-0 text-[13px]"
+            options={VOICE_LANGS.map((lang) => ({ value: lang.id, label: lang.label }))} />
+        </div>
         <button
           type="button"
           role="switch"

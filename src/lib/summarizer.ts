@@ -24,7 +24,7 @@ import { uid } from "@/lib/utils";
 import type { Conversation } from "@/lib/types";
 import { chatModeSettings } from "@/lib/chat-mode-settings";
 import { chatRequestUpstream } from "@/lib/chatgpt-plan";
-import { continuationText, storyMessageText } from "@/lib/story";
+import { continuationText, storyCast, storyMessageText, storyPlayer } from "@/lib/story";
 
 /** 回顾请求独立于聊天说明书；记录用量，失败不影响聊天，不推进原文水位线。 */
 
@@ -41,11 +41,11 @@ function sliceMessages(conv: Conversation, endExclusive: number) {
 function storySummaryIdentity(state: ReturnType<typeof useApp.getState>, conversation?: Conversation) {
   const story = state.stories.find((item) => item.id === conversation?.storyId);
   if (!story) return;
-  const role = state.storyRoles.find((item) => item.id === story.roleId);
+  const cast = storyCast(story, state.storyRoles);
   return {
     title: story.title,
-    aiName: role?.name.trim() || "剧中主角",
-    userName: story.player.name.trim() || "玩家角色",
+    aiName: cast.map((role) => role.name.trim()).filter(Boolean).join("、") || "剧中主角",
+    userName: storyPlayer(story, state.storyRoles).name.trim() || "玩家角色",
   };
 }
 

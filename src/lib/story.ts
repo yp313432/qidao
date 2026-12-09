@@ -35,10 +35,51 @@ export function storyWorldEntries(story: Story, books: StoryWorldBook[]) {
   })];
 }
 
+export function storyCastIds(story: Story): string[] {
+  return [...new Set([story.roleId, ...(story.roleIds ?? [])].filter(Boolean))];
+}
+
+export function storyCast(story: Story, roles: StoryRole[]): StoryRole[] {
+  return storyCastIds(story).flatMap((id) => {
+    const role = roles.find((item) => item.id === id);
+    return role ? [role] : [];
+  });
+}
+
+export function storyPlayer(story: Story, roles: StoryRole[]) {
+  const role = story.playerRoleId ? roles.find((item) => item.id === story.playerRoleId) : undefined;
+  return role ? { ...role, relationship: story.player.relationship }
+    : { ...story.player, personality: "", voice: "", goal: "" };
+}
+
+export function storyUsesRole(story: Story, id: string) {
+  return story.playerRoleId === id || storyCastIds(story).includes(id);
+}
+
+export function resourcesAfterStoryDeletion(removed: Story, kept: Story[], roles: StoryRole[], books: StoryWorldBook[]) {
+  const usedBooks = new Set(kept.flatMap((story) => (story.worldSelection ?? []).map((link) => link.bookId)));
+  const removedBooks = new Set((removed.worldSelection ?? []).map((link) => link.bookId));
+  return {
+    storyRoles: roles.filter((role) => !storyUsesRole(removed, role.id) || kept.some((story) => storyUsesRole(story, role.id))),
+    storyWorldBooks: books.filter((book) => usedBooks.has(book.id)
+      || !removedBooks.has(book.id) && book.id !== `story-${removed.id}` && book.id !== `public-story-${removed.id}`),
+  };
+}
+
 export function migrateStoryWorldBooks(stories: Story[], roles: StoryRole[], books: StoryWorldBook[]) {
   const migrated = stories.map((story) => ({
     ...story, worldEntries: [...(story.worldEntries ?? [])], worldSelection: [...(story.worldSelection ?? [])],
   }));
+  const roleCatalog = roles.map(({ worldEntries: _legacyWorldEntries, ...role }) => role);
+  for (const story of migrated) {
+    if (story.playerRoleId || !story.player.name.trim()) continue;
+    const id = `legacy-player:${story.id}`;
+    if (!roleCatalog.some((role) => role.id === id)) {
+      roleCatalog.push({ id, name: story.player.name, background: story.player.background,
+        avatar: story.player.avatar, personality: "", voice: "", goal: "" });
+    }
+    story.playerRoleId = id;
+  }
   const storyWorldBooks = [...books];
   for (const role of roles) {
     if (!role.worldEntries?.length || books.some((book) => book.id === `role-${role.id}`)) continue;
@@ -48,12 +89,14 @@ export function migrateStoryWorldBooks(stories: Story[], roles: StoryRole[], boo
   const publicBooks = storyWorldBooks.flatMap((book) => {
     const legacyStoryId = book.id.startsWith("story-") ? book.id.slice(6) : undefined;
     const legacyRoleId = book.id.startsWith("role-") ? book.id.slice(5) : undefined;
+    const formerOwner = legacyStoryId ?? (book.id.startsWith("public-story-") ? book.id.slice(13) : undefined);
+    if (formerOwner && !migrated.some((story) => story.id === formerOwner || story.worldSelection.some((link) => link.bookId === book.id))) return [];
     if (!legacyStoryId && !legacyRoleId) return [book];
 
     const attached = migrated.filter((story) => story.worldSelection.some((link) => link.bookId === book.id));
     const owner = legacyStoryId
       ? migrated.find((story) => story.id === legacyStoryId)
-      : attached.length === 1 && attached[0]?.roleId === legacyRoleId ? attached[0] : undefined;
+      : attached.length === 1 && storyUsesRole(attached[0], legacyRoleId ?? "") ? attached[0] : undefined;
     if (owner) {
       const link = owner.worldSelection.find((item) => item.bookId === book.id);
       const existing = new Set(owner.worldEntries.map((entry) => entry.id));
@@ -74,8 +117,11 @@ export function migrateStoryWorldBooks(stories: Story[], roles: StoryRole[], boo
     return [{ ...book, id }];
   });
 
+  const usedRoleIds = new Set(migrated.flatMap((story) => [...storyCastIds(story), story.playerRoleId]));
   return {
-    storyRoles: roles.map(({ worldEntries: _legacyWorldEntries, ...role }) => role),
+    storyRoles: roleCatalog.map((role) => ({
+      ...role, hiddenFromPicker: usedRoleIds.has(role.id) ? false : role.hiddenFromPicker ?? true,
+    })),
     stories: migrated,
     storyWorldBooks: publicBooks,
   };
@@ -114,17 +160,25 @@ export function continuationText(continuation: Conversation["continuation"]) {
   ].filter(Boolean).join("\n\n");
 }
 
-export function storyInstruction(story: Story, role: StoryRole, windowOpening?: string) {
+export function storyInstruction(story: Story, roles: StoryRole[], player: ReturnType<typeof storyPlayer>, windowOpening?: string) {
+  const cast = roles.map(({ name, background, personality, voice, goal }) => [
+    `【${name}】`, background && `背景：${background}`, personality && `性格：${personality}`,
+    voice && `说话方式：${voice}`, goal && `目标：${goal}`,
+  ].filter(Boolean).join("\n")).join("\n\n");
+  const names = roles.map((role) => role.name).join("、");
+  const playerTraits = [
+    player.personality && `性格：${player.personality}`, player.voice && `说话方式：${player.voice}`,
+    player.goal && `目标：${player.goal}`,
+  ].filter(Boolean).join("。");
   return [
-    `正在演绎《${story.title}》。你扮演 ${role.name}，用户扮演 ${story.player.name || "自己的角色"}。`,
-    role.background && `主角背景：${role.background}`,
-    role.personality && `主角性格：${role.personality}`,
-    role.voice && `说话方式：${role.voice}`,
-    role.goal && `主角目标：${role.goal}`,
-    story.player.background && `玩家角色：${story.player.background}`,
-    story.player.relationship && `双方关系：${story.player.relationship}`,
+    `正在演绎《${story.title}》。AI 主角：${names}。用户扮演 ${player.name || "自己的角色"}。`,
+    cast,
+    player.background && `玩家角色背景：${player.background}`,
+    playerTraits && `玩家角色设定：${playerTraits}`,
+    player.relationship && `双方关系：${player.relationship}`,
+    roles.length > 1 && "按场景只让需要出场的角色行动或说话。多个主角同场时，每段台词开头写实际说话者的角色名加全角冒号，叙述用「旁白：」或写清行动者的名字。各人的经历、语气、记忆和已知信息保持独立。不要代写用户角色。",
     (windowOpening ?? story.opening) && `开场设定：${windowOpening ?? story.opening}`,
-    `用${story.perspective === "first" ? "第一" : "第三"}人称叙事。${story.supportingCast ? "可以描写环境和扮演必要的配角。" : "只扮演主角，环境描写适量。"}用户决定自己的行动、台词和内心。根据已有进展续演，开场设定只在故事起点使用。`,
+    `用${story.perspective === "first" ? "第一" : "第三"}人称叙事。${story.supportingCast ? "可以描写环境和扮演必要的配角。" : "只扮演上面列出的主角，环境描写适量。"}用户决定自己的行动、台词和内心。根据已有进展续演，开场设定只在故事起点使用。`,
     '只有出现值得长期记住的新剧情事实时，可用 story-memory 围栏代码块，内容是 JSON 字符串数组，每项一条事实。把设定、推测和事实区别开。',
     '需要交付 Word、PDF 或网页时，用 document 或 html 围栏。剧情网页和动画用自包含的 html 围栏，CSS 和脚本内嵌，完成后自动进入本剧本文件库。剧中的日记和信直接写入剧情。',
   ].filter(Boolean).join("\n\n");

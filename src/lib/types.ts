@@ -437,6 +437,7 @@ export type StoryRole = {
   goal: string;
   avatar?: string;
   worldEntries?: WorldEntry[];
+  hiddenFromPicker?: boolean;
 };
 
 export type StoryFile = { id: string; title: string; kind: "html" | "svg" | "image"; source: string; updatedAt: number };
@@ -445,6 +446,8 @@ export type Story = {
   id: string;
   title: string;
   roleId: string;
+  roleIds?: string[];
+  playerRoleId?: string;
   player: { name: string; background: string; relationship: string; avatar?: string };
   messageStyles?: { ai?: MessageStyle; user?: MessageStyle };
   worldSelection?: StoryWorldSelection[];

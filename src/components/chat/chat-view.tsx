@@ -3,7 +3,7 @@ import { hasMarkdownSyntax, isMarkdownRule, needsMarkdownLayout, preserveMarkdow
 import { chatModeSettings } from "@/lib/chat-mode-settings";
 import { StoryPanel, StoryWritingCard, type StoryPanelScreen } from "@/components/story/story-panel";
 import { StoryWindowMenu } from "@/components/story/story-window-menu";
-import { activeStory } from "@/lib/story";
+import { activeStory, storyCast, storyPlayer } from "@/lib/story";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -469,7 +469,11 @@ export function ChatView() {
   const activeId = useApp((s) => s.activeId);
   const settings = useApp((s) => s.settings);
   const story = useApp(activeStory);
-  const storyRole = useApp((s) => s.storyRoles.find((role) => role.id === story?.roleId));
+  const storyRoles = useApp((s) => s.storyRoles);
+  const cast = useMemo(() => story ? storyCast(story, storyRoles) : [], [story, storyRoles]);
+  const storyRole = cast[0];
+  const player = story ? storyPlayer(story, storyRoles) : undefined;
+  const castName = cast.map((role) => role.name).join("、");
   const delivery = chatModeSettings(settings, Boolean(story));
   const aiPlain = (story ? story.messageStyles?.ai : settings.aiMessageStyle) === "plain";
   const userPlain = (story ? story.messageStyles?.user : settings.userMessageStyle) === "plain";
@@ -545,7 +549,7 @@ export function ChatView() {
     () => (conv?.messages ?? []).filter((x) => x.role === "user").map((x) => x.content).join("\n"),
     [conv?.messages],
   );
-  const aiName = storyRole?.name ?? resolveAiName(settings.aiName);
+  const aiName = castName || resolveAiName(settings.aiName);
   const hydrated = useApp((s) => s.hydrated);
   /** 他现在醒着还是打盹（只由 lib/awake.ts 写）—— 用户 m10324 要能一眼看到 */
   const awakeState = useApp((s) => s.awakeState);
@@ -1033,7 +1037,6 @@ export function ChatView() {
                     )}
                     <li
                       id={`msg-${m.id}`}
-                      data-glass-streaming={liquid && story && streaming ? "" : undefined}
                       className={cn(
                         "flex flex-col rounded-3xl",
                         // 搜索跳过来的那条闪一圈，不然不知道跳到哪了
@@ -1069,14 +1072,14 @@ export function ChatView() {
                                 {formatClock(m.createdAt)}
                               </span>
                               <span className="text-[13px] font-medium text-fg">
-                                {story ? story.player.name || "我的角色" : settings.displayName}
+                                {story ? player?.name || "我的角色" : settings.displayName}
                               </span>
-                              <Avatar role="user" size={26} profile={story?.player} />
+                              <Avatar role="user" size={26} profile={player} />
                             </>
                           ) : (
                             <>
                               <Avatar role="ai" size={26} profile={storyRole} />
-                              <span className="text-[13px] font-medium text-fg">{aiName}</span>
+                              <span className="min-w-0 truncate text-[13px] font-medium text-fg">{aiName}</span>
                               {/*
                             「他这会儿在干什么」（用户 m04513 选的方案 B）：
                             名字后面一枚小胶囊 —— 钓鱼中 / 落子 / 浇花 / 空闲。
@@ -1793,7 +1796,7 @@ export function ChatView() {
             key={story ? conv?.storyWindow?.id ?? story.id : "daily"}
             storyId={story?.id}
             storyWindowId={conv?.storyWindow?.id}
-            roleName={storyRole?.name}
+            roleName={castName || undefined}
             onSend={(text, atts) => {
               /**
                * **正在「修改这一条」**（用户 m01893：只留一个输入框，改完点发送就行）。

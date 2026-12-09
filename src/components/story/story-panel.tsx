@@ -1,3 +1,4 @@
+import { ThemedChoice } from "@/components/shared/themed-choice";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -14,10 +15,11 @@ import { Handbook } from "@/components/views/worldbook-view";
 import { pushDismiss } from "@/lib/dismiss-stack";
 import { readImageFile } from "@/lib/image-file";
 import { materialOf } from "@/lib/material";
-import { inStoryWindow, latestStoryChapter, storyWindowName } from "@/lib/story";
+import { inStoryWindow, latestStoryChapter, storyCast, storyPlayer, storyWindowName } from "@/lib/story";
 import { useApp } from "@/lib/store";
 import type { Story, StoryRole, StoryWriting } from "@/lib/types";
 import { cn, uid } from "@/lib/utils";
+import { castNameConflict, emptyStoryRole, StoryCastForm, type StoryCastDraft } from "./story-cast-form";
 import { StoryFileLibrary } from "./story-file-library";
 import { StoryStartForm } from "./story-start-form";
 import { StoryMemoryLibrary } from "./story-memory";
@@ -25,19 +27,15 @@ import { SharedStoryWorldBooks, StoryWorldEditor, StoryWorldSelection } from "./
 
 export type StoryPanelScreen = "list" | "detail" | "files" | "newWindow";
 type Screen = StoryPanelScreen | "create" | "ai" | "user" | "plot" | "world" | "books" | "memory" | "summary" | "preferences";
-type Draft = { story: Story; role: StoryRole };
+type Draft = { story: Story; cast: StoryCastDraft };
 
 const fieldClass = "min-h-11 w-full rounded-xl border border-line bg-chip px-3 py-2 text-sm text-fg outline-none focus:border-accent";
 const smallAction = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-chip px-3 text-sm";
 const formClass = "space-y-4";
 
-function emptyRole(): StoryRole {
-  return { id: uid("role"), name: "", background: "", personality: "", voice: "", goal: "" };
-}
-
 function newDraft(): Draft {
-  const role = emptyRole();
-  return { role, story: {
+  const role = emptyStoryRole();
+  return { cast: { ai: [role], player: emptyStoryRole() }, story: {
     id: uid("story"), title: "", roleId: role.id, opening: "",
     player: { name: "", background: "", relationship: "" }, perspective: "first",
     supportingCast: true, readGlobalMemory: false, worldEntries: [], worldSelection: [], memories: [], files: [],
@@ -55,26 +53,6 @@ function StoryField({ label, value, onChange, multiline, limit = 100 }: {
   </label>;
 }
 
-function RoleFields({ role, change }: { role: StoryRole; change: (role: StoryRole) => void }) {
-  return <>
-    <StoryField label="主角姓名" value={role.name} limit={50} onChange={(name) => change({ ...role, name })} />
-    <StoryField label="人生背景" multiline value={role.background} limit={4000} onChange={(background) => change({ ...role, background })} />
-    <details className="space-y-3">
-      <summary className="cursor-pointer py-2 text-sm text-muted">性格、语气与目标</summary>
-      <StoryField label="性格" value={role.personality} limit={600} onChange={(personality) => change({ ...role, personality })} />
-      <StoryField label="说话方式" value={role.voice} limit={600} onChange={(voice) => change({ ...role, voice })} />
-      <StoryField label="当前目标" value={role.goal} limit={600} onChange={(goal) => change({ ...role, goal })} />
-    </details>
-  </>;
-}
-
-function PlayerFields({ player, change }: { player: Story["player"]; change: (player: Story["player"]) => void }) {
-  return <>
-    <StoryField label="我的角色姓名" value={player.name} limit={50} onChange={(name) => change({ ...player, name })} />
-    <StoryField label="身份和背景" multiline value={player.background} limit={2400} onChange={(background) => change({ ...player, background })} />
-  </>;
-}
-
 function PlotFields({ story, change }: { story: Story; change: (story: Story) => void }) {
   return <>
     <StoryField label="剧本名" value={story.title} limit={60} onChange={(title) => change({ ...story, title })} />
@@ -82,13 +60,12 @@ function PlotFields({ story, change }: { story: Story; change: (story: Story) =>
       ...story, player: { ...story.player, relationship },
     })} />
     <StoryField label="开场设定" multiline value={story.opening} limit={3000} onChange={(opening) => change({ ...story, opening })} />
-    <label className="flex items-center justify-between gap-2 text-sm">
+    <div className="flex items-center justify-between gap-2 text-sm">
       叙事视角
-      <select className="rounded-xl border border-line bg-chip px-3 py-2 text-sm" value={story.perspective}
-        onChange={(event) => change({ ...story, perspective: event.target.value === "third" ? "third" : "first" })}>
-        <option value="first">第一人称</option><option value="third">第三人称</option>
-      </select>
-    </label>
+      <ThemedChoice label="叙事视角" value={story.perspective}
+        options={[{ value: "first", label: "第一人称" }, { value: "third", label: "第三人称" }]}
+        onChange={(perspective) => change({ ...story, perspective })} />
+    </div>
     <div className="flex items-center justify-between gap-2 text-sm">允许 AI 扮演配角
       <KSwitch label="允许 AI 扮演配角" checked={story.supportingCast} onChange={(supportingCast) => change({ ...story, supportingCast })} />
     </div>
@@ -151,7 +128,18 @@ export function StoryPanel({ initial, onClose }: {
   const [deleting, setDeleting] = useState<string>();
   const scroller = useRef<HTMLDivElement>(null);
   const story = stories.find((item) => item.id === storyId);
-  const role = roles.find((item) => item.id === story?.roleId);
+  const cast = story ? storyCast(story, roles) : [];
+  const player = story ? storyPlayer(story, roles) : undefined;
+
+  function editStory(next: "ai" | "user" | "plot") {
+    if (!story || !player) return;
+    const playerCard = roles.find((role) => role.id === story.playerRoleId);
+    setDraft({ story, cast: {
+      ai: cast.length ? cast : [emptyStoryRole()],
+      player: playerCard ?? { ...emptyStoryRole(), name: player.name, background: player.background, avatar: player.avatar },
+    } });
+    setScreen(next);
+  }
   const windowId = active?.storyId === storyId ? active?.storyWindow?.id : undefined;
   const chapters = storyId ? conversations.filter((chat) => inStoryWindow(chat, storyId, windowId)) : [];
   const windowTitle = storyWindowName(chapters);
@@ -183,20 +171,28 @@ export function StoryPanel({ initial, onClose }: {
   function saveDraft() {
     if (!draft) return;
     const title = draft.story.title.trim();
-    const name = draft.role.name.trim();
-    if (screen === "create" && title && name) {
+    if (screen === "plot" && title) {
+      const { opening, perspective, supportingCast, readGlobalMemory } = draft.story;
+      patchStory(draft.story.id, { title, opening, perspective, supportingCast, readGlobalMemory,
+        player: { ...draft.story.player } });
+    } else if (screen === "create" || screen === "ai" || screen === "user") {
+      const { ai, player } = draft.cast;
+      if (!title || ai.some((role) => !role.name.trim()) || castNameConflict(draft.cast)) return;
+      const playerRoleId = player.name.trim() ? player.id : undefined;
+      const own = { name: player.name.trim(), background: player.background, avatar: player.avatar, relationship: draft.story.player.relationship };
+      const updated = { ...draft.story, title, roleId: ai[0].id, roleIds: ai.map((role) => role.id), playerRoleId, player: own };
+      const changed = new Map((screen === "ai" ? ai : screen === "user" ? playerRoleId ? [player] : []
+        : [...ai, ...(playerRoleId ? [player] : [])]).map((role) => [role.id, { ...role, name: role.name.trim(), hiddenFromPicker: false }]));
       useApp.setState((state) => ({
-        stories: [...state.stories, { ...draft.story, title, roleId: draft.role.id }],
-        storyRoles: state.storyRoles.some((item) => item.id === draft.role.id)
-          ? state.storyRoles.map((item) => item.id === draft.role.id ? { ...draft.role, name } : item)
-          : [...state.storyRoles, { ...draft.role, name }],
+        stories: screen === "create" ? [...state.stories, updated]
+          : state.stories.map((item) => item.id === updated.id ? {
+            ...item, ...(screen === "ai" ? { roleId: updated.roleId, roleIds: updated.roleIds }
+              : { playerRoleId, player: own }),
+          } : item),
+        storyRoles: [...state.storyRoles.map((role) => changed.get(role.id) ?? role),
+          ...[...changed.values()].filter((role) => !state.storyRoles.some((item) => item.id === role.id))],
       }));
-      setStoryId(draft.story.id);
-    } else if (screen === "ai" && name) patchRole(draft.role.id, { ...draft.role, name });
-    else if (screen === "user") patchStory(draft.story.id, { player: draft.story.player });
-    else if (screen === "plot" && title) {
-      const { opening, perspective, supportingCast, readGlobalMemory, player } = draft.story;
-      patchStory(draft.story.id, { title, opening, perspective, supportingCast, readGlobalMemory, player });
+      setStoryId(updated.id);
     } else return;
     setDraft(undefined);
     setScreen("detail");
@@ -257,7 +253,7 @@ export function StoryPanel({ initial, onClose }: {
                       onClick={() => setDeleting(entry.id)}><Trash2 size={17} /></button>
                   </div>
                   {deleting === entry.id && <div className="space-y-2 pb-3" role="group" aria-label="确认删除剧本">
-                    <p className="text-xs text-muted">删除《{entry.title}》及其全部对话、记忆和文件，无法撤销。</p>
+                    <p className="text-xs text-muted">删除《{entry.title}》的对话、记忆、文件及仅由它使用的角色卡和关联世界书。此操作无法撤销。</p>
                     <div className="flex justify-end gap-2">
                       <KButton onClick={() => setDeleting(undefined)}>取消</KButton>
                       <KButton variant="primary" onClick={() => {
@@ -271,18 +267,24 @@ export function StoryPanel({ initial, onClose }: {
               {!stories.length && <p className="py-7 text-center text-sm text-muted">还没有剧本。</p>}
             </div>
           </>}
-          {screen === "detail" && story && role && <>
+          {screen === "detail" && story && player && <>
             <div className="divide-y divide-line">
-              {(["ai", "user"] as const).map((side) => <section key={side} className="space-y-2 py-3 first:pt-0">
-                <RoleRow side={side} profile={side === "ai" ? role : story.player}
-                  onAvatar={(avatar) => side === "ai" ? patchRole(role.id, { avatar }) : useApp.setState((state) => ({
-                    stories: state.stories.map((item) => item.id === story.id ? { ...item, player: { ...item.player, avatar } } : item),
-                  }))}
-                  onEdit={() => { setDraft({ story, role }); setScreen(side); }} />
-                <MessageStylePicker label={side === "ai" ? "AI 气泡样式" : "我的气泡样式"} value={story.messageStyles?.[side]}
-                  onChange={(value) => patchStory(story.id, { messageStyles: { ...story.messageStyles, [side]: value } })} />
-              </section>)}
-              <DetailRow onClick={() => { setDraft({ story, role }); setScreen("plot"); }}>关系与开场</DetailRow>
+              <section className="space-y-2 pb-3">
+                {cast.map((role) => <RoleRow key={role.id} side="ai" profile={role}
+                  onAvatar={(avatar) => patchRole(role.id, { avatar })} onEdit={() => editStory("ai")} />)}
+                <button type="button" className="min-h-10 px-1 text-sm text-accent" onClick={() => editStory("ai")}><Plus size={15} className="mr-1 inline" />管理主角</button>
+                <MessageStylePicker label="AI 气泡样式" value={story.messageStyles?.ai}
+                  onChange={(value) => patchStory(story.id, { messageStyles: { ...story.messageStyles, ai: value } })} />
+              </section>
+              <section className="space-y-2 py-3">
+                <RoleRow side="user" profile={player}
+                  onAvatar={(avatar) => story.playerRoleId ? patchRole(story.playerRoleId, { avatar })
+                    : patchStory(story.id, { player: { ...story.player, avatar } })}
+                  onEdit={() => editStory("user")} />
+                <MessageStylePicker label="我的气泡样式" value={story.messageStyles?.user}
+                  onChange={(value) => patchStory(story.id, { messageStyles: { ...story.messageStyles, user: value } })} />
+              </section>
+              <DetailRow onClick={() => editStory("plot")}>关系与开场</DetailRow>
               <DetailRow onClick={() => setScreen("preferences")}>剧本对话与摘要</DetailRow>
             </div>
             <section>
@@ -297,27 +299,13 @@ export function StoryPanel({ initial, onClose }: {
           </>}
           {draft && (screen === "create" || screen === "ai" || screen === "user" || screen === "plot") &&
             <form className={formClass} onSubmit={(event) => { event.preventDefault(); saveDraft(); }}>
-              {screen === "create" && <>
-                <StoryField label="剧本名" value={draft.story.title} limit={60} onChange={(title) => setDraft({ ...draft, story: { ...draft.story, title } })} />
-                {roles.length > 0 && <label className="block space-y-1.5 text-xs font-medium text-muted">
-                  <span>选择角色卡</span>
-                  <select aria-label="选择角色卡" className={fieldClass} value={roles.some((item) => item.id === draft.role.id) ? draft.role.id : ""}
-                    onChange={(event) => {
-                      const picked = roles.find((item) => item.id === event.target.value) ?? emptyRole();
-                      setDraft({ role: picked, story: { ...draft.story, roleId: picked.id } });
-                    }}>
-                    <option value="">新建角色卡</option>
-                    {roles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                  </select>
-                </label>}
-              </>}
-              {(screen === "ai" || screen === "create") && <RoleFields role={draft.role} change={(next) => setDraft({ ...draft, role: next })} />}
-              {(screen === "user" || screen === "create") && <PlayerFields player={draft.story.player}
-                change={(player) => setDraft({ ...draft, story: { ...draft.story, player } })} />}
+              {screen === "create" && <StoryField label="剧本名" value={draft.story.title} limit={60}
+                onChange={(title) => setDraft({ ...draft, story: { ...draft.story, title } })} />}
+              {screen !== "plot" && <StoryCastForm scope={screen} value={draft.cast} onChange={(cast) => setDraft({ ...draft, cast })} />}
               {screen === "plot" && <PlotFields story={draft.story} change={(next) => setDraft({ ...draft, story: next })} />}
               <KButton type="submit" variant="primary" className="w-full"
-                disabled={(screen === "ai" || screen === "create") && !draft.role.name.trim()
-                  || (screen === "plot" || screen === "create") && !draft.story.title.trim()}>保存</KButton>
+                disabled={!draft.story.title.trim() || (screen !== "plot"
+                  && (draft.cast.ai.some((role) => !role.name.trim()) || castNameConflict(draft.cast)))}>保存</KButton>
             </form>}
           {screen === "world" && story && <>
             <section className="space-y-2">

@@ -66,7 +66,7 @@ import { DEFAULT_STICKER_GROUP, type Sticker } from "@/lib/stickers";
 import type { WordCard } from "./learn-data";
 import { thinkingToPrune } from "./tokens";
 import { drawCards, type DrawnCard } from "@/lib/tarot";
-import { dailyConversation, inStoryWindow, latestStoryChapter, makeContinuation, migrateStoryWorldBooks, storyWindowName } from "@/lib/story";
+import { dailyConversation, inStoryWindow, latestStoryChapter, makeContinuation, migrateStoryWorldBooks, resourcesAfterStoryDeletion, storyWindowName } from "@/lib/story";
 import type {
   ActionLogEntry,
   ActivityEntry,
@@ -1648,15 +1648,17 @@ export const useApp = create<AppState>()(
           ? { ...item, files: change ? change(files) : files } : item) };
       }),
       deleteStory: (storyId) => set((state) => {
-        if (!state.stories.some((story) => story.id === storyId)) return state;
+        const removed = state.stories.find((story) => story.id === storyId);
+        if (!removed) return state;
         const stories = state.stories.filter((story) => story.id !== storyId);
+        const resources = resourcesAfterStoryDeletion(removed, stories, state.storyRoles, state.storyWorldBooks);
         const conversations = state.conversations.filter((chat) => chat.storyId !== storyId);
         const activeDeleted = state.conversations.some((chat) => chat.id === state.activeId && chat.storyId === storyId);
-        if (!activeDeleted) return { stories, conversations };
+        if (!activeDeleted) return { ...resources, stories, conversations };
         const nextStory = conversations.reduce<Conversation | undefined>((latest, chat) =>
           chat.storyId && !chat.incognito && (!latest || chat.updatedAt > latest.updatedAt) ? chat : latest, undefined);
         const daily = dailyConversation({ ...state, conversations, activeId: null });
-        return { stories, conversations, activeId: nextStory?.id ?? daily?.id ?? null };
+        return { ...resources, stories, conversations, activeId: nextStory?.id ?? daily?.id ?? null };
       }),
       enterDailyChat: () => {
         const state = get();

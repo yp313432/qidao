@@ -1,3 +1,4 @@
+import { ThemedChoice } from "@/components/shared/themed-choice";
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { uid } from "@/lib/utils";
@@ -22,12 +23,11 @@ export function StoryWorldEditor({ entries, onChange }: { entries: WorldEntry[];
         <label className="flex items-center gap-2 text-xs">
           <input className="accent-accent" type="checkbox" checked={entry.enabled} onChange={(event) => patch(entry.id, { enabled: event.target.checked })} />启用条目
         </label>
-        <label className="flex items-center gap-2 text-xs">注入方式
-          <select value={entry.position} className="rounded-lg bg-chip px-2 py-1.5" onChange={(event) =>
-            patch(entry.id, { position: event.target.value === "tail" ? "tail" : "system" })}>
-            <option value="system">每轮都带</option><option value="tail">匹配关键词才带</option>
-          </select>
-        </label>
+        <div className="flex items-center gap-2 text-xs">注入方式
+          <ThemedChoice label="注入方式" value={entry.position === "tail" ? "tail" : "system"}
+            options={[{ value: "system", label: "每轮都带" }, { value: "tail", label: "匹配关键词才带" }]}
+            onChange={(position) => patch(entry.id, { position })} />
+        </div>
         {entry.position === "tail" && <input aria-label="触发关键词" placeholder="关键词，用逗号分开" className={input}
           defaultValue={entry.keywords?.join("，")} maxLength={300}
           onBlur={(event) => patch(entry.id, { keywords: event.target.value.split(/[,，]/u).map((part) => part.trim()).filter(Boolean) })} />}

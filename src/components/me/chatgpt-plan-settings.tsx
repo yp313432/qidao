@@ -1,3 +1,4 @@
+import { ThemedChoice } from "@/components/shared/themed-choice";
 import { useEffect, useState } from "react";
 import {
   getChatGptPlan,
@@ -123,22 +124,11 @@ export function ChatGptPlanSettings({ onUse }: { onUse: () => void }) {
       {status.connected && status.email && <p className="k-note">{status.email}</p>}
       {status.allowed && (
         <>
-          <label className="text-sm">
+          <div className="text-sm">
             模型
-            <select
-              className="k-input mt-1 w-full"
-              value={selected}
-              disabled={busy}
-              onChange={(e) => setSelected(e.target.value)}
-            >
-              <option value="">选择模型</option>
-              {catalog.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </label>
+            <ThemedChoice label="模型" className="mt-1 w-full" value={selected} disabled={busy}
+              placeholder="选择模型" options={catalog.map((model) => ({ value: model.id, label: model.label }))} onChange={setSelected} />
+          </div>
           <button
             type="button"
             className="k-btn k-btn--block"
