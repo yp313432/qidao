@@ -7,6 +7,7 @@ import { mergeReportedUsage } from "@/lib/request-accounting";
 import { mergeReplyText } from "@/lib/reply-text";
 import { recallMemories } from "@/lib/recall";
 import { blockToRecallable, summaryBlockRefs } from "@/lib/summary-blocks";
+import { storyContextFilter, storySummaryPassages } from "@/lib/story-context";
 import { inStoryWindow, storyCast, storyInstruction, storyPlayer, storyResponse, storyWorldEntries } from "@/lib/story";
 import { useApp } from "@/lib/store";
 import { maybeSummarize } from "@/lib/summarizer";
@@ -37,20 +38,26 @@ export async function runStoryTurn(input: {
   const mode = chatModeSettings(settings, true);
   const conversation = state.conversations.find((chat) => chat.id === input.conversationId);
   const story = state.stories.find((item) => item.id === conversation?.storyId);
-  const windowId = conversation?.storyWindow?.id;
-  const cast = story ? storyCast(story, state.storyRoles) : [];
-  if (!story || !cast.length) throw new Error("剧本的角色卡已丢失，请重新选择主角。");
+  const window = conversation?.storyWindow;
+  const windowId = window?.id;
+  const cast = story ? storyCast(story, state.storyRoles, window) : [];
+  if (!story || !cast.length) throw new Error("当前窗口找不到所选的主角。请在剧本中选择可用角色开启剧情。");
+  const include = window?.roleIds ? storyContextFilter(storyCast(story, state.storyRoles), cast, true) : undefined;
   const player = storyPlayer(story, state.storyRoles);
+  const relevantText = (text: string) => include ? storySummaryPassages(text, include).join("\n\n") : text;
+  const opening = window?.start === "fresh" && !window.opening ? relevantText(story.opening) : story.opening;
   const latestUser = [...input.history].reverse().find((message) => message.role === "user");
   const query = typeof latestUser?.content === "string" ? latestUser.content : latestUser?.content
     .flatMap((part) => part.type === "text" ? [part.text] : []).join("\n") ?? "";
   const world = pickWorldEntries(storyWorldEntries(story, state.storyWorldBooks).filter((entry) => entry.position === "system" || entry.keywords?.length), query);
-  const localMemories = story.memories.filter((memory) => memory.status === "active" && memory.storyWindowId === windowId && memory.source !== input.messageId);
+  const localMemories = story.memories.filter((memory) => memory.status === "active"
+    && memory.storyWindowId === windowId && memory.source !== input.messageId && (!include || include(memory.content)));
   const dailyMemories = story.readGlobalMemory && modeOf("memory") !== "deny"
     ? state.memories.filter((memory) => memory.status === "active") : [];
   const blocks = mode.recallEnabled !== false
     ? summaryBlockRefs(state.conversations.filter((chat) => inStoryWindow(chat, story.id, windowId)))
-      .filter((ref) => ref.conversationId !== input.conversationId).map(blockToRecallable) : [];
+      .filter((ref) => ref.conversationId !== input.conversationId && (!include || include([ref.text, ...ref.tags].join("\n"))))
+      .map(blockToRecallable) : [];
   const recalled = mode.recallEnabled !== false && query.trim()
     ? await recallMemories(query.slice(0, 800), {
       list: [...localMemories, ...blocks], limit: 5, timeoutMs: 3500, signal: input.signal,
@@ -59,16 +66,17 @@ export async function runStoryTurn(input: {
   const memoryText = [...new Set([...(recalled?.items ?? []).map(({ memory }) => memory.content),
     ...localMemories.slice(0, 4).map((memory) => memory.content)])].slice(0, 8).join("\n");
   const globalText = dailyMemories.slice(0, 5).map((memory) => memory.content.slice(0, 300)).join("\n");
+  const summary = relevantText(input.summary ?? "");
   const system = [
-    storyInstruction(story, cast, player, conversation?.storyWindow?.opening),
+    storyInstruction({ ...story, opening }, cast, { ...player, relationship: relevantText(player.relationship) }, window),
     '问 Yisle 或剧本功能时，可用 qidao 围栏 {"kind":"tool.search","query":"要查的功能"} 读说明书，等结果后在本次回复继续。剧本动作沿用剧本格式。',
     mode.segmentReply !== false && segmentRule(),
     world.always.length && `【常驻世界书】\n${world.always.join("\n")}`,
     world.hit.length && `【本轮提及的设定】\n${world.hit.join("\n")}`,
     globalText && `【用户允许参考的日常偏好】只参考交互习惯，剧中身份和世界以剧本为准。\n${globalText}`,
     memoryText && `【本剧本经历】\n${memoryText}`,
-    input.continuation && `【上一章】\n${input.continuation}`,
-    input.summary && `【本章前情摘要】\n${input.summary}`,
+    input.continuation && `【${window?.start === "branch" && conversation?.chapter === 1 ? "分支前情" : "上一章"}】\n${input.continuation}`,
+    summary && `【本章前情摘要】\n${summary}`,
   ].filter(Boolean).join("\n\n");
   const systemTokens = estimateTokens(system);
   const history = fitApiHistory(input.history, { ...modeHistoryOptions(settings, true), systemTokens });
@@ -126,7 +134,9 @@ export async function runStoryTurn(input: {
   if (error || input.signal.aborted) return;
   useApp.setState((current) => ({ stories: current.stories.map((item) => item.id === story.id
     ? { ...item, memories: item.memories.filter((memory) => memory.source !== input.messageId) } : item) }));
-  for (const memory of result.memories) app.addStoryMemory(story.id, memory, input.messageId, windowId);
+  for (const memory of result.memories) {
+    if (!include || include(memory)) app.addStoryMemory(story.id, memory, input.messageId, windowId);
+  }
   void maybeSummarize({ conversationId: input.conversationId,
     systemTokens, toolTokens: 0 }).catch(() => {});
 }

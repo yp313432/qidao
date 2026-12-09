@@ -41,7 +41,7 @@ function sliceMessages(conv: Conversation, endExclusive: number) {
 function storySummaryIdentity(state: ReturnType<typeof useApp.getState>, conversation?: Conversation) {
   const story = state.stories.find((item) => item.id === conversation?.storyId);
   if (!story) return;
-  const cast = storyCast(story, state.storyRoles);
+  const cast = storyCast(story, state.storyRoles, conversation?.storyWindow);
   return {
     title: story.title,
     aiName: cast.map((role) => role.name.trim()).filter(Boolean).join("、") || "剧中主角",
@@ -62,7 +62,7 @@ export async function summarizeBatch(opts: {
   const plot = storySummaryIdentity(st, conversation);
   if (conversation?.storyId && !plot) return null;
   const system = plot
-    ? `${summarySystemPrompt(plot.aiName, plot.userName)}\n本次回顾的是虚构剧本《${plot.title}》。正文用本剧本的角色称呼，保留场景、人物知道的事、关系变化、未解线索和信件日记里的关键内容。`
+    ? `${summarySystemPrompt(plot.aiName, plot.userName)}\n本次回顾的是虚构剧本《${plot.title}》。使用本窗口的角色称呼，每条要点标明实际涉及的角色名字。保留场景、人物知道的事、关系变化、未解线索和信件日记里的关键内容。`
     : summarySystemPrompt();
   const messages: ApiMessage[] = [{ role: "system", content: system }, { role: "user", content: opts.prompt }];
   const req: ChatRequest = {

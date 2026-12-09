@@ -336,13 +336,14 @@ export function StoryPanel({ initial, onClose }: {
           </>}
           {screen === "newWindow" && story && <StoryStartForm
             currentSource={sourceLabel(currentChapter)} latestSource={sourceLabel(latestChapter)}
-            onCreate={(start, title, opening) => {
+            cast={cast} initialRoleIds={currentChapter?.storyWindow?.roleIds ?? cast.map((role) => role.id)}
+            onCreate={(start, title, opening, roleIds) => {
               const app = useApp.getState();
               if (start === "continue") app.newChat({ storyId: story.id });
               else {
                 const source = start === "branch" ? currentChapter : undefined;
                 app.newChat({ storyId: story.id, branch: {
-                  window: { id: uid("plot"), title, opening: source ? source.storyWindow?.opening : opening || undefined },
+                  window: { id: uid("plot"), title, start, roleIds, opening: opening || undefined },
                   sourceId: source?.id,
                 } });
               }
