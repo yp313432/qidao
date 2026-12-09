@@ -51,12 +51,13 @@ export async function runStoryTurn(input: {
     .flatMap((part) => part.type === "text" ? [part.text] : []).join("\n") ?? "";
   const world = pickWorldEntries(storyWorldEntries(story, state.storyWorldBooks).filter((entry) => entry.position === "system" || entry.keywords?.length), query);
   const localMemories = story.memories.filter((memory) => memory.status === "active"
-    && memory.storyWindowId === windowId && memory.source !== input.messageId && (!include || include(memory.content)));
+    && memory.storyWindowId === windowId && memory.source !== input.messageId
+    && (!include || include([memory.content, ...(memory.tags ?? [])].join("\n"))));
   const dailyMemories = story.readGlobalMemory && modeOf("memory") !== "deny"
     ? state.memories.filter((memory) => memory.status === "active") : [];
   const blocks = mode.recallEnabled !== false
     ? summaryBlockRefs(state.conversations.filter((chat) => inStoryWindow(chat, story.id, windowId)))
-      .filter((ref) => ref.conversationId !== input.conversationId && (!include || include(ref.text, ref.tags.join(" "))))
+      .filter((ref) => ref.conversationId !== input.conversationId && (!include || include([ref.text, ...ref.tags].join("\n"))))
       .map(blockToRecallable) : [];
   const recalled = mode.recallEnabled !== false && query.trim()
     ? await recallMemories(query.slice(0, 800), {

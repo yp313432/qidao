@@ -1,7 +1,9 @@
 import { omitFileBlocks, preserveFileBlocks } from "./file-blocks.ts";
 import { preserveMarkdownLiterals } from "./markdown-syntax.ts";
-import { storySummaryPassages, type StoryContextFilter } from "./story-context.ts";
+import { storyDialogueSources, storyDialogueTurns, storyMessageText, storySummaryCharacters, storySummaryPassages, type StoryContextFilter } from "./story-context.ts";
 import type { Conversation, Story, StoryRole, StoryWindow, StoryWorldBook, StoryWriting } from "./types";
+
+export { storyMessageText };
 
 export function activeStory(state: { conversations: Conversation[]; activeId: string | null; stories: Story[] }) {
   const id = state.conversations.find((chat) => chat.id === state.activeId)?.storyId;
@@ -147,30 +149,34 @@ export function makeContinuation(
   const include = scope?.include;
   const inherited = source.continuation;
   const priorSummary = inherited?.summary ?? "";
-  const snapshots = scope
-    ? [...scope.previousChapters, source].flatMap((chat) => [...(chat.summaryArchive ?? []), chat.summary])
-    : [source.summary];
-  const relevant = snapshots.flatMap((snapshot) => {
-    if (!snapshot) return [];
-    if (!include) return [snapshot.text];
-    return snapshot.blocks?.length
-      ? snapshot.blocks.filter((block) => include(block.text, block.tags?.join(" "))).map((block) => block.text)
-      : storySummaryPassages(snapshot.text, include);
-  });
+  const sourceTurns = scope ? storyDialogueTurns(source.messages, scope.include, scope.singleSpeaker) : [];
+  const relevant = scope ? [...scope.previousChapters, source].flatMap((chat) => {
+    const turns = chat === source ? sourceTurns : storyDialogueTurns(chat.messages, scope.include, scope.singleSpeaker);
+    const originals = storyDialogueSources(turns);
+    return [...(chat.summaryArchive ?? []), chat.summary].flatMap((snapshot) => {
+      if (!snapshot) return [];
+      const batch = storySummaryCharacters(turns, snapshot.fromIndex ?? 0, snapshot.upToIndex);
+      if (!snapshot.blocks?.length) return storySummaryPassages(snapshot.text, scope.include, batch.join("\n"))
+        .map((passage) => scope.include.characters(passage).length ? passage : storyTextWithCharacters(passage, batch, scope.include));
+      return snapshot.blocks.flatMap((block) => {
+        const original = block.source && originals.get(block.source.messageId);
+        const verified = block.source && original?.message.content.includes(block.source.quote) ? original.characters : [];
+        const tagged = [block.text, ...(block.tags ?? [])].join("\n");
+        const fallback = block.source ? verified : batch;
+        if (!scope.include(tagged, fallback.join("\n"))) return [];
+        const named = scope.include.characters(tagged);
+        return [storyTextWithCharacters(block.text, named.length ? named : fallback, scope.include)];
+      });
+    });
+  }) : [source.summary?.text];
   const summaries = [...(include ? storySummaryPassages(priorSummary, include) : [priorSummary]), ...relevant].filter(Boolean);
-  const summary = (include ? [...new Set(summaries)].slice(-12) : summaries).join("\n\n");
+  const summary = (include ? [...new Set(summaries)] : summaries).join("\n\n");
   const retainLines = (lines?: string[]) => (lines ?? []).filter((line) => !include || include(line));
-  const lines = source.messages.slice(source.summary?.upToIndex ?? 0).flatMap((message, index, recent) => {
+  const recent = source.messages.slice(source.summary?.upToIndex ?? 0);
+  const lines = scope ? scopedStoryRounds(sourceTurns, source.summary?.upToIndex ?? 0, scope) : recent.flatMap((message) => {
     if ((message.role !== "user" && message.role !== "assistant") || message.requestError) return [];
     const body = [message.content.trim(), ...(message.storyWritings ?? []).map((item) => item.body)].filter(Boolean).join("\n");
-    const singleSpeaker = scope?.singleSpeaker;
-    const speaker = message.role === "user" ? "用户" : singleSpeaker || "对话角色";
-    if (!include) return body ? [`${speaker}：${body}`] : [];
-    const scene = omitFileBlocks(body).trim();
-    const neighbor = recent[index + (message.role === "user" ? 1 : -1)];
-    const counterpart = neighbor && neighbor.role !== message.role && !neighbor.requestError ? neighbor.content : "";
-    const attribution = [singleSpeaker, counterpart].filter(Boolean).join("\n");
-    return scene && include(scene, attribution) ? [`${speaker}：${scene}`] : [];
+    return body ? [`${message.role === "user" ? "用户" : "对话角色"}：${body}`] : [];
   });
   const history = [...retainLines(inherited?.recent), ...lines];
   const uncovered = retainLines(inherited?.uncovered);
@@ -178,6 +184,26 @@ export function makeContinuation(
   const keep = Math.max(2, Math.min(40, keepRecent || 16));
   return { sourceId: source.id, summary, recent: history.slice(-keep),
     uncovered: [...uncovered, ...history.slice(0, -keep)] };
+}
+
+function storyTextWithCharacters(text: string, names: string[], include: StoryContextFilter) {
+  const explicit = include.characters(text);
+  return names.some((name) => !explicit.includes(name)) ? `【场景角色：${names.join("、")}】\n${text}` : text;
+}
+
+function scopedStoryRounds(
+  turns: ReturnType<typeof storyDialogueTurns>, covered: number,
+  { include, singleSpeaker }: { include: StoryContextFilter; singleSpeaker?: string },
+) {
+  return turns.flatMap((turn) => {
+    if (turn.end <= covered) return [];
+    const round = turn.messages.flatMap((message) => {
+      const body = omitFileBlocks(storyMessageText(message)).trim();
+      const speaker = message.role === "user" ? "用户" : singleSpeaker || "对话角色";
+      return body ? [`${speaker}：${body}`] : [];
+    }).join("\n");
+    return round && include(round, turn.characters.join("\n")) ? [storyTextWithCharacters(round, turn.characters, include)] : [];
+  });
 }
 
 export function continuationText(continuation: Conversation["continuation"]) {
@@ -237,9 +263,4 @@ export function storyResponse(raw: string) {
   const prose = text.includes("旁白") ? preserveFileBlocks(text, (outside) =>
     preserveMarkdownLiterals(outside, (body) => body.replace(/^[ \t]{0,3}(?:旁白[：:]|\*\*旁白[：:]\*\*)[ \t]*/gmu, ""))) : text;
   return { text: prose.trim(), memories: [...new Set(memories)].slice(0, 6) };
-}
-
-export function storyMessageText(message: Conversation["messages"][number]) {
-  return [message.content, ...(message.storyWritings ?? []).map((note) =>
-    `【${note.kind === "diary" ? "日记" : "信件"} · ${note.author} · ${note.title}】\n${note.body}`)].filter(Boolean).join("\n\n");
 }

@@ -1625,7 +1625,7 @@ export const useApp = create<AppState>()(
             .sort((a, b) => (a.chapter ?? 1) - (b.chapter ?? 1)),
         } : undefined;
         const inheritedMemories = inherit && source && story && storyWindow
-          ? inheritedStoryMemories(story.memories, source, sourceChapters, inherit).map((memory) => ({
+          ? inheritedStoryMemories(story.memories, source, sourceChapters, inherit, scope?.singleSpeaker).map((memory) => ({
               ...memory, id: uid("storymem"), source: undefined, storyWindowId: storyWindow.id,
             })) : [];
         const chapter = storyId ? (previous?.chapter ?? 0) + 1 : undefined;

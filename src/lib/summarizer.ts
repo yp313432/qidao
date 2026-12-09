@@ -62,7 +62,7 @@ export async function summarizeBatch(opts: {
   const plot = storySummaryIdentity(st, conversation);
   if (conversation?.storyId && !plot) return null;
   const system = plot
-    ? `${summarySystemPrompt(plot.aiName, plot.userName)}\n本次回顾的是虚构剧本《${plot.title}》。使用本窗口的角色称呼，每条要点标明实际涉及的角色名字。保留场景、人物知道的事、关系变化、未解线索和信件日记里的关键内容。`
+    ? `${summarySystemPrompt(plot.aiName, plot.userName)}\n本次回顾的是虚构剧本《${plot.title}》。每个场景要点写清实际参与者的角色名，包括玩家和单个角色的私下对话、角色自己的经历及多人共同经历。同一场景的关键经过放在一起。保留人物知道的事、关系变化、未解线索和信件日记里的关键内容。`
     : summarySystemPrompt();
   const messages: ApiMessage[] = [{ role: "system", content: system }, { role: "user", content: opts.prompt }];
   const req: ChatRequest = {
