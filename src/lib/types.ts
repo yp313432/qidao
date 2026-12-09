@@ -423,7 +423,13 @@ export type Conversation = {
 
 export type MessageStyle = "bubble" | "plain";
 
-export type StoryWindow = { id: string; title: string; opening?: string };
+export type StoryWindow = {
+  id: string;
+  title: string;
+  opening?: string;
+  start?: "branch" | "fresh";
+  roleIds?: string[];
+};
 
 export type StoryWorldBook = { id: string; title: string; entries: WorldEntry[] };
 export type StoryWorldSelection = { bookId: string; entryIds?: string[] };

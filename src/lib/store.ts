@@ -66,7 +66,8 @@ import { DEFAULT_STICKER_GROUP, type Sticker } from "@/lib/stickers";
 import type { WordCard } from "./learn-data";
 import { thinkingToPrune } from "./tokens";
 import { drawCards, type DrawnCard } from "@/lib/tarot";
-import { dailyConversation, inStoryWindow, latestStoryChapter, makeContinuation, migrateStoryWorldBooks, resourcesAfterStoryDeletion, storyWindowName } from "@/lib/story";
+import { dailyConversation, inStoryWindow, latestStoryChapter, makeContinuation, migrateStoryWorldBooks, resourcesAfterStoryDeletion, storyCast, storyWindowName } from "@/lib/story";
+import { inheritedStoryMemories, storyContextFilter } from "@/lib/story-context";
 import type {
   ActionLogEntry,
   ActivityEntry,
@@ -1606,8 +1607,27 @@ export const useApp = create<AppState>()(
         const chapters = storyId ? state.conversations.filter((item) => inStoryWindow(item, storyId, storyWindow?.id)) : [];
         const previous = storyId ? latestStoryChapter(chapters) : dailyConversation(state);
         const source = branch
-          ? state.conversations.find((item) => item.id === branch.sourceId && item.storyId === storyId)
+          ? state.conversations.find((item) => item.id === branch.sourceId && item.storyId === storyId && !item.incognito)
           : previous;
+        const story = branch && state.stories.find((item) => item.id === storyId);
+        const fullCast = story ? storyCast(story, state.storyRoles) : [];
+        const selected = story ? storyCast(story, state.storyRoles, storyWindow) : [];
+        const sourceCast = story && source ? storyCast(story, state.storyRoles, source.storyWindow) : [];
+        const inherit = story && source && storyWindow?.start === "branch"
+          ? storyContextFilter(fullCast, selected, Boolean(sourceCast.length && sourceCast.every((role) => selected.includes(role))))
+          : undefined;
+        const sourceChapters = inherit && source && storyId
+          ? state.conversations.filter((item) => inStoryWindow(item, storyId, source.storyWindow?.id)) : [];
+        const scope = inherit && source ? {
+          include: inherit,
+          singleSpeaker: sourceCast.length === 1 ? sourceCast[0].name : undefined,
+          previousChapters: sourceChapters.filter((item) => (item.chapter ?? 1) < (source.chapter ?? 1))
+            .sort((a, b) => (a.chapter ?? 1) - (b.chapter ?? 1)),
+        } : undefined;
+        const inheritedMemories = inherit && source && story && storyWindow
+          ? inheritedStoryMemories(story.memories, source, sourceChapters, inherit).map((memory) => ({
+              ...memory, id: uid("storymem"), source: undefined, storyWindowId: storyWindow.id,
+            })) : [];
         const chapter = storyId ? (previous?.chapter ?? 0) + 1 : undefined;
         const conv: Conversation = {
           id,
@@ -1621,9 +1641,11 @@ export const useApp = create<AppState>()(
           chapter,
           storyWindow,
           storyWindowTitle: chapters.length ? storyWindowName(chapters) : undefined,
-          continuation: opts?.incognito ? undefined : makeContinuation(source, chatModeSettings(state.settings, Boolean(storyId)).keepRecent),
+          continuation: opts?.incognito ? undefined : makeContinuation(source, chatModeSettings(state.settings, Boolean(storyId)).keepRecent, scope),
         };
         set((s) => ({ conversations: [conv, ...s.conversations], activeId: id,
+          stories: inheritedMemories.length ? s.stories.map((item) => item.id === storyId
+            ? { ...item, memories: [...inheritedMemories, ...item.memories] } : item) : s.stories,
           lastDailyChatId: !storyId && !opts?.incognito ? id : s.lastDailyChatId }));
         return id;
       },

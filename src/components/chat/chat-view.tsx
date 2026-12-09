@@ -470,7 +470,9 @@ export function ChatView() {
   const settings = useApp((s) => s.settings);
   const story = useApp(activeStory);
   const storyRoles = useApp((s) => s.storyRoles);
-  const cast = useMemo(() => story ? storyCast(story, storyRoles) : [], [story, storyRoles]);
+  const conv = conversations.find((c) => c.id === activeId) ?? null;
+  const storyWindow = conv?.storyWindow;
+  const cast = useMemo(() => story ? storyCast(story, storyRoles, storyWindow) : [], [story, storyRoles, storyWindow]);
   const storyRole = cast[0];
   const player = story ? storyPlayer(story, storyRoles) : undefined;
   const castName = cast.map((role) => role.name).join("、");
@@ -538,7 +540,6 @@ export function ChatView() {
       document.documentElement.style.removeProperty("--q-composer-h");
     };
   }, []);
-  const conv = conversations.find((c) => c.id === activeId) ?? null;
   const empty = !conv || conv.messages.length === 0;
   const liquid = materialOf(settings) === "liquid";
   /* 长对话只铺最近几十条，往上翻再补（微信式分批渲染，见 use-message-window） */
