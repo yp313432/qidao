@@ -4,6 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { uid } from "@/lib/utils";
 import { useApp } from "@/lib/store";
 import type { StoryWorldBook, StoryWorldSelection as StoryWorldLink, WorldEntry } from "@/lib/types";
+import { StoryTextField } from "./story-text-field";
 
 const input = "w-full rounded-xl border border-line bg-chip px-3 py-2 text-sm outline-none focus:border-accent";
 
@@ -18,8 +19,8 @@ export function StoryWorldEditor({ entries, onChange }: { entries: WorldEntry[];
       <div className="mt-2 space-y-2">
         <input aria-label="条目名称" placeholder="条目名称" className={input} value={entry.title ?? ""} maxLength={80}
           onChange={(event) => patch(entry.id, { title: event.target.value })} />
-        <textarea aria-label="条目正文" placeholder="设定内容" className={input} value={entry.content} maxLength={5000}
-          onChange={(event) => patch(entry.id, { content: event.target.value })} />
+        <StoryTextField label="条目正文" title={entry.title?.trim() || `条目 ${index + 1} · 正文`} placeholder="设定内容"
+          rows={6} value={entry.content} maxLength={5000} onChange={(content) => patch(entry.id, { content })} />
         <label className="flex items-center gap-2 text-xs">
           <input className="accent-accent" type="checkbox" checked={entry.enabled} onChange={(event) => patch(entry.id, { enabled: event.target.checked })} />启用条目
         </label>

@@ -23,6 +23,7 @@ import { castNameConflict, emptyStoryRole, StoryCastForm, type StoryCastDraft } 
 import { StoryFileLibrary } from "./story-file-library";
 import { StoryStartForm } from "./story-start-form";
 import { StoryMemoryLibrary } from "./story-memory";
+import { StoryTextField } from "./story-text-field";
 import { SharedStoryWorldBooks, StoryWorldEditor, StoryWorldSelection } from "./story-world";
 
 export type StoryPanelScreen = "list" | "detail" | "files" | "newWindow";
@@ -42,24 +43,22 @@ function newDraft(): Draft {
   } };
 }
 
-function StoryField({ label, value, onChange, multiline, limit = 100 }: {
-  label: string; value: string; onChange: (next: string) => void; multiline?: boolean; limit?: number;
+function StoryField({ label, value, onChange, limit }: {
+  label: string; value: string; onChange: (next: string) => void; limit: number;
 }) {
   return <label className="block space-y-1.5 text-xs font-medium text-muted">
     <span>{label}</span>
-    {multiline
-      ? <textarea className={cn(fieldClass, "min-h-24 resize-y")} value={value} maxLength={limit} onChange={(event) => onChange(event.target.value)} />
-      : <input className={fieldClass} value={value} maxLength={limit} onChange={(event) => onChange(event.target.value)} />}
+    <input className={fieldClass} value={value} maxLength={limit} onChange={(event) => onChange(event.target.value)} />
   </label>;
 }
 
 function PlotFields({ story, change }: { story: Story; change: (story: Story) => void }) {
   return <>
     <StoryField label="剧本名" value={story.title} limit={60} onChange={(title) => change({ ...story, title })} />
-    <StoryField label="与主角的关系" value={story.player.relationship} limit={800} onChange={(relationship) => change({
+    <StoryTextField label="与主角的关系" value={story.player.relationship} rows={3} maxLength={800} onChange={(relationship) => change({
       ...story, player: { ...story.player, relationship },
     })} />
-    <StoryField label="开场设定" multiline value={story.opening} limit={3000} onChange={(opening) => change({ ...story, opening })} />
+    <StoryTextField label="开场设定" value={story.opening} maxLength={3000} onChange={(opening) => change({ ...story, opening })} />
     <div className="flex items-center justify-between gap-2 text-sm">
       叙事视角
       <ThemedChoice label="叙事视角" value={story.perspective}

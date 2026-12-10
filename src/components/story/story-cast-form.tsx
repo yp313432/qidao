@@ -5,6 +5,7 @@ import { useApp } from "@/lib/store";
 import { storyUsesRole } from "@/lib/story";
 import type { StoryRole } from "@/lib/types";
 import { uid } from "@/lib/utils";
+import { StoryTextField } from "./story-text-field";
 
 export function emptyStoryRole(): StoryRole {
   return { id: uid("role"), name: "", background: "", personality: "", voice: "", goal: "" };
@@ -18,22 +19,20 @@ function CardFields({ role, onChange, label }: {
   role: StoryRole; onChange: (role: StoryRole) => void; label: string;
 }) {
   const field = "w-full rounded-xl border border-line bg-chip px-3 py-2 text-sm text-fg outline-none focus:border-accent";
+  const nameLabel = `${label}姓名`;
+  const subject = role.name.trim() || label;
   return <div className="space-y-2">
-    <label className="block text-xs text-muted">{label}
-      <input aria-label={label} className={`${field} mt-1 min-h-11`} value={role.name} maxLength={50}
+    <label className="block text-xs text-muted">{nameLabel}
+      <input className={`${field} mt-1 min-h-11`} value={role.name} maxLength={50}
         onChange={(event) => onChange({ ...role, name: event.target.value })} />
     </label>
-    <label className="block text-xs text-muted">背景
-      <textarea aria-label={`${label}背景`} className={`${field} mt-1 min-h-22 resize-y`} value={role.background} maxLength={4000}
-        onChange={(event) => onChange({ ...role, background: event.target.value })} />
-    </label>
+    <StoryTextField label="背景" title={`${subject} · 背景`} maxLength={4000} value={role.background}
+      onChange={(background) => onChange({ ...role, background })} />
     <details className="space-y-2 text-xs text-muted">
       <summary className="cursor-pointer py-2">性格、语气与目标</summary>
       {([["personality", "性格"], ["voice", "说话方式"], ["goal", "当前目标"]] as const).map(([key, name]) =>
-        <label key={key} className="block">{name}
-          <input className={`${field} mt-1 min-h-10`} value={role[key]} maxLength={600}
-            onChange={(event) => onChange({ ...role, [key]: event.target.value })} />
-        </label>)}
+        <StoryTextField key={key} label={name} title={`${subject} · ${name}`} rows={3} maxLength={600}
+          value={role[key]} onChange={(next) => onChange({ ...role, [key]: next })} />)}
     </details>
   </div>;
 }
@@ -62,8 +61,8 @@ function CardSlot({ role, catalog, label, taken, onChange, onRemove }: {
       }} />
     {existing ? <details className="space-y-2 text-xs text-muted">
       <summary className="cursor-pointer py-2">编辑角色卡（共用此卡的剧本同步更新）</summary>
-      <CardFields role={role} label={`${label}姓名`} onChange={onChange} />
-    </details> : <CardFields role={role} label={`${label}姓名`} onChange={onChange} />}
+      <CardFields role={role} label={label} onChange={onChange} />
+    </details> : <CardFields role={role} label={label} onChange={onChange} />}
   </section>;
 }
 
