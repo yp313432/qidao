@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { chatModeSettings } from "@/lib/chat-mode-settings";
 import { useApp } from "@/lib/store";
 import { BubbleDelivery, typingDelay } from "@/lib/segment";
+import { ReplyTyping } from "./reply-typing";
 
 type Props = {
   plain?: boolean;
@@ -49,6 +50,6 @@ export function SegmentBubbles({ plain, story, parts, liveTail = false, delay, f
       className={cn("k-bubble w-max min-w-0 max-w-full select-none [-webkit-touch-callout:none] [touch-action:manipulation]", plain && "k-bubble--plain", animate.current && "bubble-in")}>
       <Markdown text={part} />
     </div>)}
-    {pending && <p className={cn("k-bubble k-bubble--ghost text-subtle", plain && "k-bubble--plain")} role="status">正在输入…</p>}
+    {pending && <ReplyTyping plain={plain} />}
   </div>;
 }

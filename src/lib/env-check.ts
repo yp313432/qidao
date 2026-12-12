@@ -257,7 +257,7 @@ export async function collectEnv(): Promise<EnvItem[]> {
           : `**不在**系统那份名单里。名单原文：${clipText(diag.listenersRaw)}`,
         fix: diag.notifGranted
           ? undefined
-          : "它管的是「他看一眼我最近收到了什么通知」。自己走：设置 → 应用 → 特殊应用权限 → 通知使用权 → Yisle；找不到就点下面的按钮。",
+          : "普通通知接收和外部音乐识别共用这项安卓权限。设置 → 应用 → 特殊应用权限 → 通知使用权 → Yisle。",
         action: diag.notifGranted
           ? undefined
           : { label: "去开「通知使用权」", kind: "notifications" as const },

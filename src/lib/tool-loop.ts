@@ -464,8 +464,7 @@ async function gateAction(
 function describeFields(
   def: { fields: readonly { name: string; required: boolean }[] } | undefined,
 ): string {
-  if (!def || def.fields.length === 0) return "";
-  return def.fields.map((f) => (f.required ? `${f.name}（必填）` : f.name)).join("、");
+  return (def?.fields ?? []).map((field) => field.required ? `${field.name}（必填）` : field.name).join("、");
 }
 
 function stampOf(e: { title: string; at: number }): string {

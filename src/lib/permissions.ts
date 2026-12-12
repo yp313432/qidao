@@ -91,7 +91,7 @@ export const PERMISSIONS: PermissionDef[] = [
     group: "sense",
   },
   { id: "read_thinking", title: "思考档案", hint: "他自己过去的推理记录", risk: "L0", status: "ready", group: "sense" },
-  { id: "read_music", title: "音乐库与听歌统计", hint: "你有什么歌、常听什么（不含文件内容）", risk: "L0", status: "ready", group: "sense" },
+  { id: "read_music", title: "音乐库与听歌统计", hint: "本地音乐库及当前播放。安卓可读取网易云和 QQ 音乐上报的曲目、状态和进度", risk: "L0", status: "ready", group: "sense" },
   { id: "read_games", title: "游戏战绩", hint: "五子棋输赢、下了几手", risk: "L0", status: "ready", group: "sense" },
   {
     id: "read_garden",

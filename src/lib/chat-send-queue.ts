@@ -1,5 +1,5 @@
 /** Serial, per-conversation debounce queue. Active tool work is never restarted by a supplement. */
-type Job = { key: string; due: number; count: number; run: () => Promise<void>; cancel?: () => void; done: (() => void)[] };
+type Job = { key: string; due: number; count: number; run: () => Promise<void>; cancel?: () => void; done: (() => void)[]; replyId?: string };
 export class ChatSendQueue {
   private onError: (error: unknown) => void;
   constructor(onError: (error: unknown) => void = () => {}) { this.onError = onError; }
@@ -7,9 +7,14 @@ export class ChatSendQueue {
   private active: Job | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private listeners = new Set<() => void>();
-  private snapshot = { running: false, pending: 0 };
+  private snapshot: { running: boolean; pending: number; replyId?: string } = { running: false, pending: 0 };
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   getSnapshot = () => this.snapshot;
+  setReplyId(replyId: string) {
+    if (!this.active) return;
+    this.active.replyId = replyId;
+    this.publish();
+  }
   enqueue(key: string, delay: number, run: () => Promise<void>, cancel?: () => void): Promise<void> {
     return new Promise((resolve) => {
       const old = this.pending.find((j) => j.key === key);
@@ -24,7 +29,7 @@ export class ChatSendQueue {
     this.pending = []; clearTimeout(this.timer); this.publish();
   }
   private publish() {
-    this.snapshot = { running: Boolean(this.active), pending: this.pending.reduce((n, j) => n + j.count, 0) };
+    this.snapshot = { running: Boolean(this.active), pending: this.pending.reduce((n, j) => n + j.count, 0), replyId: this.active?.replyId };
     this.listeners.forEach((fn) => fn());
   }
   private schedule() {

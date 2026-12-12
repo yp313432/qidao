@@ -2,6 +2,10 @@
 
 个人使用的 Cloudflare Worker。Yisle 同步当前普通会话的近期文字、人设、摘要和选中的自定义 API，Worker 约每两小时尝试生成一条主动消息。会话里的文字和上游密钥加密存放在 SQLite Durable Object。锁屏通知只显示有新消息，正文由 App 取回。使用 ChatGPT 计划或无痕会话时，云端任务暂停。
 
+## 待办
+
+- [ ] 接通并实机验收云端主动消息推送。验证 Yisle 进程未运行或手机锁屏时能收到系统通知，遵循手机的声音设置，点通知打开对应会话。
+
 ## 开通荣耀推送
 
 在[荣耀开发者服务平台](https://developer.honor.com/cn/docs/11002/guides/agreement-signed)完成开发者认证，创建 Android 应用。包名为 `com.yanping.qidao`，证书指纹使用**实际要安装的 APK**的签名证书。进入「管理中心 → 生态服务 → 应用服务 → 推送服务」为该应用开通服务。

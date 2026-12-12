@@ -134,6 +134,7 @@ export type ChatRequest = {
    */
   toolProtocol?: "native" | "text";
   unifiedManual?: boolean;
+  turnActionHints?: string;
   aiStickers?: boolean;
   discoverExternal?: boolean;
   /**

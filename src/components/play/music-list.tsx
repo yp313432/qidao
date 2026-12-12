@@ -3,11 +3,57 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Disc3, Headphones, Link2, Plus, Trash2 } from "lucide-react";
 import { MusicRecordBackdrop } from "@/components/play/music-record-backdrop";
 import { PlayHeader } from "@/components/views/play-header";
+import { externalMusicLabel, readExternalMusic } from "@/lib/external-music";
 import { kindLabel } from "@/lib/music-embed";
 import { isSolid } from "@/lib/material";
+import { isNativeApp } from "@/lib/platform";
 import { usePlayer } from "@/lib/player";
+import { openSenseSettings, type MediaPlaybackReading } from "@/lib/sense-bridge";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
+
+const MUSIC_CHECK_STATUS = {
+  initial: "在网易云或 QQ 音乐听歌时，可以识别当前曲目。",
+  ready: "暂时没读到歌曲。先在网易云或 QQ 音乐播放一首，再点识别。",
+  permission: "开启系统的通知使用权后，再点识别。",
+  disabled: "手机音乐识别已关闭。",
+  unavailable: "暂时读不到系统播放状态，请稍后再试。",
+};
+
+function ExternalMusicCheck({ liquid }: { liquid: boolean }) {
+  const [reading, setReading] = useState<MediaPlaybackReading>();
+  const [busy, setBusy] = useState(false);
+
+  async function checkPlayback() {
+    setBusy(true);
+    setReading(await readExternalMusic());
+    setBusy(false);
+  }
+
+  const status = reading?.status === "ready" && reading.track
+    ? externalMusicLabel(reading.track)
+    : MUSIC_CHECK_STATUS[reading?.status ?? "initial"];
+
+  return (
+    <section className={cn("music-list-row mb-4 rounded-3xl border border-line p-3", liquid ? "lq-glass" : "bg-surface")}>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-medium">手机正在播放</h2>
+        <button type="button" className="k-btn" disabled={busy} onClick={() => void checkPlayback()}>
+          {busy ? "识别中…" : "识别"}
+        </button>
+      </div>
+      <p className="mt-1 break-words text-xs text-muted" role="status">{status}</p>
+      {reading?.status === "permission" && (
+        <button type="button" className="k-btn mt-2" onClick={() => void openSenseSettings("notifications")}>
+          打开通知设置
+        </button>
+      )}
+      {reading?.status === "disabled" && (
+        <Link to="/permissions" className="k-btn mt-2">去 AI 权限设置</Link>
+      )}
+    </section>
+  );
+}
 
 /**
  * 第 2 层：音乐列表。
@@ -55,10 +101,11 @@ export function MusicListView() {
       />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-above-nav">
+        {isNativeApp() && <ExternalMusicCheck liquid={liquid} />}
         {empty && (
           <div className="music-list-empty mt-6 rounded-3xl border border-line bg-surface px-6 py-12 text-center">
             <Headphones className="mx-auto size-8 text-muted" strokeWidth={1.5} />
-            <p className="mt-4 text-[15px] font-medium">还没有音乐</p>
+            <p className="mt-4 text-[15px] font-medium">还没有添加音乐</p>
             <p className="mt-2 text-[13px] leading-6 text-muted">
               点右上角的 <span className="text-accent">＋</span>
               <br />

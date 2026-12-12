@@ -30,6 +30,9 @@ import { isNativeApp } from "@/lib/platform";
 
 /** 原生插件返回的形状（跟 Java 那边一字不差）。 */
 export type SenseBridgeApi = {
+  sourceSettings: () => Promise<SenseSourceSettings>;
+  setSourceEnabled: (options: { source: SenseSource; enabled: boolean }) => Promise<SenseSourceSettings>;
+  mediaPlayback: () => Promise<MediaPlaybackReading>;
   device: () => Promise<{
     battery?: number | null;
     charging?: boolean | null;
@@ -38,6 +41,7 @@ export type SenseBridgeApi = {
   }>;
   screen: () => Promise<{ interactive?: boolean; locked?: boolean }>;
   notifications: () => Promise<{
+    enabled?: boolean;
     granted?: boolean;
     items?: { app?: string; title?: string; text?: string; minutesAgo?: number }[];
     reason?: string;
@@ -80,6 +84,22 @@ export type SenseBridgeApi = {
   }>;
 };
 
+export type SenseSource = "music" | "notifications";
+export type SenseSourceSettings = Record<SenseSource, boolean> & { systemGranted: boolean };
+
+export type MediaPlayback = {
+  app: "网易云音乐" | "QQ 音乐";
+  title: string;
+  artist?: string;
+  state: "playing" | "paused" | "buffering";
+  positionMs?: number;
+  durationMs?: number;
+};
+
+export type MediaPlaybackReading =
+  | { status: "ready"; track?: MediaPlayback }
+  | { status: "disabled" | "permission" | "unavailable" };
+
 /** `diag()` 回来的原始事实（字段都是"不翻译"的原值，翻译交给界面） */
 export type SenseDiag = {
   package?: string;
@@ -111,6 +131,16 @@ export async function nativeSense(): Promise<{ api: SenseBridgeApi } | null> {
   try {
     // ⚠️ 包一层（见文件头纪律 2）
     return { api: SenseBridge };
+  } catch {
+    return null;
+  }
+}
+
+export async function readSenseSourceSettings(): Promise<SenseSourceSettings | null> {
+  const native = await nativeSense();
+  if (!native) return null;
+  try {
+    return await native.api.sourceSettings();
   } catch {
     return null;
   }

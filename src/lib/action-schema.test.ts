@@ -20,6 +20,7 @@ import {
   ACTION_SCHEMA,
   ACTION_TOOL_NAMES,
   type ActionFieldDef,
+  actionParameters,
   actionToolName,
   actionTools,
   actionToolsFor,
@@ -121,6 +122,25 @@ describe("kind ↔ function name", () => {
 });
 
 describe("actionTools() 发给模型的形状", () => {
+  it("名称和参数有中文展示名，简单工具只提供名称和参数", () => {
+    assert.equal(new Set(ACTION_SCHEMA.map((action) => action.title)).size, ACTION_SCHEMA.length);
+    for (const action of ACTION_SCHEMA) {
+      const params = actionParameters(action, true);
+      for (const field of fieldsOf(action)) {
+        assert.equal(params.properties[field.name]?.title, field.label);
+        assert.ok(field.label.trim());
+      }
+    }
+    const simple = actionToolsFor(["todo.add"])[0]!.function;
+    assert.equal(simple.description, "添加待办（todo.add）");
+    assert.deepEqual(simple.parameters.properties.text, { type: "string" });
+  });
+
+  it("写信只展示标题与正文，只有正文必填", () => {
+    const { parameters } = actionToolsFor(["letter.write"])[0]!.function;
+    assert.deepEqual(Object.keys(parameters.properties), ["title", "body"]);
+    assert.deepEqual(parameters.required, ["body"]);
+  });
   it("动作与 tool 一一对应，名字跟正向表一致，description 带上 kind", () => {
     const tools = actionTools();
     assert.equal(tools.length, ACTION_SCHEMA.length);

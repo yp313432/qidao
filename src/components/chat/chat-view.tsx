@@ -453,6 +453,8 @@ import { isSolid, materialOf } from "@/lib/material";
 import { consumeDrawerRequest } from "@/lib/drawer-request";
 import { useDismissable } from "@/lib/dismiss-stack";
 import { useMessageWindow } from "@/components/chat/use-message-window";
+import { useNoticeMessage } from "@/components/chat/use-notice-message";
+import { ReplyTyping } from "@/components/chat/reply-typing";
 import { useChatGlass } from "@/components/chat/use-chat-glass";
 import { QuoteBar } from "@/components/chat/quote-bar";
 import { isVerbatimQuote, splitQuote } from "@/lib/quote";
@@ -464,7 +466,7 @@ import { isVerbatimQuote, splitQuote } from "@/lib/quote";
  * 解析/校验在 `src/lib/quote.ts`，小条在 `quote-bar.tsx` —— 用户与 AI 共用一套（用户 m01264）。
  */
 
-export function ChatView() {
+export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {}) {
   const conversations = useApp((s) => s.conversations);
   const activeId = useApp((s) => s.activeId);
   const settings = useApp((s) => s.settings);
@@ -715,6 +717,8 @@ export function ChatView() {
   const [query, setQuery] = useState("");
   const [hitIndex, setHitIndex] = useState(0);
   const [flashId, setFlashId] = useState<string | null>(null);
+
+  useNoticeMessage(noticeMessageId, hydrated, win.reveal, setFlashId);
 
   // 安卓返回键：搜索条开着时先收搜索条（Esc 之外的另一条路，见 lib/dismiss-stack.ts）
   useDismissable(findOpen, () => setFindOpen(false));
@@ -1025,8 +1029,7 @@ export function ChatView() {
                 const mine = m.role === "user";
                 const streaming = liveId === m.id;
                 const requestError = m.requestError;
-                const pendingPlaceholder =
-                  noBody && (streaming || Date.now() - (m.createdAt ?? 0) < 120_000);
+                const pendingPlaceholder = noBody && streaming;
                 if (noBody && !pendingPlaceholder) return null;
                 return (
                   <Fragment key={m.id}>
@@ -1283,6 +1286,7 @@ export function ChatView() {
                                * 只有「想但没动手」的情况才听那个开关。
                                */
                               const hasCalls = callCount > 0;
+                              if (pendingPlaceholder && !step && !m.thinking && !hasCalls) return null;
                               if (
                                 !streaming &&
                                 !((settings.showThinking && Boolean(m.thinking)) || hasCalls)
@@ -1405,8 +1409,7 @@ export function ChatView() {
                                   )}
                                 </div>
                               ) : pendingPlaceholder ? (
-                                /* 占位气泡：虚线纸签（.k-bubble--ghost 只把底和影去掉、线变虚） */
-                                <p className={cn("k-bubble k-bubble--ghost", aiPlain && "k-bubble--plain")}>正在写回复…</p>
+                                <ReplyTyping plain={aiPlain} />
                               ) : null;
                             })()}
                             {pages.map((page) => <HtmlPreviewButton key={page.index} source={page.content} title={page.title} />)}

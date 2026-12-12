@@ -28,6 +28,7 @@ type Body = {
   selectiveTools?: boolean;
   emotionReporting?: boolean;
   unifiedManual?: boolean;
+  turnActionHints?: string;
   aiStickers?: boolean;
   discoverExternal?: boolean;
   /**

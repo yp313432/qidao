@@ -1,5 +1,6 @@
 import { foregroundResponseOn } from "@/lib/foreground-response-settings";
 import { BackgroundAutonomySetting } from "./background-autonomy-setting";
+import { MessageCapsuleSettings } from "./message-capsule-settings";
 import { ModelUpstreamSettings } from "./model-upstream-settings";
 import { usesChatGptPlan } from "@/lib/chatgpt-plan";
 import { ChatMessageSettings } from "./chat-message-settings";
@@ -462,7 +463,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
           <Sub title="消息提醒">
             <Row
               label="通知"
-              hint="控制消息横幅和系统通知。"
+              hint="控制消息胶囊和系统通知。"
               checked={settings.notifications}
               onChange={(v) => {
                 patch({ notifications: v });
@@ -476,6 +477,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
               </div>
             )}
             {settings.notifications && toast && <p className="k-hint" role="status">{toast}</p>}
+            {settings.notifications && <MessageCapsuleSettings />}
           </Sub>
 
           <Sub title="自主行为">

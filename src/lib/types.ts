@@ -614,6 +614,7 @@ export type Settings = {
    */
   quoteEnabled?: boolean;
   notifications: boolean;
+  capsuleOverlayEnabled?: boolean;
   /**
    * 定位。默认**关**。
    *
@@ -1218,8 +1219,6 @@ export type FeatureId =
       /** 六个维度 0~1，稀疏（没报的当 0） */
       dimensions?: Partial<EmotionDimensionScores>;
       suggestedMode?: EmotionSuggestedMode;
-      /** 旧字段：2026-10 起由 group 推导，传了也不看（留着免得旧调用方报错） */
-      category?: EmotionSceneCategory;
       /** 最多 1 条（纠结时 2 条）；每条要么 quote（≤40 字）要么 summary（≤20 字） */
       evidence?: EmotionEvidenceInput | EmotionEvidenceInput[];
       memoryQuery?: EmotionMemoryQuery;
@@ -1325,7 +1324,7 @@ export type FeatureId =
   | { kind: "moment.comment"; text: string; momentId?: string }
   /** **给某条动态点赞**（不带 id = 最新一条；已经赞过就说一声、不会重复） */
   | { kind: "moment.like"; momentId?: string }
-  | { kind: "letter.write"; title: string; body: string }
+  | { kind: "letter.write"; title?: string; body: string }
   | { kind: "date.add"; title: string; at: string; yearly?: boolean; note?: string }
   | { kind: "todo.add"; text: string }
   | { kind: "diary.add"; body: string }

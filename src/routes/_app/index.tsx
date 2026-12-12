@@ -20,9 +20,13 @@ import { ChatView } from "@/components/chat/chat-view";
  * 对话页本体一份就够 —— 换皮走材质变量，不重写功能。
  */
 export const Route = createFileRoute("/_app/")({
+  validateSearch: (search: Record<string, unknown>): { notice?: string } => ({
+    notice: typeof search.notice === "string" ? search.notice : undefined,
+  }),
   component: ChatRoute,
 });
 
 function ChatRoute() {
-  return <ChatView />;
+  const { notice } = Route.useSearch();
+  return <ChatView noticeMessageId={notice} />;
 }

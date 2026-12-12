@@ -7,11 +7,16 @@ type ExternalCall = { kind: "tool.call"; server: string; tool: string; args?: Re
   | { kind: "http.call"; tool: string; args?: Record<string, unknown> };
 export type DiscoveredTool<Call = ExternalCall> = {
   id: string; source: string; name: string; description: string; parameters: unknown;
+  title?: string;
+  searchText?: string;
   aliases?: string;
   call: Call;
 };
 export const DISCOVERY_RESULT_MAX_CHARS = 20_000;
 const SCHEMA_PAGE_CHARS = 4500;
+const DEFAULT_SEARCH_LIMIT = 6;
+const MAX_SEARCH_LIMIT = 8;
+const SEARCH_SCHEMA_LIMIT = 2;
 const text = (value: unknown, max = 240) => String(value ?? "").trim().slice(0, max);
 const object = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const pointerKey = (key: string) => key.replace(/~/g, "~0").replace(/\//g, "~1");
@@ -90,26 +95,66 @@ function schemaPage(schema: unknown, path: string, offset: number): Record<strin
     instruction: "参数说明较大，按 children.schemaPath 继续读取所需节点；query 使用本结果的完整 id，offset 用于下一页。未展示的节点仍存在，不要猜测。" };
 }
 
-export function searchExternalTools(catalog: readonly DiscoveredTool<{ kind: string }>[], args: { query: string; limit?: number; schemaPath?: string; offset?: number }): string {
+export type ToolSearchRequest = { query: string; limit?: number; schemaPath?: string; offset?: number };
+
+export function normalizeToolQuery(value: string): string {
+  return value.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
+}
+
+const searchWords = (value: string) => value.match(/[a-z0-9]+|[\u3400-\u9fff]+/g) ?? [];
+
+function searchTerms(query: string): string[] {
+  return [...new Set(searchWords(query).flatMap((word) => /[\u3400-\u9fff]/.test(word) && word.length > 2
+    ? [word, ...Array.from({ length: word.length - 1 }, (_, index) => word.slice(index, index + 2))] : [word]))];
+}
+
+function scoreTool(entry: DiscoveredTool<{ kind: string }>, query: string, terms: string[]): number {
+  const name = normalizeToolQuery(entry.name);
+  const source = normalizeToolQuery(entry.source);
+  const title = normalizeToolQuery(entry.title ?? "");
+  const aliases = normalizeToolQuery(`${title} ${entry.aliases ?? ""}`);
+  const description = normalizeToolQuery(entry.searchText ? `${entry.description} ${entry.searchText}` : entry.description);
+  const fields = [name, source, aliases, description].map((value) => new Set(searchWords(value)));
+  const queryWithoutSpaces = query.replaceAll(" ", "");
+  const exactAlias = aliases.split(" ").includes(queryWithoutSpaces);
+  const score = name === query || title === query ? 120 : exactAlias ? 90 : source === query ? 35 : 0;
+  return score + terms.reduce((sum, term) => {
+    if (/^[a-z0-9]+$/.test(term)) {
+      return sum + (fields[0]!.has(term) ? 12 : fields[1]!.has(term) ? 8 : fields[2]!.has(term) ? 6 : fields[3]!.has(term) ? 3 : 0);
+    }
+    return sum + (name.includes(term) ? 12 : aliases.includes(term) ? 10 : source.includes(term) ? 8 : description.includes(term) ? 3 : 0);
+  }, 0);
+}
+
+export function searchExternalTools(catalog: readonly DiscoveredTool<{ kind: string }>[], args: ToolSearchRequest): string {
   const query = text(args.query, 500);
   if (!query) return JSON.stringify({ ok: false, error: "query 不能为空，请填写能力、服务名或工具名" });
   const exact = catalog.filter((entry) => entry.id === query);
-  const normalized = query.toLowerCase();
-  const words = normalized.match(/[a-z0-9_]+|[\u3400-\u9fff]+/g) ?? [];
-  const terms = [...new Set(words.flatMap((word) => /[\u3400-\u9fff]/.test(word) && word.length > 2
-    ? [word, ...Array.from({ length: word.length - 1 }, (_, i) => word.slice(i, i + 2))] : [word]))];
-  const ranked = exact.length ? exact : catalog.map((entry) => {
-    const title = `${entry.source} ${entry.name}`.toLowerCase(), haystack = `${title} ${entry.description} ${entry.aliases ?? ""}`.toLowerCase();
-    const score = (title.includes(normalized) ? 50 : 0) + terms.reduce((sum, term) => sum + (title.includes(term) ? 8 : haystack.includes(term) ? 2 : 0), 0);
-    return { entry, score };
-  }).filter((hit) => hit.score > 0).sort((a, b) => b.score - a.score || (a.entry.id < b.entry.id ? -1 : a.entry.id > b.entry.id ? 1 : 0)).map((hit) => hit.entry);
+  const normalized = normalizeToolQuery(query);
+  const terms = searchTerms(normalized);
+  const ranked = exact.length ? exact : catalog
+    .map((entry) => ({ entry, score: scoreTool(entry, normalized, terms) }))
+    .filter((hit) => hit.score > 0)
+    .sort((a, b) => b.score - a.score || (a.entry.id < b.entry.id ? -1 : a.entry.id > b.entry.id ? 1 : 0))
+    .map((hit) => hit.entry);
   if (args.schemaPath !== undefined && !exact.length) return JSON.stringify({ ok: false, error: "读取 schemaPath 时，query 必须填写查找结果的完整 id" });
-  const limit = Math.max(1, Math.min(3, Math.floor(Number.isFinite(args.limit) ? args.limit! : 2)));
+  const limit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.floor(Number.isFinite(args.limit) ? args.limit! : DEFAULT_SEARCH_LIMIT)));
   const offset = Math.max(0, Math.floor(Number.isFinite(args.offset) ? args.offset! : 0));
+  const start = exact.length ? 0 : offset;
+  const page = ranked.slice(start, start + limit);
   try {
-    return JSON.stringify({ ok: true, matches: ranked.length, tools: ranked.slice(0, limit).map((entry) => ({
-      id: entry.id, source: entry.source, name: entry.name, description: entry.description, call: entry.call,
-      ...schemaPage(entry.parameters, args.schemaPath ?? "", offset),
-    })), ...(ranked.length ? {} : { hint: "没有匹配项。可以查询更短的功能名称，或查询「能做什么」查看目录。本次没有执行动作。" }) });
+    return JSON.stringify({
+      ok: true, matches: ranked.length, offset: start,
+      nextOffset: start + page.length < ranked.length ? start + page.length : undefined,
+      tools: page.map((entry, index) => ({
+        id: entry.id, source: entry.source, name: entry.name, title: entry.title,
+        description: text(entry.description) || undefined, call: entry.call,
+        ...(index < SEARCH_SCHEMA_LIMIT ? schemaPage(entry.parameters, args.schemaPath ?? "", exact.length ? offset : 0)
+          : { detailsAvailable: true }),
+      })),
+      hint: !ranked.length ? "没有匹配项。可以查更具体的功能，或查「目录」。"
+        : page.length > SEARCH_SCHEMA_LIMIT ? "已给参数的工具可直接调用，只列简介的工具可用其完整 id 查询参数。"
+        : undefined,
+    });
   } catch (error) { return JSON.stringify({ ok: false, error: error instanceof Error ? error.message : "参数说明读取失败" }); }
 }

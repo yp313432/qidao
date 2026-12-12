@@ -64,3 +64,33 @@ test("检索结果排序稳定，不随会话时间或未命中的工具参数�
   assert.equal(searchExternalTools(catalog, { query: "GitHub" }), searchExternalTools([...catalog].reverse(), { query: "GitHub" }));
   assert.match(externalDiscoveryPrompt(sources, skills, false), /"kind":"tool.search"/);
 });
+
+test("App 按完整词搜索，时长别名优先并带上参数", () => {
+  const catalog = [
+    { id: "appearance.font", source: "界面", name: "appearance.font", description: "更换字体", parameters: {}, call: { kind: "appearance.font" } },
+    { id: "sense.usage", source: "感知", name: "sense.usage", title: "各应用使用时间", description: "看一眼今天每个 App 用了多久", aliases: "App 时长 App使用时长", parameters: { type: "object", properties: { days: { type: "number" } } }, call: { kind: "sense.usage" } },
+    { id: "sleep_duration", source: "健康", name: "sleep_duration", description: "查询睡眠时长", parameters: {}, call: { kind: "tool.call" } },
+  ];
+  const app = JSON.parse(searchExternalTools(catalog, { query: "Ａｐｐ" }));
+  assert.deepEqual(app.tools.map((tool: { id: string }) => tool.id), ["sense.usage"]);
+  for (const query of ["时长", "App 使用时长", "各应用使用时间"]) {
+    const result = JSON.parse(searchExternalTools(catalog, { query }));
+    assert.equal(result.tools[0].id, "sense.usage");
+    assert.equal(result.tools[0].title, "各应用使用时间");
+    assert.equal(result.tools[0].parameters.properties.days.type, "number");
+  }
+});
+
+test("模糊搜索返回简要候选和前两项参数，后续页不重复", () => {
+  const catalog = externalToolCatalog([{ kind: "mcp", name: "Library", tools: Array.from({ length: 10 }, (_, index) => ({
+    name: `record_${index}`, description: "搜索馆藏记录", inputSchema: schema,
+  })) }]);
+  const first = JSON.parse(searchExternalTools(catalog, { query: "Library" }));
+  assert.equal(first.tools.length, 6);
+  assert.equal(first.tools.filter((tool: { parameters?: unknown }) => tool.parameters).length, 2);
+  assert.equal(first.tools[2].detailsAvailable, true);
+  const second = JSON.parse(searchExternalTools(catalog, { query: "Library", offset: first.nextOffset }));
+  assert.equal(new Set([...first.tools, ...second.tools].map((tool) => tool.id)).size, 10);
+  const details = JSON.parse(searchExternalTools(catalog, { query: first.tools[2].id }));
+  assert.deepEqual(details.tools[0].parameters, schema);
+});

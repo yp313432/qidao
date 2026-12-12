@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { Row } from "@/components/me/me-widgets";
 import { PageHeader } from "@/components/shared/page-header";
 import { KFold, KOpt, KOpts } from "@/components/ui-kit";
 import {
@@ -10,6 +12,8 @@ import {
   type PermissionDef,
   type RiskLevel,
 } from "@/lib/permissions";
+import { isNativeApp } from "@/lib/platform";
+import { nativeSense, openSenseSettings, readSenseSourceSettings, type SenseSource, type SenseSourceSettings } from "@/lib/sense-bridge";
 import { useApp } from "@/lib/store";
 import type { PermissionMode } from "@/lib/types";
 import { useActivity } from "@/lib/use-activity";
@@ -83,6 +87,67 @@ function PermissionBlock({ p }: { p: PermissionDef }) {
   );
 }
 
+function AndroidSenseSettings() {
+  const [sources, setSources] = useState<SenseSourceSettings | null>();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (saving) return;
+    let mounted = true;
+    const refresh = async () => {
+      const settings = await readSenseSourceSettings();
+      if (mounted) setSources(settings);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    void refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      mounted = false;
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [saving]);
+
+  async function update(source: SenseSource, enabled: boolean) {
+    setSaving(true);
+    setError("");
+    try {
+      const android = await nativeSense();
+      if (!android) throw new Error();
+      setSources(await android.api.setSourceEnabled({ source, enabled }));
+    } catch {
+      setError("设置没保存成功，请再试一次。");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <KFold title="安卓感知" defaultOpen meta="两项共用系统的通知使用权">
+      {sources ? (
+        <div className="space-y-3">
+          <Row label="识别手机音乐" hint="读取网易云和 QQ 音乐的当前曲目与进度"
+            checked={sources.music} disabled={saving} onChange={(value) => void update("music", value)} />
+          <Row label="接收普通通知" hint="关闭后清空通知缓存，已生成的动作记录仍可单独清除"
+            checked={sources.notifications} disabled={saving} onChange={(value) => void update("notifications", value)} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="k-hint">{sources.systemGranted ? "安卓通知使用权已开启" : "安卓通知使用权尚未开启"}</p>
+            <button type="button" className="k-btn" onClick={async () => {
+              setError("");
+              if (!(await openSenseSettings("notifications"))) setError("打不开系统设置，请到安卓设置里搜索「通知使用权」。");
+            }}>系统授权</button>
+          </div>
+        </div>
+      ) : <p className="k-hint" role="status">{sources === undefined ? "正在读取系统感知设置…" : "当前版本暂时读不到安卓感知设置。"}</p>}
+      {error && <p className="k-hint" role="alert">{error}</p>}
+    </KFold>
+  );
+}
+
 export function PermissionsView() {
   useActivity("在看权限设置");
   const scrollRef = useScrollMemory("permissions");
@@ -104,6 +169,7 @@ export function PermissionsView() {
       />
 
       <div ref={scrollRef} className="k-scroll k-list k-nav-space mt-2 min-h-0 flex-1">
+        {isNativeApp() && <AndroidSenseSettings />}
         {GROUPS.map((g) => {
           const list = permissionsOf(g.id);
           if (list.length === 0) return null;

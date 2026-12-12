@@ -70,7 +70,7 @@ type NativeNotify = {
     id: string;
     name: string;
     description?: string;
-    /** 1 最小 ~ 5 最高；**只有 5（IMPORTANCE_HIGH）才会弹横幅** */
+    /** 3 为默认级别，4 及以上可显示系统横幅。 */
     importance?: number;
     visibility?: number;
     vibration?: boolean;
@@ -227,6 +227,7 @@ export async function swRegistration(): Promise<ServiceWorkerRegistration | null
  * 渠道名会出现在「设置 → 通知 → 栖岛」里，所以叫「他的消息」而不是 QIDAO_CHANNEL。
  */
 const CHANNEL_ID = "qidao";
+const CAPSULE_CHANNEL_ID = "qidao_capsule";
 
 /**
  * 建好渠道就返回它的 id，建不出来返回 `undefined`。
@@ -234,18 +235,19 @@ const CHANNEL_ID = "qidao";
  * ⚠️ **不能建失败还硬带 `channelId`**：插件文档写着"渠道不存在这条通知就不会发"
  * —— 宁可不弹横幅，也不能让它连通知栏都进不去。
  */
-async function ensureChannel(api: NativeNotify): Promise<string | undefined> {
+async function ensureChannel(api: NativeNotify, headsUp = true): Promise<string | undefined> {
   if (!api.createChannel) return undefined;
+  const id = headsUp ? CHANNEL_ID : CAPSULE_CHANNEL_ID;
   try {
     await api.createChannel({
-      id: CHANNEL_ID,
-      name: "他的消息",
-      description: "他主动开口、以及你定的定时提醒",
-      importance: 5,
+      id,
+      name: headsUp ? "他的消息" : "消息胶囊提醒",
+      description: headsUp ? "他主动开口、以及你定的定时提醒" : "悬浮胶囊显示时的声音和通知栏消息",
+      importance: headsUp ? 5 : 3,
       visibility: 1,
       vibration: true,
     });
-    return CHANNEL_ID;
+    return id;
   } catch {
     /* 建不了就退回默认渠道，通知照样能落进通知栏，只是不弹横幅 */
     return undefined;
@@ -348,7 +350,10 @@ export async function askExactAlarm(): Promise<boolean> {
   }
 }
 
-export async function localNotify(title: string, body: string): Promise<boolean> {
+export async function localNotify(title: string, body: string, options?: {
+  headsUp?: boolean;
+  requestPermission?: boolean;
+}): Promise<boolean> {
   if (IS_APP) {
     const n = await nativeNotify();
     if (!n) return false;
@@ -356,10 +361,11 @@ export async function localNotify(title: string, body: string): Promise<boolean>
       // 权限没给过就先要一次（用户点了开关，属于合法手势）
       const perm = await n.api.checkPermissions();
       if (perm.display !== "granted") {
+        if (options?.requestPermission === false) return false;
         const asked = await n.api.requestPermissions();
         if (asked.display !== "granted") return false;
       }
-      const channelId = await ensureChannel(n.api);
+      const channelId = await ensureChannel(n.api, options?.headsUp);
       await n.api.schedule({
         notifications: [
           {

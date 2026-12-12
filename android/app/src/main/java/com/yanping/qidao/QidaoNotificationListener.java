@@ -1,6 +1,8 @@
 package com.yanping.qidao;
 
 import android.app.Notification;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
@@ -42,6 +44,30 @@ public class QidaoNotificationListener extends NotificationListenerService {
   private static final Deque<JSONObject> RECENT = new ArrayDeque<>();
 
   private static final Object LOCK = new Object();
+  private static final String SETTINGS_NAME = "yisle_notification_settings";
+  private static final String CAPTURE_ENABLED = "capture_enabled";
+  private static long captureVersion;
+
+  static boolean captureEnabled(Context context) {
+    return context.getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE)
+        .getBoolean(CAPTURE_ENABLED, true);
+  }
+
+  static boolean setCaptureEnabled(Context context, boolean enabled) {
+    synchronized (LOCK) {
+      SharedPreferences settings = context.getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE);
+      boolean previous = settings.getBoolean(CAPTURE_ENABLED, true);
+      if (!settings.edit().putBoolean(CAPTURE_ENABLED, enabled).commit()) {
+        settings.edit().putBoolean(CAPTURE_ENABLED, previous).apply();
+        return false;
+      }
+      if (!enabled) {
+        captureVersion++;
+        RECENT.clear();
+      }
+      return true;
+    }
+  }
 
   /**
    * 系统**一共回调过我们几次** + 最后一次是什么时候。
@@ -56,9 +82,12 @@ public class QidaoNotificationListener extends NotificationListenerService {
 
   @Override
   public void onNotificationPosted(StatusBarNotification sbn) {
+    long version;
     synchronized (LOCK) {
       CALLBACKS += 1;
       LAST_CALLBACK_AT = System.currentTimeMillis();
+      if (!captureEnabled(this)) return;
+      version = captureVersion;
     }
     if (sbn == null || sbn.getNotification() == null) return;
     // 自己的通知不记（不然"最近通知"里全是我们自己的提醒和定时任务）
@@ -84,6 +113,8 @@ public class QidaoNotificationListener extends NotificationListenerService {
     }
 
     synchronized (LOCK) {
+      // 关闭开关前已开始处理的通知也不能写回已清空的缓存。
+      if (version != captureVersion) return;
       RECENT.addFirst(item);
       while (RECENT.size() > MAX) RECENT.removeLast();
     }
@@ -96,13 +127,6 @@ public class QidaoNotificationListener extends NotificationListenerService {
       for (JSONObject o : RECENT) out.put(o);
     }
     return out;
-  }
-
-  /** 手滑清了缓存时用（目前没有界面入口，留给排查） */
-  static void clear() {
-    synchronized (LOCK) {
-      RECENT.clear();
-    }
   }
 
   /** 系统回调过几次（0 = 服务没被绑定，跟"这阵子没通知"是两件事）—— 自检用 */

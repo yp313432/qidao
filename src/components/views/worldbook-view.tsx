@@ -244,9 +244,11 @@ export function WorldbookView() {
 
 
 type HandbookTool = {
-  id: string; name: string; description: string; source: string;
-  parameters?: { properties?: Record<string, { type?: string; description?: string }>; required?: string[] };
+  id: string; name: string; description?: string; source: string;
+  title?: string;
+  parameters?: { properties?: Record<string, { title?: string; description?: string }>; required?: string[] };
   children?: { key: string }[];
+  detailsAvailable?: boolean;
 };
 
 export function Handbook({ story = false }: { story?: boolean }) {
@@ -258,7 +260,7 @@ export function Handbook({ story = false }: { story?: boolean }) {
   const search = query.trim();
   const catalog = search && !story ? manualCatalog(settings, promptToolsFor(mcp, http, skills), skills) : [];
   const hits: { content?: string; tools?: HandbookTool[] } | undefined =
-    search ? JSON.parse(readHandbook(catalog, { query: search, limit: 3 }, { story })) : undefined;
+    search ? JSON.parse(readHandbook(catalog, { query: search }, { story })) : undefined;
   return <KFold title="Yisle 说明书" meta="功能、工具与权限 · 按需查阅">
     <div className="k-list">
       <input className="k-input" type="search" aria-label="查说明书" placeholder="查功能，例如写日记" value={query}
@@ -267,14 +269,17 @@ export function Handbook({ story = false }: { story?: boolean }) {
         hits.content ? <p className="k-long">{hits.content}</p>
           : hits.tools?.length ? hits.tools.map((tool) => {
             const fields = Object.entries(tool.parameters?.properties ?? {});
-            return <KFold key={tool.id} title={tool.description || tool.name} meta={tool.source}>
-              <p className="k-hint break-all">{tool.name}</p>
+            return <KFold key={tool.id} title={tool.title ?? (tool.description || tool.name)} meta={tool.source}>
+              {tool.title && tool.description && <p className="k-long">{tool.description}</p>}
+              {!tool.title && <p className="k-hint break-all">{tool.name}</p>}
               {fields.length ? <ul className="k-long">
                 {fields.map(([name, info]) => <li key={name}>
-                  {typeof info?.description === "string" && info.description.trim() || (name === "body" ? "正文" : name)}
+                  {info?.title || (name === "body" ? "正文" : name)}
                   {Array.isArray(tool.parameters?.required) && tool.parameters.required.includes(name) ? " · 必填" : " · 可选"}
+                  {info?.description && <p className="k-hint">{info.description}</p>}
                 </li>)}
-              </ul> : <p className="k-hint">{tool.children ? "可让 AI 继续查阅这项工具的参数。" : "无需填写参数。"}</p>}
+              </ul> : tool.detailsAvailable ? <KButton onClick={() => setQuery(tool.id)}>查看参数</KButton>
+                : <p className="k-hint">{tool.children ? "可让 AI 继续查阅这项工具的参数。" : "无参数"}</p>}
             </KFold>;
           })
           : <p className="k-hint">没找到对应条目，可以试试更短的功能名。</p>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import { useNavigate } from "@tanstack/react-router";
@@ -20,7 +20,8 @@ import { attachmentStatus, filesToAttachments, stickerFromFile } from "@/lib/att
 import { stripWhiteBackground } from "@/lib/white-removal";
 import { getModel, isOwnApi, MODELS, QUOTA_LIMIT } from "@/lib/models";
 import { chatGptPlanCatalogPatch, chatModelSelection, getChatGptPlan } from "@/lib/chatgpt-plan";
-import { DEFAULT_STICKER_GROUP, guessGroupFromName, stickerGroupList } from "@/lib/stickers";
+import { CHAT_STYLE_DEFAULTS, chatStyleValue, supportsChatRefraction } from "@/lib/chat-style";
+import { DEFAULT_STICKER_GROUP, guessGroupFromName, stickerGroupList, type Sticker } from "@/lib/stickers";
 import { recordSupported, startRecording, type Recorder } from "@/lib/record";
 import { transcribe } from "@/lib/voice-service";
 import { resolveAiName } from "@/lib/branding";
@@ -51,69 +52,79 @@ type Props = {
   onCancelEdit?: () => void;
 };
 
+const STICKER_BATCH_SIZE = 30;
+
+function StickerGrid({ stickers, renderSticker, children }: {
+  stickers: Sticker[];
+  renderSticker: (sticker: Sticker, index: number) => ReactNode;
+  children: ReactNode;
+}) {
+  const [visibleCount, setVisibleCount] = useState(STICKER_BATCH_SIZE);
+  return (
+    <div className="sticker-grid" onScroll={(event) => {
+      const grid = event.currentTarget;
+      if (visibleCount < stickers.length && grid.scrollHeight - grid.scrollTop - grid.clientHeight < 160) {
+        setVisibleCount(visibleCount + STICKER_BATCH_SIZE);
+      }
+    }}>
+      {stickers.slice(0, visibleCount).map(renderSticker)}
+      {children}
+    </div>
+  );
+}
+
 export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop, editingText, onCancelEdit, storyId, storyWindowId, roleName }: Props) {
-  const [value, setValue] = useState("");
-  /**
-   * 草稿保存。
-   *
-   * 原来输入框的字只存在组件里 —— 一跳到别的页面，组件卸载，字就没了，
-   * 回来得重打。这里按对话存进 store（会跟着持久化），
-   * 改动后 300ms 写一次，**卸载前再写一次**（这才是"跳页面也不丢"的关键）。
-   */
-  /**
-   * 草稿用**固定键**。
-   *
-   * 早先按 activeId（对话 id）存，结果踩坑：新建对话时那个 id 会变，
-   * 于是"存进去的键"和"回来取的键"不是一个 —— 字看起来还是丢了，
-   * 而且卸载时还会把旧键擦成空。输入框只有一个，一份草稿就够了。
-   */
+  const ta = useRef<HTMLTextAreaElement>(null);
+  const [hasText, setHasText] = useState(false);
   const draftKey = storyWindowId ? `composer:window:${storyWindowId}` : storyId ? `composer:story:${storyId}` : "composer";
-  /** 最新值的镜像：卸载时要用它，不能用闭包里可能已经过期的 value */
-  const valueRef = useRef("");
-  valueRef.current = value;
+  const textRef = useRef("");
+  const draftTimer = useRef<number | undefined>(undefined);
+  const resizeFrame = useRef(0);
 
-  /**
-   * 用户**是不是真的动过输入框**。
-   *
-   * 用它把两种情况分开（这是"删了又复活"那个 bug 的关键）：
-   *   · 刚挂载、还没填 → 别写，否则把草稿擦掉
-   *   · 用户真删光了   → **必须写空**，否则旧草稿会复活
-   * 原来只用 `if (value)` 判断，把这两种混成一谈 ——
-   * 于是删光之后 store 里还是旧字，去别的页再回来又出现了（用户实测）。
-   */
-  const editedRef = useRef(false);
+  const syncText = useCallback((text: string) => {
+    // 输入法直接维护 textarea，只在发送按钮的可用状态变化时重绘工具栏。
+    const nonempty = Boolean(text.trim());
+    if (nonempty !== Boolean(textRef.current.trim())) setHasText(nonempty);
+    textRef.current = text;
+    if (globalThis.CSS?.supports("field-sizing", "content") || resizeFrame.current) return;
+    resizeFrame.current = requestAnimationFrame(() => {
+      resizeFrame.current = 0;
+      const input = ta.current;
+      if (!input) return;
+      input.style.height = "auto";
+      input.style.height = `${input.scrollHeight}px`;
+    });
+  }, []);
 
-  useEffect(() => {
-    editedRef.current = false;
-    const saved = useApp.getState().chatDrafts[draftKey] ?? "";
-    setValue(saved);
+  const replaceText = useCallback((text: string) => {
+    const input = ta.current;
+    if (!input) return;
+    input.value = text;
+    syncText(input.value);
+  }, [syncText]);
+
+  const saveDraft = useCallback(() => {
+    window.clearTimeout(draftTimer.current);
+    draftTimer.current = undefined;
+    const app = useApp.getState();
+    if ((app.chatDrafts[draftKey] ?? "") !== textRef.current) {
+      app.setChatDraft(draftKey, textRef.current);
+    }
   }, [draftKey]);
 
-  /**
-   * 节流保存：**用户动过就存，空值也存**（空 = 他删干净了）。
-   *
-   * 清理函数里仍然不写 —— 那会在挂载/卸载的那一瞬误擦草稿（早先踩过）。
-   * 但卸载另有一个 effect 负责兜底（见下），两件事分开做。
-   */
-  useEffect(() => {
-    if (!editedRef.current) return;
-    const timer = window.setTimeout(() => {
-      useApp.getState().setChatDraft(draftKey, value);
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [value, draftKey]);
+  const queueDraft = useCallback(() => {
+    window.clearTimeout(draftTimer.current);
+    draftTimer.current = window.setTimeout(saveDraft, 250);
+  }, [saveDraft]);
 
-  /**
-   * 卸载（跳到别的页面）时用 ref 补写一次 —— 这才是"字不丢"的关键。
-   *
-   * 同样要 `editedRef` 把关：没动过就不写，避免 StrictMode 二次挂载把草稿擦掉。
-   */
   useEffect(() => {
-    const key = draftKey;
+    replaceText(useApp.getState().chatDrafts[draftKey] ?? "");
     return () => {
-      if (editedRef.current) useApp.getState().setChatDraft(key, valueRef.current);
+      if (draftTimer.current !== undefined) saveDraft();
+      cancelAnimationFrame(resizeFrame.current);
+      resizeFrame.current = 0;
     };
-  }, [draftKey]);
+  }, [draftKey, replaceText, saveDraft]);
 
   const [modelOpen, setModelOpen] = useState(false);
   /** 第二层：具体模型列表（第一层点「模型」才展开） */
@@ -149,7 +160,6 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
   const recRef = useRef<Recorder | null>(null);
   /** App 里用原生识别时，这里是它的句柄（跟录音二选一） */
   const asrRef = useRef<{ stop: () => void } | null>(null);
-  const ta = useRef<HTMLTextAreaElement>(null);
   const navigate = useNavigate();
   const model = useApp((s) => s.model);
   const settings = useApp((s) => s.settings);
@@ -201,25 +211,6 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
   const usedPct = Math.min(100, Math.round((quota.used / QUOTA_LIMIT) * 100));
   const showQuota = !ownApi && usedPct >= 70;
 
-  useEffect(() => {
-    const el = ta.current;
-    if (!el) return;
-    /*
-      自适应高度（2026-11 性能排查）：原来每敲一个字同步做「置 auto → 读 scrollHeight
-      → 再写高」，一次输入就是两回强制布局。现在合并到下一帧做一次：
-      连打多个字只量一次，滚动手感不变（高度在同一帧里定下来）。
-    */
-    let raf = 0;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      el.style.height = "auto";
-      el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
-    });
-    return () => {
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, [value]);
-
   /**
    * 点长按卡片里的「修改」→ 把那条的正文填进**这一个**输入框（用户 m01893）。
    *
@@ -234,24 +225,22 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
     }
     if (editingRef.current === editingText) return;
     editingRef.current = editingText;
-    /* 当"动过"：不然草稿那套会认为没填过，把刚填进来的正文又擦掉 */
-    editedRef.current = true;
-    setValue(editingText);
+    replaceText(editingText);
+    queueDraft();
     requestAnimationFrame(() => {
       const el = ta.current;
       if (!el) return;
       el.focus();
       el.setSelectionRange(el.value.length, el.value.length);
     });
-  }, [editingText]);
+  }, [editingText, replaceText, queueDraft]);
 
   function submit() {
-    const t = value.trim();
+    const t = textRef.current.trim();
     if ((!t && pending.length === 0) || disabled || readingFiles) return;
     const atts = pending;
-    setValue("");
-    // 发出去了，草稿跟着清掉（这是唯一一条"主动清空草稿"的路径）
-    useApp.getState().setChatDraft(draftKey, "");
+    replaceText("");
+    saveDraft();
     setPending([]);
     // 底部导航现在是**常驻**的（"打字时收下去"那个机制整个删了），
     // 所以这里不需要再操心导航的显隐。
@@ -484,9 +473,14 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
       合并成「停稳后 120ms 收一次」：浮层本来就是被键盘挡住才收，晚 120ms 看不出来。
     */
     let timer = 0;
+    let lastHeight = vv.height;
     const onViewportResize = () => {
+      const height = vv.height;
+      if (height === lastHeight) return;
+      const opening = height < lastHeight;
+      lastHeight = height;
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => closeAll(), 120);
+      if (opening) timer = window.setTimeout(closeAll, 120);
     };
     vv.addEventListener("resize", onViewportResize);
     return () => {
@@ -521,6 +515,13 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
     return () => { mounted = false; };
   }, [selection.plan, modelPickOpen, hasPlanCatalog, patch]);
 
+  const hasContent = hasText || pending.length > 0;
+  const showStop = streaming && (disabled || !hasContent);
+  const composerStyle = settings.chatStyle?.composer;
+  const sharesComposerGlass = stickerOpen && liquid && (
+    (chatStyleValue(composerStyle, "blur") ?? CHAT_STYLE_DEFAULTS.liquid.composer.blur) > 0 ||
+    (Boolean(chatStyleValue(composerStyle, "refraction")) && supportsChatRefraction())
+  );
   const q = modelPickQuery.trim().toLowerCase();
   const modelPickShown = q
     ? selection.models.filter(({ id, label }) => id.toLowerCase().includes(q) || label.toLowerCase().includes(q))
@@ -636,7 +637,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
           所以这里是"输入框上方升起的一块面板"，不是微信那种压住输入法的高度。
         */}
         {stickerOpen && (
-          <div className="sticker-sheet mb-1.5">
+          <div className="sticker-sheet mb-1.5" data-shares-composer-glass={sharesComposerGlass || undefined}>
             <div className="flex items-center gap-1.5 px-1 pb-1.5">
               <div className="sticker-tabs min-w-0 flex-1">
                 {["全部", ...stickerGroupList(customStickers, stickerGroups)].map((g) => (
@@ -811,75 +812,75 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
               </div>
             )}
 
-            <div className="sticker-grid">
-              {customStickers
-                .filter(
-                  (x) => stickerTab === "全部" || (x.group || DEFAULT_STICKER_GROUP) === stickerTab,
-                )
-                .map((s) => {
-                  const picked = stickerPick.includes(s.id);
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      aria-label={
-                        stickerManage ? (picked ? "取消选中" : "选中这张") : "发送这张表情"
-                      }
-                      onClick={() => {
-                        if (stickerManage) {
-                          if (longPressedRef.current) {
-                            longPressedRef.current = false;
-                            return;
-                          }
-                          setStickerPick((p) =>
-                            p.includes(s.id) ? p.filter((x) => x !== s.id) : [...p, s.id],
-                          );
+            <StickerGrid
+              key={stickerTab}
+              stickers={stickerTab === "全部" ? customStickers
+                : customStickers.filter((sticker) => (sticker.group || DEFAULT_STICKER_GROUP) === stickerTab)}
+              renderSticker={(s, index) => {
+                const picked = stickerPick.includes(s.id);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    aria-label={
+                      stickerManage ? (picked ? "取消选中" : "选中这张") : "发送这张表情"
+                    }
+                    onClick={() => {
+                      if (stickerManage) {
+                        if (longPressedRef.current) {
+                          longPressedRef.current = false;
                           return;
                         }
-                        sendSticker(s.url);
-                      }}
-                      onPointerDown={(e) => {
-                        if (stickerManage) return;
-                        /*
-                            用户 m07934 第 1 条：「长按编辑改成和气泡一样的，滑动时不触发，
-                            只有固定按的时候触发」。所以按下记坐标，**手指一动就取消**；
-                            按住不动到 420ms 才进管理态（比原来的 550ms 好按）。
-                          */
-                        const sx = e.clientX;
-                        const sy = e.clientY;
-                        const cancel = () => {
-                          window.clearTimeout(timer);
-                          window.removeEventListener("pointermove", onMove);
-                          window.removeEventListener("pointerup", cancel);
-                          window.removeEventListener("pointercancel", cancel);
-                        };
-                        const onMove = (ev: PointerEvent) => {
-                          if (Math.abs(ev.clientX - sx) > 8 || Math.abs(ev.clientY - sy) > 8) {
-                            cancel();
-                          }
-                        };
-                        const timer = window.setTimeout(() => {
-                          longPressedRef.current = true;
-                          setStickerManage(true);
-                          setStickerPick([s.id]);
+                        setStickerPick((p) =>
+                          p.includes(s.id) ? p.filter((x) => x !== s.id) : [...p, s.id],
+                        );
+                        return;
+                      }
+                      sendSticker(s.url);
+                    }}
+                    onPointerDown={(e) => {
+                      if (stickerManage) return;
+                      /*
+                          用户 m07934 第 1 条：「长按编辑改成和气泡一样的，滑动时不触发，
+                          只有固定按的时候触发」。所以按下记坐标，**手指一动就取消**；
+                          按住不动到 420ms 才进管理态（比原来的 550ms 好按）。
+                        */
+                      const sx = e.clientX;
+                      const sy = e.clientY;
+                      const cancel = () => {
+                        window.clearTimeout(timer);
+                        window.removeEventListener("pointermove", onMove);
+                        window.removeEventListener("pointerup", cancel);
+                        window.removeEventListener("pointercancel", cancel);
+                      };
+                      const onMove = (ev: PointerEvent) => {
+                        if (Math.abs(ev.clientX - sx) > 8 || Math.abs(ev.clientY - sy) > 8) {
                           cancel();
-                        }, 420);
-                        window.addEventListener("pointermove", onMove);
-                        window.addEventListener("pointerup", cancel, { once: true });
-                        window.addEventListener("pointercancel", cancel, { once: true });
-                      }}
-                      className={cn(
-                        "sticker-cell",
-                        stickerManage && "sticker-manage",
-                        picked && "sticker-cell-on",
-                      )}
-                    >
-                      <img src={s.url} alt="" className="size-full object-contain" />
-                      {picked && <span className="sticker-tick">✓</span>}
-                    </button>
-                  );
-                })}
-
+                        }
+                      };
+                      const timer = window.setTimeout(() => {
+                        longPressedRef.current = true;
+                        setStickerManage(true);
+                        setStickerPick([s.id]);
+                        cancel();
+                      }, 420);
+                      window.addEventListener("pointermove", onMove);
+                      window.addEventListener("pointerup", cancel, { once: true });
+                      window.addEventListener("pointercancel", cancel, { once: true });
+                    }}
+                    className={cn(
+                      "sticker-cell",
+                      stickerManage && "sticker-manage",
+                      picked && "sticker-cell-on",
+                    )}
+                  >
+                    <img src={s.url} alt="" loading={index < 10 ? "eager" : "lazy"}
+                      decoding="async" className="size-full object-contain" />
+                    {picked && <span className="sticker-tick">✓</span>}
+                  </button>
+                );
+              }}
+            >
               {customStickers.length === 0 && (
                 <p className="col-span-5 px-2 py-6 text-center text-[11px] leading-5 text-muted">
                   还没有表情包。点右上「＋ 导入」选几张图；
@@ -887,7 +888,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
                   文件名里带中文的（比如「无语_气死了.gif」）会自动分到「无语」那组。
                 </p>
               )}
-            </div>
+            </StickerGrid>
 
             {/*
               「移到分组」的组名选择（管理态下点「移到分组」才出现）
@@ -1034,8 +1035,8 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
               type="button"
               className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] text-muted"
               onClick={() => {
-                setValue("");
-                useApp.getState().setChatDraft(draftKey, "");
+                replaceText("");
+                saveDraft();
                 onCancelEdit?.();
               }}
             >
@@ -1053,7 +1054,6 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
           rows={1}
           aria-label="消息输入框"
           enterKeyHint="enter"
-          value={value}
           disabled={disabled}
           /*
             一碰输入框就把上面那些浮层（＋附件面板 / 模型与推理等级卡 / 表情包）收掉。
@@ -1062,10 +1062,9 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
             浮层留在原地只会把输入框顶出可视区。
           */
           onFocus={closeAll}
-          onChange={(e) => {
-            // 标记"用户动过"——这样删成空也会被存下来（不然旧草稿会复活）
-            editedRef.current = true;
-            setValue(e.target.value);
+          onInput={(event) => {
+            syncText(event.currentTarget.value);
+            queueDraft();
           }}
           /*
             ⚠️ 这里原来挂了一对 onFocus/onBlur 去收放底部导航（keyboardUp）。
@@ -1414,13 +1413,13 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
           </button>
           <button
             type="button"
-            aria-label={streaming && (disabled || !value.trim() && !pending.length) ? "停止回复" : "发送"}
+            aria-label={showStop ? "停止回复" : "发送"}
             onMouseDown={(e) => e.preventDefault()}
-            disabled={!streaming && (disabled || readingFiles || !value.trim() && !pending.length)}
-            onClick={() => { if (streaming && (disabled || !value.trim() && !pending.length)) onStop?.(); else submit(); }}
+            disabled={!streaming && (disabled || readingFiles || !hasContent)}
+            onClick={() => { if (showStop) onStop?.(); else submit(); }}
             className="flex size-8 items-center justify-center rounded-full bg-ink text-ink-fg disabled:opacity-50"
           >
-            {streaming && (disabled || !value.trim() && !pending.length) ? (
+            {showStop ? (
               <span className="size-3.5 rounded-sm bg-ink-fg" />
             ) : (
               <ArrowUp className="size-5" strokeWidth={2.2} />

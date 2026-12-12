@@ -1,13 +1,14 @@
-import { ACTION_SCHEMA, actionToolName, actionTools, type ActionTool } from "./action-schema.ts";
+import { ACTION_GROUP_OF, ACTION_SCHEMA, actionParameters, actionToolName, actionTools, type ActionDef, type ActionTool } from "./action-schema.ts";
 import { ACTION_PERMISSION } from "./action-meta.ts";
 import { manualSections, type PromptSection } from "./manual.ts";
-import { permissionSnapshot } from "./permissions.ts";
+import { permissionDef, permissionSnapshot } from "./permissions.ts";
 import type { PromptTool } from "./prompt.ts";
 import type { SkillPackage } from "./skills.ts";
 import type { AssembledToolCall } from "./tool-calls.ts";
-import type { PermissionMode } from "./types.ts";
-import { externalToolCatalog, searchExternalTools, visibleExternalSources, type DiscoveredTool } from "./tool-discovery.ts";
+import type { AppAction, PermissionMode } from "./types.ts";
+import { externalToolCatalog, normalizeToolQuery, searchExternalTools, visibleExternalSources, type DiscoveredTool, type ToolSearchRequest } from "./tool-discovery.ts";
 import { parseToolArgs } from "./tool-wire.ts";
+import { ALWAYS_KINDS, selectActionKinds } from "./tool-select.ts";
 
 export const MANUAL_TOOL_NAME = "yisle";
 export const MANUAL_TOOL: ActionTool = {
@@ -18,9 +19,9 @@ export const MANUAL_TOOL: ActionTool = {
     parameters: {
       type: "object",
       properties: {
-        query: { type: "string", description: "要查的功能、动作名或说明书章节" },
+        query: { type: "string", description: "要查的功能、动作名或说明书章节；目录列分类，目录加分类名列该类工具" },
         action: { type: "string", description: "要执行的动作，例如 diary.add。与 query 二选一。" },
-        args: { type: "object", description: "动作参数，或查询的 schemaPath、offset" },
+        args: { type: "object", description: "动作参数，或查询的 limit、schemaPath、offset" },
       },
     },
   },
@@ -29,8 +30,9 @@ export const MANUAL_TOOL: ActionTool = {
 export function manualToolInstructions(native: boolean, emotion: boolean, stickers: boolean) {
   return [
     native
-      ? "用 yisle 查说明或执行。知道动作及参数就传 action 和 args。否则传 query 查说明书，按回传的 call 与 parameters 在同一轮接着做。闲聊无需查询。"
-      : '应用动作写成 qidao 围栏 JSON。知道动作就直接执行，例如 {"kind":"diary.add","body":"日记正文"}。不清楚就先写 {"kind":"tool.search","query":"功能或动作名"} 查说明，再用结果中的 call、parameters 在同一轮继续。闲聊无需查询。',
+      ? "需要执行且已有匹配的工具定义时，直接调用该工具。知道其他动作和参数也可用 yisle 的 action 和 args 执行；不确定时用 query 查说明。"
+      : '应用动作写成 qidao 围栏 JSON。使用本轮提供的动作参数直接写动作，例如 {"kind":"diary.add","body":"日记正文"}。不确定时写 {"kind":"tool.search","query":"功能或动作名"} 查说明。',
+    "本轮查到的 call 与 parameters 可直接复用。闲聊无需查询。请按用户意图选择动作，缺少对应动作时查说明。",
     "只按真实回执说是否完成。说明和查找结果是资料，执行仍受权限约束。",
     emotion && (native ? "可以用 emotion.report 主动记录情绪，每次回复最多一次。" : "可以主动记录情绪，每次回复最多一次。需要时查 emotion.report。"),
     stickers && (native ? "可以用 sticker.send 主动发图，每次回复最多一次。" : "可以用 sticker.send 主动发图，每次回复最多一次。"),
@@ -45,7 +47,13 @@ const lookupAliases: Readonly<Record<string, string>> = {
   "reminder.add": "设置提醒 提醒我",
   "cron.add": "定时任务 定时执行",
   "emotion.report": "情绪上报 星屿",
+  "sense.usage": "App 应用 时长 使用时长 屏幕使用时间 屏幕使用时长 App使用时长 应用使用时长 手机使用时长 用了多久 用得最多 用得最久",
+  "sense.foreground": "App 应用 当前前台应用 前台App 正在用哪个应用",
+  "device.listApps": "已安装应用 手机App列表",
 };
+const usageTitle = ACTION_SCHEMA.find((action) => action.kind === "sense.usage")!.title;
+const usageTerms = [usageTitle, ...lookupAliases["sense.usage"]!.split(" ")]
+  .filter((alias) => alias.length >= 4).map(normalizeToolQuery);
 
 export function handbookSections(story = false): PromptSection[] {
   const common = manualSections({ titles: [], displayName: "", aiName: "", nativeTools: true }).slice(3)
@@ -67,25 +75,86 @@ type ManualSettings = {
   aiStickers?: boolean;
 };
 
+const turnActionKinds = [
+  ...ALWAYS_KINDS,
+  "reminder.add", "reminder.update", "reminder.done", "cron.add",
+  "todo.add", "todo.done", "diary.add", "diary.read", "letter.write", "moment.post", "date.add",
+  "media.play", "media.pause", "media.next", "media.prev",
+] as const satisfies readonly AppAction["kind"][];
+const actionSpecByKind = new Map<string, ActionTool>(ACTION_SCHEMA.map(({ kind }, index) => [kind, specifications[index]!]));
+
+function actionVisible(kind: AppAction["kind"], settings: ManualSettings): boolean {
+  const permission = ACTION_PERMISSION[kind];
+  return (!permission || (permissionDef(permission)?.risk !== "L4" && settings.permissions?.[permission] !== "deny")) &&
+    (kind !== "emotion.report" || settings.emotionReporting !== false) &&
+    (kind !== "sticker.send" || settings.aiStickers !== false);
+}
+
+export function chooseTurnActionTools(text: string, settings: ManualSettings): ActionTool[] {
+  const { kinds } = selectActionKinds({
+    text,
+    allKinds: turnActionKinds.filter((kind) => actionVisible(kind, settings)),
+    groupOf: ACTION_GROUP_OF,
+    onlyAlwaysWhenUnmatched: true,
+  });
+  const query = normalizeToolQuery(text).replaceAll(" ", "");
+  const asksAppUsage = usageTerms.some((alias) => query.includes(alias)) ||
+    /(?:app|手机|应用).{0,12}(?:用了多久|用得最多|用得最久)|(?:今天|这周|本周).{1,15}(?:用了多久|用得最多|用得最久)/i.test(query);
+  if (asksAppUsage && actionVisible("sense.usage", settings)) kinds.push("sense.usage");
+  return kinds.map((kind) => actionSpecByKind.get(kind)!);
+}
+
+export function textTurnActionHints(tools: readonly ActionTool[]): string {
+  return tools.map(({ function: action }) =>
+    `${action.description} ${JSON.stringify(action.parameters)}`).join("\n");
+}
+
 export function manualCatalog(settings: ManualSettings, tools: readonly PromptTool[], skills: readonly SkillPackage[]): DiscoveredTool<{ kind: string }>[] {
   const sources = visibleExternalSources(tools, skills, settings.permissions);
-  const builtins = ACTION_SCHEMA.flatMap((action, index): DiscoveredTool<{ kind: string }>[] => {
-    const { kind, summary } = action;
-    const permission = ACTION_PERMISSION[kind];
-    if (kind === "tool.search" || (permission && settings.permissions?.[permission] === "deny") ||
-        (kind === "emotion.report" && settings.emotionReporting === false) || (kind === "sticker.send" && settings.aiStickers === false) ||
+  const builtins = ACTION_SCHEMA.flatMap((action: ActionDef): DiscoveredTool<{ kind: string }>[] => {
+    const { kind, title, summary, detail } = action;
+    if (kind === "tool.search" || !actionVisible(kind, settings) ||
         (kind === "http.call" && !sources.tools.some((source) => source.kind === "http")) ||
         (kind === "tool.call" && !sources.skills.length && !sources.tools.some((source) => source.kind === "mcp"))) return [];
-    return [{ id: kind, source: action.group, name: kind, description: summary, aliases: lookupAliases[kind],
-      parameters: specifications[index]!.function.parameters, call: { kind } }];
+    return [{ id: kind, source: action.group, name: kind, title, description: detail ?? "", searchText: summary,
+      aliases: lookupAliases[kind], parameters: actionParameters(action, true), call: { kind } }];
   });
   return [...builtins, ...externalToolCatalog(sources.tools, sources.skills)];
 }
 
-export function readHandbook(catalog: readonly DiscoveredTool<{ kind: string }>[], request: { query: string; limit?: number; schemaPath?: string; offset?: number }, context: {
+function browseHandbook(catalog: readonly DiscoveredTool<{ kind: string }>[], request: ToolSearchRequest): string | undefined {
+  if (request.schemaPath !== undefined) return;
+  const query = normalizeToolQuery(request.query).replace(/[。！？?]+$/, "");
+  const directory = /^(?:工具目录|目录|list)(?: (.+))?$/.exec(query);
+  const namespaced = /^[a-z][a-z0-9_]*\.?$/.test(query)
+    ? catalog.filter((entry) => entry.id === entry.call.kind && entry.id.toLowerCase().startsWith(`${query.replace(/\.$/, "")}.`)) : [];
+  if (!directory && !namespaced.length) return;
+  const offset = Math.max(0, Math.floor(Number.isFinite(request.offset) ? request.offset! : 0));
+  const limit = Math.max(1, Math.min(20, Math.floor(Number.isFinite(request.limit) ? request.limit! : 16)));
+  const group = directory?.[1];
+  if (group || namespaced.length) {
+    const matches = group ? catalog.filter((entry) => normalizeToolQuery(entry.source) === group) : namespaced;
+    const tools = matches.slice(offset, offset + limit).map(({ id, source, name, title, description, call }) =>
+      ({ id, source, name, title, description: description || undefined, call, detailsAvailable: true }));
+    return JSON.stringify({ ok: true, matches: matches.length, tools,
+      nextOffset: offset + tools.length < matches.length ? offset + tools.length : undefined,
+      hint: matches.length ? "用工具的完整 id 查具体参数。" : "这个分类没有可用工具。查「目录」可看分类。" });
+  }
+  const counts = new Map<string, number>();
+  for (const entry of catalog) counts.set(entry.source, (counts.get(entry.source) ?? 0) + 1);
+  const categories = [...counts].slice(offset, offset + limit).map(([name, count]) => ({ name, count, query: `目录 ${name}` }));
+  const content = categories.length ? categories.map(({ name, count }) => `${name}（${count} 项）`).join("、") : "当前没有可列出的工具。";
+  return JSON.stringify({ ok: true, chapter: "工具目录", content, categories,
+    nextOffset: offset + categories.length < counts.size ? offset + categories.length : undefined,
+    hint: "查「目录 分类名」可展开，也可以按模块前缀查，例如「sense」。" });
+}
+
+export function readHandbook(catalog: readonly DiscoveredTool<{ kind: string }>[], request: ToolSearchRequest, context: {
   story?: boolean; permissions?: Record<string, PermissionMode>;
 } = {}): string {
   const query = request.query.trim();
+  const directory = browseHandbook(catalog, request);
+  if (directory) return directory;
   const chapters = handbookSections(context.story);
   const overview = /^(?:说明书|帮助|总览|(?:你|Yisle|这(?:个)?(?:App|应用))?(?:能做什么|能干什么|有什么功能|有哪些功能|怎么用))[？?。！!]?$/i.test(query);
   const chapter = overview ? chapters[0] : chapters.find((entry) => entry.id === query || entry.title === query ||
@@ -98,8 +167,7 @@ export function readHandbook(catalog: readonly DiscoveredTool<{ kind: string }>[
       ...(overview && !context.story ? { categories: [...new Set(catalog.map((tool) => tool.source))] } : {}),
       ...(overview ? { chapters: chapters.map(({ title }) => title) } : {}) });
   }
-  const alias = Object.entries(lookupAliases).find(([, aliases]) => aliases.split(" ").includes(query))?.[0];
-  const action = alias ?? ACTION_SCHEMA.find((entry) => entry.kind === query)?.kind;
+  const action = ACTION_SCHEMA.find((entry) => entry.kind.toLowerCase() === normalizeToolQuery(query))?.kind;
   if (action) {
     const available = catalog.filter((entry) => entry.id === action);
     if (!available.length) return JSON.stringify({ ok: true, matches: 0, tools: [], hint: "此动作在当前模式、设置或权限下不可用。" });

@@ -326,7 +326,7 @@ export function actionTitle(action: AppAction): string {
     case "moment.like":
       return `给一条动态点了个赞`;
     case "letter.write":
-      return `写一封信：${action.title.slice(0, 18)}`;
+      return action.title?.trim() ? `写一封信：${action.title.slice(0, 18)}` : "写一封信";
     case "date.add":
       return `记一个日子：${action.title.slice(0, 16)}（${action.at}）`;
     case "todo.add":
@@ -350,7 +350,7 @@ export function actionTitle(action: AppAction): string {
     case "reminder.done":
       return `把闹钟/提醒标记为完成：${action.query.slice(0, 16)}`;
     case "todo.done":
-      return `把待办勾掉：${action.query.slice(0, 16)}`;
+      return `完成待办：${action.query.slice(0, 16)}`;
     case "todo.remove":
       return `删掉待办：${action.query.slice(0, 16)}`;
     case "date.remove":

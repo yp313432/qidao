@@ -5,7 +5,7 @@ import { ChatSendQueue, mergeUserMessages } from "@/lib/chat-send-queue";
 import { cleanAssistantMarkup, stickerAttachment } from "@/lib/assistant-cleanup";
 import { ACTION_SCHEMA, kindOfToolName } from "@/lib/action-schema";
 import { scanForeignCalls, stripForeignCalls } from "@/lib/foreign-calls";
-import { buildContext, modeOf } from "@/lib/awareness";
+import { buildContext, modeOf, readExternalMusicForChat } from "@/lib/awareness";
 import { describeUserMessageTiming } from "./chat-message-timing.ts";
 import { omitFileBlocks, preserveFileBlocks } from "@/lib/file-blocks";
 import { needsMarkdownLayout, preserveMarkdownLiterals } from "@/lib/markdown-syntax";
@@ -51,7 +51,7 @@ import { partsFor } from "@/lib/segment";
 import { createTurnActionRunner, runActions, runToolLoop, type ToolCallOutcome, type ToolRoundRecord, type ToolRoundSend } from "@/lib/tool-loop";
 import { mergeReplyText, canFinishAfterSideEffects } from "@/lib/reply-text";
 import { shouldRecoverThinking } from "@/lib/generation-policy";
-import { MANUAL_TOOL, MANUAL_TOOL_NAME, manualCatalog, readHandbook, resolveManualCall } from "@/lib/tool-manual";
+import { chooseTurnActionTools, MANUAL_TOOL, MANUAL_TOOL_NAME, manualCatalog, readHandbook, resolveManualCall, textTurnActionHints } from "@/lib/tool-manual";
 import { parseToolArgs } from "@/lib/tool-wire";
 import { crumb, setPhase } from "@/lib/breadcrumbs";
 import { shouldUseNativeTools } from "@/lib/tool-protocol";
@@ -389,7 +389,6 @@ export function useChatStream(opts: UseChatOpts = {}) {
   const model = useApp((s) => s.model);
   const aiName = resolveAiName(settings.aiName);
   const [busy, setBusy] = useState(false);
-  const [liveId, setLiveId] = useState<string | null>(null);
   /**
    * ⭐ 他现在走到哪一步了（"第 N 步 · 正在执行 X"）。
    *
@@ -456,7 +455,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         useApp.getState().patchMessage(conversationId, messageId, { attachments: [...existing, ...fresh] });
       };
       setBusy(true);
-      setLiveId(messageId);
+      sendQueue.setReplyId(messageId);
       const started = Date.now();
       abortRef.current?.abort();
       const ac = new AbortController();
@@ -524,7 +523,10 @@ export function useChatStream(opts: UseChatOpts = {}) {
         if (!flushTimer) flushTimer = window.setTimeout(flush, FLUSH_MS);
       };
 
+      const externalMusic = await readExternalMusicForChat();
+      if (ac.signal.aborted) return;
       const context: ChatContext = buildContext(false);
+      if (externalMusic) context.nowPlaying = externalMusic;
       if (continuation) context.continuation = continuation;
       const app = useApp.getState();
       const current = app.conversations.find((c) => c.id === conversationId);
@@ -693,6 +695,10 @@ export function useChatStream(opts: UseChatOpts = {}) {
       const native = !chatGptPlan && (forceProtocolRef.current
         ? forceProtocolRef.current === "native"
         : shouldUseNativeTools(settings));
+      const userText = typeof lastUser?.content === "string" ? lastUser.content
+        : lastUser?.content.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n") ?? "";
+      const turnTools = chooseTurnActionTools(userText, st.settings);
+      const turnActionHints = textTurnActionHints(turnTools);
 
       // 原生与正文兼容协议共用本地说明书。
       const buildReq = (nativeTools: boolean) => {
@@ -706,6 +712,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
           emotionReporting: settings.emotionReporting,
           tools: [],
           unifiedManual: true,
+          turnActionHints: nativeTools ? undefined : turnActionHints,
           aiStickers: settings.aiStickers,
           ...upstream,
           maxTokens: settings.maxTokens,
@@ -828,7 +835,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
 
       /** 原生 tools 那条路：拼好 messages + 循环。同步抛错（真的异常）由外层接住转成重试。 */
       const runNative = async (state: AttemptState): Promise<void> => {
-        const builtinTools = [MANUAL_TOOL];
+        const builtinTools = [MANUAL_TOOL, ...turnTools];
         const reqActive = buildReq(true);
         const assembled = assembleMessages(reqActive, history) as ApiMessage[];
         const send: ToolRoundSend = (() => {
@@ -1329,13 +1336,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         // 过程线（想 → 做 → 想）—— 点开思考链时按这个顺序显示
         steps: state.steps.length > 0 ? [...state.steps] : undefined,
       });
-      /**
-       * **不在对话页就弹一条横幅**（用户 m04650："横幅只触发过一次，不怎么弹"）。
-       *
-       * 场景：你发了消息、等不及就切去别的页面，回复到了 —— 原来这条路上**一句话都没有**，
-       * 只能自己想起回对话页去看。现在补上（判断"人在不在对话页"跟唤醒让路共用一面旗子）。
-       */
-      announceAssistantMessage({ conversationId, body: finalText });
+      announceAssistantMessage({ conversationId, messageId, body: finalText });
       /**
        * 摘要：**原生 / 文本协议两条路都要跑**，而且失败绝不能影响这一轮。
        *
@@ -1367,7 +1368,6 @@ export function useChatStream(opts: UseChatOpts = {}) {
       }
       setStep(null);
       setBusy(false);
-      setLiveId(null);
     },
     [model, aiName, settings],
   );
@@ -1405,7 +1405,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
           useApp.getState().patchMessage(conversationId, assistant.id, {
             content: `这次回复没完成：${error instanceof Error ? error.message : "请求失败"}`,
           });
-        } finally { setBusy(false); setStep(null); setLiveId(null); }
+        } finally { setBusy(false); setStep(null); }
       }, () => abortRef.current?.abort());
     },
     [runStream],
@@ -1436,7 +1436,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
             toolTokens: target.storyId ? 0 : fixedRef.current.tools,
             summary: target.summary ? { text: target.summary.text, upToIndex: 0 } : undefined,
           })), target.summary?.text);
-        } finally { setBusy(false); setStep(null); setLiveId(null); }
+        } finally { setBusy(false); setStep(null); }
       }, () => abortRef.current?.abort());
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1447,6 +1447,6 @@ export function useChatStream(opts: UseChatOpts = {}) {
 
   /** `step` 给界面显示"第 N 步 · 正在执行 X"（agent loop 的进度，见 runToolLoop 的 onStep） */
   return { busy: busy || sending.running || sending.pending > 0, replying: busy || sending.running,
-    pendingCount: sending.pending, liveId, step, send, regenerate, stop, aiName };
+    pendingCount: sending.pending, liveId: sending.replyId ?? null, step, send, regenerate, stop, aiName };
 }
 

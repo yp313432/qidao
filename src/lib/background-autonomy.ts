@@ -1,4 +1,5 @@
 import { dailyConversation } from "@/lib/story";
+import { announceBackgroundMessage } from "@/lib/announce";
 import { runAction } from "@/lib/actions";
 import { buildContext, modeOf } from "@/lib/awareness";
 import { backgroundAutonomy, backgroundAutonomyAvailable, type BackgroundOutcome } from "@/lib/background-autonomy-bridge";
@@ -8,6 +9,7 @@ import { chatRequestUpstream, hasConfiguredChatUpstream } from "@/lib/chatgpt-pl
 import { beginBackgroundWake } from "@/lib/foreground-wake";
 import { WALK_PLACES } from "@/lib/garden-walk";
 import { readFailedThisSession } from "@/lib/idb-storage";
+import type { MessageCapsuleTarget } from "@/lib/message-capsule";
 import { localNotify } from "@/lib/notify";
 import { pickWorldEntries } from "@/lib/prompt";
 import { proactiveEvent } from "@/lib/proactive";
@@ -88,7 +90,7 @@ async function runRound(round: Round, forced: boolean): Promise<BackgroundOutcom
       await runAction(post, { navigate: () => {}, notifyMomentPost: false });
     }
     const body = readSilent(stripInvisible(stripActions(text))).text;
-    let messageSaved = false;
+    let messageTarget: MessageCapsuleTarget | undefined;
     if (body && !/^SKIP$/i.test(body) && request.canContinue()) {
       const latest = useApp.getState();
       const message = latest.beginScheduledReply(body);
@@ -98,16 +100,16 @@ async function runRound(round: Round, forced: boolean): Promise<BackgroundOutcom
         latest.finalizeAssistant(message.conversationId, message.messageId, {
           content: body, parts, thinking: "", thinkingDurationMs: 0, origin: "wake",
         });
-        messageSaved = true;
+        messageTarget = message;
       }
     }
     const latest = useApp.getState();
     const posted = latest.moments !== beforePosts ? latest.moments[0] : undefined;
-    if (!messageSaved && !posted && latest.gardenWalk === beforeWalk) return "failed";
+    if (!messageTarget && !posted && latest.gardenWalk === beforeWalk) return "failed";
 
     if (!await commitAppPersistence()) return "failed";
     if (latest.settings.notifications && !controller.signal.aborted && (await backgroundAutonomy.check({ token })).current) {
-      if (messageSaved) await localNotify(aiName, body.slice(0, 60));
+      if (messageTarget) await announceBackgroundMessage(messageTarget, body);
       else if (posted) await localNotify(aiName, `发了一条动态：${posted.text.slice(0, 30)}`);
     }
     return "done";

@@ -1065,7 +1065,14 @@
   place-items: center;
 }
 
-/* 正在写回复：三个小点。只在真的要等的时候出现，所以成本可以忽略 */
+/* 回复等待只变换小圆点，保持占位的尺寸不变。 */
+.k-reply-typing {
+  display: flex;
+  align-items: center;
+  inline-size: max-content;
+  min-block-size: 30px;
+}
+
 .k-typing {
   display: inline-flex;
   align-items: center;
@@ -1091,12 +1098,20 @@
 
 @keyframes k-typing-dot {
   0%,
+  55%,
   100% {
-    opacity: 0.25;
+    opacity: 0.45;
+    transform: translateY(0);
   }
-  50% {
+  27% {
     opacity: 1;
+    transform: translateY(-3px);
   }
+}
+
+html[data-motion="off"] .k-typing > i {
+  animation: none;
+  opacity: 0.6;
 }
 
 /* ── 底部输入条：贴底、随安全区留白 ─────────────────────────── */
@@ -1136,7 +1151,15 @@
 }
 
 .k-chat-composer textarea {
+  field-sizing: content;
+  max-height: 140px;
   overscroll-behavior: contain;
+}
+
+/* 表情盘位于输入框的同一层玻璃上，沿用输入框已经取样的背景。 */
+.k-chat-composer .sticker-sheet[data-shares-composer-glass] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* 输入区消化自己的手势，长草稿仍可在 textarea 内滚动。 */
@@ -2121,4 +2144,80 @@ html[data-motion="off"] .k-source-deck__track {
 .k-add-action--composer {
   inline-size: 32px;
   block-size: 32px;
+}
+
+.k-message-capsule-frame {
+  position: fixed;
+  z-index: 130;
+  inset: calc(var(--q-inset-top, env(safe-area-inset-top, 0px)) + 8px) 16px auto;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.k-message-capsule {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(100%, 324px);
+  min-width: 118px;
+  min-height: 44px;
+  padding: 7px 13px 7px 7px;
+  border: 1px solid color-mix(in oklab, currentColor 12%, transparent);
+  border-radius: 24px;
+  background: var(--k-bg);
+  box-shadow: 0 5px 20px color-mix(in oklab, var(--k-fg) 16%, transparent);
+  color: var(--k-fg);
+  text-align: left;
+  pointer-events: auto;
+  animation: k-message-capsule 4.2s both;
+}
+
+.k-message-capsule[data-liquid="true"] {
+  background: color-mix(in oklab, var(--k-bg) 92%, transparent);
+  border-color: color-mix(in oklab, white 65%, transparent);
+}
+
+.k-message-capsule__avatar {
+  display: grid;
+  flex: none;
+  width: 29px;
+  height: 29px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--k-chip-bg);
+  font-size: var(--k-t-3);
+  font-weight: 600;
+}
+
+.k-message-capsule__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.k-message-capsule__text { min-width: 0; }
+.k-message-capsule__text strong,
+.k-message-capsule__text > span { display: block; overflow: hidden; }
+.k-message-capsule__text strong {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-message-capsule__text > span {
+  display: -webkit-box;
+  font-size: 13px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@keyframes k-message-capsule {
+  0% { opacity: 0; transform: translateY(-7px) scaleX(.38) scaleY(.82); }
+  7%, 94% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-7px) scaleX(.38) scaleY(.82); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k-message-capsule { animation: none; }
 }

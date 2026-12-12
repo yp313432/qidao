@@ -338,10 +338,19 @@ export function senseNotifications(r: Reading<NotificationFacts>): SenseOutcome 
  * 走 `ok:true + 空列表`（上面那句会把"授权是好的"一起说出来）。
  */
 export function notificationsReading(r: {
+  enabled?: boolean;
   granted?: boolean;
   reason?: string;
   items?: { app?: string; title?: string; text?: string; minutesAgo?: number }[];
 }): Reading<NotificationFacts> {
+  if (r.enabled === false) {
+    return {
+      ok: false,
+      gap: "off",
+      detail: "Yisle 的「接收普通通知」已关闭",
+      fix: "在「AI 权限 → 安卓感知」里打开「接收普通通知」",
+    };
+  }
   if (r.granted === false) {
     return {
       ok: false,

@@ -111,6 +111,7 @@ export type PromptInput = {
    */
   nativeTools?: boolean;
   unifiedManual?: boolean;
+  turnActionHints?: string;
   aiStickers?: boolean;
   /**
    * 外部工具（MCP / 自配 HTTP）这一轮是不是也走原生 `tools`（P0，用户 m05030）。
@@ -277,7 +278,7 @@ const ABILITIES = (ta: string, emotionReporting: boolean) => `【你能直接操
 · 三种"写下来"别混：
   日记 {"kind":"diary.add","body":"..."} —— 记录今天发生的事，按天归档，界面会挂「他写的」标记
   动态 {"kind":"moment.post","text":"..."} —— 一句短感受，进朋友圈
-  信 {"kind":"letter.write","title":"...","body":"..."} —— 完整一封信，变成一封没拆的信封；字段是 title+body，不是 text
+  信 {"kind":"letter.write","body":"..."} —— title 可选，默认用正文首行作标题。
 · 朋友圈 {"kind":"moment.comment","text":"...","momentId":"..."}（不带 id = 最新一条）、{"kind":"moment.like","momentId":"..."}、{"kind":"moment.remove"}（不带 query = 最近一条）
   只给${ta}发的动态点赞；每条动态最多评论 3 条。
 · 日子 {"kind":"date.add","title":"...","at":"2026-10-01","yearly":true}；{"kind":"date.remove","query":"..."}
@@ -505,7 +506,7 @@ export function perceptionBlock(input: PromptInput): string {
     ctx.activity ? `用户此刻在做：${ctx.activity}。` : "",
     // 天气跟时间和"在做什么"并列 —— 属于"此刻"，不是资料
     ctx.weather ? `用户那边的天气：${ctx.weather}。` : "",
-    ctx.nowPlaying ? `用户此刻正在听：${ctx.nowPlaying}。` : "",
+    ctx.nowPlaying ? `用户当前的音乐播放：${ctx.nowPlaying}。` : "",
     ctx.recent && ctx.recent.length > 1
       ? `最近的活动轨迹（新→旧）：${ctx.recent.join(" → ")}。`
       : "",
@@ -513,6 +514,7 @@ export function perceptionBlock(input: PromptInput): string {
     ctx.aware && ctx.aware.length
       ? `用户允许你了解这些（按权限过滤过）：\n${ctx.aware.map((l) => `- ${l}`).join("\n")}`
       : "",
+    input.turnActionHints ? `【本轮可直接使用的内置动作】\n${input.turnActionHints}` : "",
     // 世界书里这轮命中关键词的条目 —— 跟"此刻的情况"一样挂尾部，不动系统提示词
     input.worldHit && input.worldHit.length
       ? `【本轮命中的世界书】\n${input.worldHit

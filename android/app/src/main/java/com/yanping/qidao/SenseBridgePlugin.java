@@ -9,7 +9,12 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -18,6 +23,7 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.PowerManager;
 import android.os.Process;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 
@@ -48,6 +54,7 @@ import java.util.Map;
  *   device()        电量 / 充电 / 网络类型      ← sense.device（不需要权限）
  *   screen()        屏幕亮不亮、锁没锁          ← sense.screen（不需要权限）
  *   notifications() 最近几条通知                ← sense.notifications（要「通知使用权」）
+ *   mediaPlayback() 网易云 / QQ 音乐的当前播放   ← 音乐页和聊天（要「通知使用权」）
  *   foreground()    当前前台是哪个 App          ← sense.foreground（要「使用情况访问」）
  *   usage()         今天每个 App 用了多久        ← 屏幕时间页（同一项权限，不额外要）
  *   diag()          上面那些权限的**原始事实**  ← 「环境自检」页（用户能截图发回来）
@@ -67,6 +74,43 @@ import java.util.Map;
  */
 @CapacitorPlugin(name = "SenseBridge")
 public class SenseBridgePlugin extends Plugin {
+  private static final String MEDIA_SETTINGS = "yisle_media_settings";
+  private static final String EXTERNAL_MUSIC = "external_music";
+
+  private SharedPreferences mediaSettings() {
+    return getContext().getSharedPreferences(MEDIA_SETTINGS, Context.MODE_PRIVATE);
+  }
+
+  @PluginMethod
+  public void sourceSettings(PluginCall call) {
+    JSObject result = new JSObject();
+    result.put("music", mediaSettings().getBoolean(EXTERNAL_MUSIC, true));
+    result.put("notifications", QidaoNotificationListener.captureEnabled(getContext()));
+    result.put("systemGranted", notificationAccessGranted());
+    call.resolve(result);
+  }
+
+  @PluginMethod
+  public void setSourceEnabled(PluginCall call) {
+    String source = call.getString("source", "");
+    Boolean enabled = call.getBoolean("enabled");
+    if (enabled == null || !("music".equals(source) || "notifications".equals(source))) {
+      call.reject("无效的系统感知设置");
+      return;
+    }
+
+    boolean saved;
+    if ("notifications".equals(source)) {
+      saved = QidaoNotificationListener.setCaptureEnabled(getContext(), enabled);
+    } else {
+      SharedPreferences settings = mediaSettings();
+      boolean previous = settings.getBoolean(EXTERNAL_MUSIC, true);
+      saved = settings.edit().putBoolean(EXTERNAL_MUSIC, enabled).commit();
+      if (!saved) settings.edit().putBoolean(EXTERNAL_MUSIC, previous).apply();
+    }
+    if (saved) sourceSettings(call);
+    else call.reject("保存系统感知设置失败");
+  }
 
   /* ─────────────────────── 1. 电量 / 充电 / 网络 ─────────────────────── */
 
@@ -161,6 +205,11 @@ public class SenseBridgePlugin extends Plugin {
   @PluginMethod
   public void notifications(PluginCall call) {
     JSObject ret = new JSObject();
+    if (!QidaoNotificationListener.captureEnabled(getContext())) {
+      ret.put("enabled", false);
+      call.resolve(ret);
+      return;
+    }
     if (!notificationAccessGranted()) {
       // ⚠️ 不 reject：让 JS 那边照 sense-core 的措辞告诉用户去哪个设置页开
       ret.put("granted", false);
@@ -193,6 +242,91 @@ public class SenseBridgePlugin extends Plugin {
     }
     ret.put("items", items);
     call.resolve(ret);
+  }
+
+  @PluginMethod
+  public void mediaPlayback(PluginCall call) {
+    JSObject ret = new JSObject();
+    if (!mediaSettings().getBoolean(EXTERNAL_MUSIC, true)) {
+      ret.put("status", "disabled");
+      call.resolve(ret);
+      return;
+    }
+    if (!notificationAccessGranted()) {
+      ret.put("status", "permission");
+      call.resolve(ret);
+      return;
+    }
+
+    Context context = getContext();
+    MediaSessionManager manager = context.getSystemService(MediaSessionManager.class);
+    ret.put("status", "unavailable");
+    if (manager != null) {
+      ComponentName listener = new ComponentName(context, QidaoNotificationListener.class);
+      try {
+        JSObject current = null;
+        for (MediaController controller : manager.getActiveSessions(listener)) {
+          String app = switch (controller.getPackageName()) {
+            case "com.netease.cloudmusic" -> "网易云音乐";
+            case "com.tencent.qqmusic" -> "QQ 音乐";
+            default -> null;
+          };
+          if (app == null) continue;
+          PlaybackState state = controller.getPlaybackState();
+          if (state == null) continue;
+          int code = state.getState();
+          if (code != PlaybackState.STATE_PLAYING && code != PlaybackState.STATE_BUFFERING
+              && code != PlaybackState.STATE_PAUSED) continue;
+
+          JSObject track = mediaTrack(app, controller.getMetadata(), state);
+          if (track == null) continue;
+          if (code != PlaybackState.STATE_PAUSED) {
+            current = track;
+            break;
+          }
+          if (current == null) current = track;
+        }
+        ret.put("status", "ready");
+        if (current != null) ret.put("track", current);
+      } catch (SecurityException ignored) {
+        if (!notificationAccessGranted()) ret.put("status", "permission");
+      } catch (RuntimeException ignored) {
+        // 播放器或系统服务退出时，保留「暂时读不到」状态。
+      }
+    }
+    call.resolve(ret);
+  }
+
+  private static JSObject mediaTrack(String app, MediaMetadata metadata, PlaybackState state) {
+    if (metadata == null) return null;
+    String title = metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
+    if (title == null || title.trim().isEmpty()) title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE);
+    if (title == null || title.trim().isEmpty()) return null;
+
+    JSObject track = new JSObject();
+    track.put("app", app);
+    track.put("title", title);
+    String artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST);
+    if (artist == null || artist.trim().isEmpty()) artist = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST);
+    if (artist != null && !artist.trim().isEmpty()) track.put("artist", artist);
+
+    int code = state.getState();
+    track.put("state", code == PlaybackState.STATE_PLAYING ? "playing"
+        : code == PlaybackState.STATE_BUFFERING ? "buffering" : "paused");
+
+    long duration = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION);
+    if (duration > 0) track.put("durationMs", duration);
+    long position = state.getPosition();
+    if (position >= 0) {
+      float speed = state.getPlaybackSpeed();
+      long updatedAt = state.getLastPositionUpdateTime();
+      if (code == PlaybackState.STATE_PLAYING && updatedAt > 0 && Float.isFinite(speed) && speed > 0) {
+        long elapsed = Math.max(0L, SystemClock.elapsedRealtime() - updatedAt);
+        position += Math.round(elapsed * (double) speed);
+      }
+      track.put("positionMs", duration > 0 ? Math.min(position, duration) : position);
+    }
+    return track;
   }
 
   /**

@@ -168,7 +168,7 @@ async function respond(intent: string, stillRelevant: () => boolean, momentId?: 
       thinkingDurationMs: 0,
       origin: "wake",
     });
-    announceAssistantMessage({ conversationId: message.conversationId, body });
+    announceAssistantMessage({ ...message, body });
     return true;
   } catch {
     return true;

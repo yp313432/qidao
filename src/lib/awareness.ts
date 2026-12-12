@@ -1,6 +1,7 @@
 import { ACTION_PERMISSION } from "@/lib/action-meta";
 import type { ChatContext } from "@/lib/chat-client";
 import { emotionModeLabel, moodDisplay } from "@/lib/emotion-lexicon";
+import { externalMusicLabel, readExternalMusic } from "@/lib/external-music";
 import { findSpecies, gardenStats } from "@/lib/garden-catch";
 import { flowerStats } from "@/lib/garden-flowers";
 import { recentTrace } from "@/lib/garden-trace";
@@ -29,6 +30,16 @@ export function modeOf(id: string): "ask" | "allow" | "deny" {
 
 export function canRead(id: string): boolean {
   return modeOf(id) === "allow";
+}
+
+/** 普通聊天取一次播放快照。Yisle 正在播放时，以自己的播放器为准。 */
+export async function readExternalMusicForChat(): Promise<string | undefined> {
+  const canReadExternal = () => canRead("read_music") && !usePlayer.getState().playing;
+  if (!canReadExternal()) return undefined;
+  const reading = await readExternalMusic();
+  if (reading.status === "ready" && reading.track && canReadExternal()) {
+    return externalMusicLabel(reading.track);
+  }
 }
 
 function clip(list: string[], n: number): string {
@@ -372,7 +383,7 @@ export function buildContext(includeMemory = true): ChatContext {
     recent: st.recentActivity
       .slice(0, 6)
       .map((a) => `${a.label}${a.detail ? `（${a.detail}）` : ""}`),
-    nowPlaying: t ? `${t.name}（${p.playing ? "播放中" : "暂停"}）` : undefined,
+    nowPlaying: t && canRead("read_music") ? `${t.name}（${p.playing ? "播放中" : "暂停"}）` : undefined,
     /**
      * 天气**单独带一份**。
      *

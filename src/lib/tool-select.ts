@@ -250,6 +250,8 @@ export type SelectToolsInput = {
   allKinds?: string[];
   /** 每个动作属于哪一组（默认：`action-schema` 那份） */
   groupOf?: Record<string, GroupId>;
+  /** 已有说明书可兜底时，零命中只附带常驻动作。 */
+  onlyAlwaysWhenUnmatched?: boolean;
   /** `false` = 不做筛选，全发（用户在设置里关掉了按需） */
   enabled?: boolean;
 };
@@ -355,21 +357,17 @@ export function selectActionKinds(input: SelectToolsInput): SelectToolsResult {
     words += matched.length;
   }
 
-  /** 一个特征词都没命中 = 真不知道他要什么 → 全发（这一轮不省，但绝不漏） */
-  /**
-   * 零命中：以前是"全发 99 个"（约 8200 token），闲聊每轮都这么烧。
-   * 现在只发常驻 + 核心组（约 20 个 ≈ 1500 token），其余走兜底规则。
-   */
   if (words < MIN_HIT_WORDS) {
+    const groups = input.onlyAlwaysWhenUnmatched ? [] : ALL_GROUPS.filter((g) => CORE_GROUPS.includes(g));
     const kinds = all.filter((k) => {
       if (!allowed(k)) return false;
       if (always.has(k)) return true;
       const g = groupOf[k];
-      return Boolean(g && CORE_GROUPS.includes(g));
+      return Boolean(g && groups.includes(g));
     });
     return {
       kinds,
-      groups: ALL_GROUPS.filter((g) => CORE_GROUPS.includes(g)),
+      groups,
       dropped: all.length - kinds.length,
     };
   }

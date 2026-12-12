@@ -25,6 +25,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(QidaoMcpNetworkPlugin.class);
     registerPlugin(ChatGptPlanPlugin.class);
     registerPlugin(BackgroundAutonomyPlugin.class);
+    registerPlugin(MessageCapsulePlugin.class);
     try {
       registerPlugin(Class.forName("com.yanping.qidao.YisleHonorPushPlugin").asSubclass(Plugin.class));
     } catch (ClassNotFoundException ignored) {

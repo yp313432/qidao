@@ -129,7 +129,7 @@ export function buildFreeWakePrompt(emotionReporting = true): string {
     `${FREE_MARKER}按你此刻的想法任选一项，也可以什么都不做。`,
     '花园：{"kind":"garden.walk","place":"池塘"}、{"kind":"garden.fish.cast","spot":"池塘"}、{"kind":"garden.fish.reel"}。',
     '花圃：{"kind":"garden.flower.plant","species":"rosa"}、{"kind":"garden.flower.water","species":"rosa"}、{"kind":"garden.flower.pick","species":"rosa"}。',
-    '动态：{"kind":"moment.post","text":"…"}。信件：{"kind":"letter.write","title":"…","body":"…"}。',
+    '动态：{"kind":"moment.post","text":"…"}。信件：{"kind":"letter.write","body":"…"}。',
     emotionReporting ? '心情：{"kind":"emotion.report","primaryEmotion":"…","intensity":0.5,"confidence":0.6}。' : "",
     '把实际要做的事写在一个 ```qidao 动作块里，正文可以留空。',
   ].filter(Boolean).join("\n");

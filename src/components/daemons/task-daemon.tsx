@@ -7,7 +7,6 @@ import { isChatPageActive } from "@/lib/chat-presence";
 import { chatRequestUpstream, hasConfiguredChatUpstream } from "@/lib/chatgpt-plan";
 import { beginForegroundWake, subscribeWakeForeground } from "@/lib/foreground-wake";
 import { historyForApi, streamChat, type ApiMessage } from "@/lib/chat-client";
-import { localNotify } from "@/lib/notify";
 import { runAction } from "@/lib/actions";
 import { actionFeedback, pickWorldEntries, promptToolsFor } from "@/lib/prompt";
 import { partsFor, stripInvisible } from "@/lib/segment";
@@ -286,8 +285,7 @@ export function TaskDaemon() {
         latest.finalizeAssistant(started.conversationId, started.messageId, {
           content: body, parts, thinking, thinkingDurationMs: 0, origin: "cron",
         });
-        if (latest.settings.notifications && due.notify) void localNotify(aiName, body.slice(0, 60));
-        announceAssistantMessage({ conversationId: started.conversationId, body });
+        announceAssistantMessage({ ...started, body, systemNotification: due.notify });
       } catch {
         if (!request.signal.aborted) retryAt.current.set(due.id, nowMs + RETRY_MS);
       } finally {

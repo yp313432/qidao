@@ -58,7 +58,7 @@ export function parseToolArgs(raw: string): ToolArgsParse {
   }
 }
 
-/** Recover only unambiguous legacy envelopes around tool.call; preserve its inner MCP arguments. */
+/** 取出中转套在参数对象外的 MCP 调用内容。 */
 export function routedToolArgs(kind: string, args: Record<string, unknown>): Record<string, unknown> {
   if (kind !== "tool.call" || "server" in args || "tool" in args || Object.keys(args).length !== 1) return args;
   for (const key of ["arguments", "parameters", "args"]) {

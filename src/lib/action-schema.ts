@@ -24,9 +24,10 @@ export type ActionFieldType = "string" | "number" | "boolean" | "string[]" | "ob
 
 export type ActionFieldDef = {
   readonly name: string;
+  readonly label: string;
   readonly type: ActionFieldType;
   readonly required: boolean;
-  /** 值域或兼容写法的说明；会作为 tools 里的 `description`。 */
+  /** 格式、取值、默认行为等需要补充的内容。 */
   readonly note?: string;
 };
 
@@ -37,16 +38,18 @@ export type ActionFieldDef = {
  */
 const MOOD_FIELD = {
   name: "mood",
+  label: "心情",
   type: "string",
   required: false,
-  note: "当时的心情，两三个字（例：平静、有点得意、想你）",
+  note: "简短心情，记录到花园踪迹。",
 } as const;
 
 const SAY_FIELD = {
   name: "say",
+  label: "想说的话",
   type: "string",
   required: false,
-  note: "顺着这件事想说的一句短话，会写进踪跡（别长）",
+  note: "简短留言，记录到花园踪迹。",
 } as const;
 
 
@@ -89,6 +92,8 @@ export type ActionGroup = (typeof ACTION_GROUPS)[number];
 export type ActionDef = {
   readonly kind: AppAction["kind"];
   readonly group: ActionGroup;
+  readonly title: string;
+  readonly detail?: string;
   readonly summary: string;
   readonly fields: readonly ActionFieldDef[];
 };
@@ -100,174 +105,201 @@ export const ACTION_SCHEMA = [
   {
     kind: "navigate",
     group: "界面",
+    title: "打开应用内页面",
     summary: "切换到 App 里的某个页面",
-    fields: [{ name: "path", type: "string", required: true, note: "形如 /play、/me" }],
+    fields: [{ name: "path", label: "页面路径", type: "string", required: true, note: "Yisle 内部页面路径，如 /play。" }],
   },
   {
     kind: "media.play",
     group: "媒体",
+    title: "播放音乐",
     summary: "开始播放音乐",
     fields: [],
   },
   {
     kind: "media.pause",
     group: "媒体",
+    title: "暂停音乐",
     summary: "暂停音乐",
     fields: [],
   },
   {
     kind: "media.next",
     group: "媒体",
+    title: "播放下一首",
     summary: "切到下一首",
     fields: [],
   },
   {
     kind: "media.prev",
     group: "媒体",
+    title: "播放上一首",
     summary: "切到上一首",
     fields: [],
   },
   {
     kind: "media.volume",
     group: "媒体",
+    title: "调整音乐音量",
     summary: "把音量调到指定比例",
-    fields: [{ name: "value", type: "number", required: true, note: "0~1 的小数" }],
+    fields: [{ name: "value", label: "音量比例", type: "number", required: true, note: "0–1 的小数，例如 0.5 表示 50%。" }],
   },
   {
     kind: "media.seek",
     group: "媒体",
+    title: "调整播放进度",
     summary: "跳到歌曲的指定秒数",
-    fields: [{ name: "seconds", type: "number", required: true }],
+    fields: [{ name: "seconds", label: "目标秒数", type: "number", required: true, note: "从歌曲开头起算的秒数。" }],
   },
   {
     kind: "media.playTrack",
     group: "媒体",
+    title: "播放音乐库里的指定歌曲",
     summary: "按歌名从音乐库放一首",
-    fields: [{ name: "query", type: "string", required: true }],
+    fields: [{ name: "query", label: "歌名", type: "string", required: true }],
   },
   {
     kind: "media.playEmbed",
     group: "媒体",
+    title: "播放已添加的外链音乐",
     summary: "播用户加过的外链音乐",
-    fields: [{ name: "query", type: "string", required: false, note: "歌名或平台，省略就取第一条" }],
+    fields: [{ name: "query", label: "歌名或平台", type: "string", required: false, note: "按歌名或平台查找，留空取第一条已添加外链。" }],
   },
   {
     kind: "appearance.theme",
     group: "界面",
+    title: "切换主题",
     summary: "换一个主题",
-    fields: [{ name: "theme", type: "string", required: true, note: "主题 id" }],
+    fields: [{ name: "theme", label: "主题 ID", type: "string", required: true }],
   },
   {
     kind: "appearance.font",
     group: "界面",
+    title: "更换正文字体",
     summary: "换正文字体",
-    fields: [{ name: "font", type: "string", required: true, note: "字体 id" }],
+    fields: [{ name: "font", label: "字体 ID", type: "string", required: true }],
   },
   {
     kind: "appearance.textColor",
     group: "界面",
+    title: "设置文字颜色",
     summary: "自定义正文文字颜色",
-    fields: [{ name: "color", type: "string", required: true, note: "CSS 颜色值" }],
+    fields: [{ name: "color", label: "颜色值", type: "string", required: true, note: "CSS 颜色值，如 #333333。" }],
   },
   {
     kind: "ui.highlight",
     group: "界面",
+    title: "高亮页面文字",
     summary: "高亮页面上的一段文字",
-    fields: [{ name: "text", type: "string", required: true }],
+    fields: [{ name: "text", label: "目标文字", type: "string", required: true }],
   },
   {
     kind: "ui.scroll",
     group: "界面",
+    title: "滚动到指定文字",
     summary: "滚动到页面上的一段文字",
-    fields: [{ name: "text", type: "string", required: true }],
+    fields: [{ name: "text", label: "目标文字", type: "string", required: true }],
   },
   {
     kind: "ui.panel",
     group: "界面",
+    title: "打开面板",
     summary: "打开歌词或对话列表面板",
-    fields: [{ name: "panel", type: "string", required: true, note: "lyrics 或对话列表" }],
+    fields: [{ name: "panel", label: "面板类型", type: "string", required: true, note: "lyrics（歌词）或 chat_drawer（对话列表）。" }],
   },
   {
     kind: "ui.model",
     group: "界面",
+    title: "切换聊天模型",
     summary: "切换使用的模型",
-    fields: [{ name: "model", type: "string", required: true, note: "模型 id" }],
+    fields: [{ name: "model", label: "模型 ID", type: "string", required: true }],
   },
   {
     kind: "ui.style",
     group: "界面",
+    title: "切换回复风格",
     summary: "切换回复风格",
-    fields: [{ name: "style", type: "string", required: true, note: "风格 id" }],
+    fields: [{ name: "style", label: "风格 ID", type: "string", required: true }],
   },
   {
     kind: "ui.toggle",
     group: "界面",
+    title: "开关界面功能",
     summary: "开关某个界面功能",
     fields: [
-      { name: "feature", type: "string", required: true, note: "功能 id（见 types.ts 的 FeatureId）" },
-      { name: "on", type: "boolean", required: true },
+      { name: "feature", label: "功能 ID", type: "string", required: true, note: "thinking、saveThinking、voice、quotaAlert、notifications 或 diaryReminder。" },
+      { name: "on", label: "是否开启", type: "boolean", required: true },
     ],
   },
   {
     kind: "chat.rename",
     group: "聊天",
+    title: "给当前对话改名",
     summary: "给当前对话改名",
-    fields: [{ name: "title", type: "string", required: true }],
+    fields: [{ name: "title", label: "新标题", type: "string", required: true }],
   },
   {
     kind: "chat.pin",
     group: "聊天",
+    title: "置顶当前对话",
     summary: "把当前对话置顶",
     fields: [],
   },
   {
     kind: "docs.write",
     group: "聊天",
+    title: "新建文档",
     summary: "新建一篇文档",
     fields: [
-      { name: "title", type: "string", required: true },
-      { name: "content", type: "string", required: true },
+      { name: "title", label: "标题", type: "string", required: true },
+      { name: "content", label: "正文", type: "string", required: true },
     ],
   },
   {
     kind: "docs.archive",
     group: "聊天",
+    title: "把当前对话存为文档",
     summary: "把当前对话存成文档",
-    fields: [{ name: "title", type: "string", required: false, note: "省略就用对话标题" }],
+    fields: [{ name: "title", label: "文档标题", type: "string", required: false, note: "省略就用对话标题" }],
   },
   {
     kind: "learn.addCard",
     group: "学习",
+    title: "添加生词卡",
     summary: "往生词本加一个词",
     fields: [
-      { name: "word", type: "string", required: true },
-      { name: "meaning", type: "string", required: true },
-      { name: "phonetic", type: "string", required: false },
-      { name: "pos", type: "string", required: false, note: "词性" },
-      { name: "example", type: "string", required: false },
-      { name: "exampleZh", type: "string", required: false, note: "例句翻译" },
+      { name: "word", label: "单词", type: "string", required: true },
+      { name: "meaning", label: "释义", type: "string", required: true },
+      { name: "phonetic", label: "音标", type: "string", required: false },
+      { name: "pos", label: "词性", type: "string", required: false },
+      { name: "example", label: "例句", type: "string", required: false },
+      { name: "exampleZh", label: "例句译文", type: "string", required: false },
     ],
   },
   {
     kind: "reminder.add",
     group: "提醒",
+    title: "添加提醒或闹钟",
+    detail: "填日期时为一次性提醒，日期留空时按每日安排。",
     summary: "设一个提醒或闹钟",
     fields: [
-      { name: "text", type: "string", required: true },
-      { name: "time", type: "string", required: false, note: "HH:MM" },
-      { name: "ring", type: "boolean", required: false, note: "true = 响铃（Android 上交给手机时钟）" },
-      { name: "date", type: "string", required: false, note: "YYYY-MM-DD，只这一次；不写就每天" },
+      { name: "text", label: "提醒内容", type: "string", required: true },
+      { name: "time", label: "时间", type: "string", required: false, note: "HH:MM" },
+      { name: "ring", label: "是否响铃", type: "boolean", required: false, note: "开启后响铃，安卓会尝试交给手机时钟。" },
+      { name: "date", label: "日期", type: "string", required: false, note: "YYYY-MM-DD。" },
     ],
   },
   {
     kind: "cron.add",
     group: "提醒",
+    title: "新建定时主动任务",
+    detail: "到点生成主动消息，有结果时才发通知。",
     summary: "定一个会主动开口的任务",
     fields: [
-      { name: "prompt", type: "string", required: true, note: "到点让他说什么" },
-      { name: "time", type: "string", required: false, note: "每天几点 HH:MM" },
-      { name: "at", type: "string", required: false, note: "只做一次的时间" },
-      { name: "notify", type: "boolean", required: false, note: "关掉 App 时用通知兜底" },
+      { name: "prompt", label: "任务内容", type: "string", required: true },
+      { name: "time", label: "每日时间", type: "string", required: false, note: "每日时间填 HH:MM。" },
+      { name: "at", label: "一次性时间", type: "string", required: false, note: "一次性时间，填含日期的完整时间。" },
+      { name: "notify", label: "是否通知", type: "boolean", required: false, note: "是否通知，默认开启。" },
     ],
   },
   /**
@@ -279,72 +311,78 @@ export const ACTION_SCHEMA = [
   {
     kind: "cron.update",
     group: "提醒",
+    title: "修改定时主动任务",
+    detail: "已有一次性时间时，调度优先使用它。",
     summary: "改一个定时任务（他按时主动开口那种）",
     fields: [
-      { name: "query", type: "string", required: true, note: "内容片段，用来找到那一条" },
-      { name: "prompt", type: "string", required: false, note: "改成让他说什么" },
-      { name: "time", type: "string", required: false, note: "每天几点 HH:MM" },
-      { name: "at", type: "string", required: false, note: "改成只做一次的时间" },
-      { name: "notify", type: "boolean", required: false },
+      { name: "query", label: "任务内容片段", type: "string", required: true, note: "内容片段，用来找到那一条" },
+      { name: "prompt", label: "新任务内容", type: "string", required: false },
+      { name: "time", label: "新每日时间", type: "string", required: false, note: "每日时间填 HH:MM。" },
+      { name: "at", label: "新一次性时间", type: "string", required: false, note: "一次性时间，填含日期的完整时间。" },
+      { name: "notify", label: "是否通知", type: "boolean", required: false },
     ],
   },
   {
     kind: "cron.remove",
     group: "提醒",
+    title: "删除定时主动任务",
     summary: "删掉一个定时任务",
-    fields: [{ name: "query", type: "string", required: true, note: "内容片段" }],
+    fields: [{ name: "query", label: "任务内容片段", type: "string", required: true, note: "内容片段" }],
   },
   {
     kind: "emotion.report",
     group: "自我",
+    title: "记录自己的情绪",
+    detail: "每次回复最多记录一次。",
     summary: "上报一笔情绪，整次回复最多一次（工具回执后不重复）",
     fields: [
       {
         name: "primaryEmotion",
+        label: "主情绪",
         type: "string",
         required: true,
         note: "主情绪：**自由概括 1~5 个字**（如「被看穿的心慌」「踏实」）；超过 5 字会被截断，不会被驳回",
       },
       {
         name: "group",
+        label: "情绪组",
         type: "string",
         required: true,
         note: "10 组之一（**必填**）：bright 明亮 / calm 平静 / low 低落 / angry 生气 / uneasy 不安 / close 亲近 / flutter 心动 / jealous 吃醋 / restrained 克制 / curious 好奇与表达",
       },
       {
         name: "secondaryEmotions",
+        label: "次情绪",
         type: "string[]",
         required: false,
         note: "次情绪 0~2 个，也是自由词（各截 5 字，如 羞 / 慌）",
       },
-      { name: "intensity", type: "number", required: false, note: "强度 0~1" },
-      { name: "confidence", type: "number", required: false, note: "置信度 0~1（跟强度分开看）" },
+      { name: "intensity", label: "强度", type: "number", required: false, note: "强度 0~1" },
+      { name: "confidence", label: "置信度", type: "number", required: false, note: "置信度 0~1（跟强度分开看）" },
       {
         name: "dimensions",
+        label: "情绪维度",
         type: "object",
         required: false,
         note: "六个维度 0~1，稀疏：attraction 吸引 / longing 渴望 / shyness 羞涩 / restraint 克制 / warmth 温度 / unease 不安",
       },
       {
         name: "suggestedMode",
+        label: "互动档位",
         type: "string",
         required: false,
         note: "档位：daily 日常 / affectionate 亲昵 / flirtatious 暧昧 / intense 浓烈",
       },
       {
-        name: "category",
-        type: "string",
-        required: false,
-        note: "旧字段，现在由 group 推导（传了也不看）",
-      },
-      {
         name: "evidence",
+        label: "情绪依据",
         type: "object",
         required: false,
         note: "依据，最多 1 条（纠结时 2 条）：[{quote 引起波动的那一句，≤40 字}] 或 [{summary 自己写的摘要，≤20 字}]；不许引整段对话",
       },
       {
         name: "memoryQuery",
+        label: "关联记忆检索",
         type: "object",
         required: false,
         note: "{emotion: 用哪个词去记忆里找（一般就用主情绪）, topic?: 话题}",
@@ -354,66 +392,76 @@ export const ACTION_SCHEMA = [
   {
     kind: "sticker.send",
     group: "自我",
+    title: "发表情包",
+    detail: "一次回复最多发表情一次。",
     summary: "发一张表情包，整次回复最多一次（工具回执后不重复）",
     fields: [
       {
         name: "feel",
+        label: "表情分组",
         type: "string",
         required: false,
-        note: "{feel?: 想表达的分组名（用户在「工具 → 表情」里自己分好的，例如「无语」「抱抱」）。不填或对不上就全库随机；用 sticker.groups 可以现问一份分组清单}",
+        note: "填表情分组名，留空或未匹配时随机选。",
       },
     ],
   },
   {
     kind: "sticker.groups",
     group: "自我",
+    title: "查看表情分组",
     summary: "看一眼表情库里有哪些分组（只读）",
     fields: [],
   },
   {
     kind: "view.list",
     group: "自我",
+    title: "查看本地条目清单",
     summary:
       "列出一类东西（只读，不改任何数据）。what 只能填：cron=定时任务 · diary=日记 · letter=信 · moment=动态 · reminder=提醒 · todo=待办 · memory=记忆 · date=重要日子 · chat=会话",
-    fields: [{ name: "what", type: "string", required: true }],
+    fields: [{ name: "what", label: "条目类型", type: "string", required: true }],
   },
   {
     kind: "memory.add",
     group: "记忆",
+    title: "添加记忆",
     summary: "记住一件事（他以后能想起来）",
     fields: [
-      { name: "note", type: "string", required: true },
-      { name: "tags", type: "string[]", required: false, note: "他以后可能用的别的说法" },
+      { name: "note", label: "记忆内容", type: "string", required: true },
+      { name: "tags", label: "标签", type: "string[]", required: false },
     ],
   },
   {
     kind: "persona.set",
     group: "自我",
+    title: "修改 AI 名字或人设",
     summary: "改自己的名字或人设",
     fields: [
-      { name: "name", type: "string", required: false },
-      { name: "persona", type: "string", required: false, note: "最多 400 字" },
+      { name: "name", label: "新名字", type: "string", required: false },
+      { name: "persona", label: "新人设", type: "string", required: false, note: "最多 400 字" },
     ],
   },
   {
     kind: "play.truth",
     group: "玩",
+    title: "抽一个真心话问题",
     summary: "抽一个真心话问题",
     fields: [],
   },
   {
     kind: "play.recordResult",
     group: "玩",
+    title: "记录游戏战绩",
     summary: "记一笔棋局战绩",
-    fields: [{ name: "result", type: "string", required: true, note: "只能 win / loss / draw" }],
+    fields: [{ name: "result", label: "胜负结果", type: "string", required: true, note: "只能 win / loss / draw" }],
   },
   {
     kind: "garden.gomoku.play",
     group: "玩",
+    title: "五子棋落子",
     summary: "在花园棋桌上落一子（你自己下）",
     fields: [
-      { name: "x", type: "number", required: true, note: "第几列，1~15（A~O）" },
-      { name: "y", type: "number", required: true, note: "第几行，1~15，从上往下" },
+      { name: "x", label: "列号", type: "number", required: true, note: "第几列，1~15（A~O）" },
+      { name: "y", label: "行号", type: "number", required: true, note: "第几行，1~15，从上往下" },
       MOOD_FIELD,
       SAY_FIELD,
     ],
@@ -421,6 +469,7 @@ export const ACTION_SCHEMA = [
   {
     kind: "garden.gomoku.pass",
     group: "玩",
+    title: "五子棋让对方落子",
     summary: "这一手让给他（你自己不下）",
     fields: [
       MOOD_FIELD,
@@ -430,6 +479,7 @@ export const ACTION_SCHEMA = [
   {
     kind: "garden.gomoku.new",
     group: "玩",
+    title: "新开一局五子棋",
     summary: "把棋收起来，开新的一局",
     fields: [
       MOOD_FIELD,
@@ -439,8 +489,9 @@ export const ACTION_SCHEMA = [
   {
     kind: "garden.fish.cast",
     group: "玩",
+    title: "抛竿",
     summary: "在池塘抛一竿",
-    fields: [{ name: "spot", type: "string", required: false, note: "抛到哪儿，随口说一句" },
+    fields: [{ name: "spot", label: "落点", type: "string", required: false },
       MOOD_FIELD,
       SAY_FIELD,
     ],
@@ -448,6 +499,7 @@ export const ACTION_SCHEMA = [
   {
     kind: "garden.fish.reel",
     group: "玩",
+    title: "收竿",
     summary: "收线（收早了空手，拖太久鱼跑）",
     fields: [
       MOOD_FIELD,
@@ -457,16 +509,19 @@ export const ACTION_SCHEMA = [
   {
     kind: "garden.tarot.draw",
     group: "玩",
+    title: "抽塔罗牌",
     summary: "在棋桌摆塔罗，洗完牌跳去牌桌",
     fields: [
       {
         name: "question",
+        label: "问题原话",
         type: "string",
         required: false,
         note: "用户想问的那句话（照抄他自己说的，别改写成模板句）",
       },
       {
         name: "spread",
+        label: "牌阵",
         type: "string",
         required: false,
         note: "one = 单张；three = 三张（过去/现在/未来，默认）",
@@ -478,8 +533,9 @@ export const ACTION_SCHEMA = [
   {
     kind: "garden.flower.plant",
     group: "玩",
+    title: "种花",
     summary: "在花圃种下一株花",
-    fields: [{ name: "species", type: "string", required: true, note: "rosa / giglio / ortensia / margherita / lavanda / glicine" },
+    fields: [{ name: "species", label: "花种 ID", type: "string", required: true, note: "rosa / giglio / ortensia / margherita / lavanda / glicine" },
       MOOD_FIELD,
       SAY_FIELD,
     ],
@@ -487,8 +543,9 @@ export const ACTION_SCHEMA = [
   {
     kind: "garden.flower.water",
     group: "玩",
+    title: "给花浇水",
     summary: "给花圃里的花浇水",
-    fields: [{ name: "species", type: "string", required: true, note: "要浇的那一株，用上面的花名 id" },
+    fields: [{ name: "species", label: "花种 ID", type: "string", required: true },
       MOOD_FIELD,
       SAY_FIELD,
     ],
@@ -496,8 +553,9 @@ export const ACTION_SCHEMA = [
   {
     kind: "garden.flower.feed",
     group: "玩",
+    title: "给花施肥",
     summary: "给花施肥",
-    fields: [{ name: "species", type: "string", required: true, note: "要施肥的那一株" },
+    fields: [{ name: "species", label: "花种 ID", type: "string", required: true },
       MOOD_FIELD,
       SAY_FIELD,
     ],
@@ -505,10 +563,12 @@ export const ACTION_SCHEMA = [
   {
     kind: "garden.flower.pick",
     group: "玩",
+    title: "剪花",
+    detail: "剪下已开放的花并存入背包。",
     summary: "剪一枝开好的花，收进背包",
     fields: [
-      { name: "species", type: "string", required: true, note: "要剪的那一株（必须是开着的）" },
-      { name: "note", type: "string", required: false, note: "剪的时候说的那句话，会跟着这枝花存进背包" },
+      { name: "species", label: "花种 ID", type: "string", required: true },
+      { name: "note", label: "附花留言", type: "string", required: false, note: "留言和剪下的花一起保存。" },
       MOOD_FIELD,
       SAY_FIELD,
     ],
@@ -516,10 +576,11 @@ export const ACTION_SCHEMA = [
   {
     kind: "garden.flower.gift",
     group: "玩",
+    title: "送花",
     summary: "送一枝花给她（会弹收花动画）",
     fields: [
-      { name: "species", type: "string", required: true, note: "送哪一种花" },
-      { name: "note", type: "string", required: true, note: "附的一句话，必填 —— 送花不能光送花" },
+      { name: "species", label: "花种 ID", type: "string", required: true },
+      { name: "note", label: "附花留言", type: "string", required: true },
       MOOD_FIELD,
       SAY_FIELD,
     ],
@@ -527,10 +588,12 @@ export const ACTION_SCHEMA = [
   {
     kind: "garden.walk",
     group: "玩",
+    title: "在花园散步",
     summary: "在花园里走到某个地方",
     fields: [
       {
         name: "place",
+        label: "目的地",
         type: "string",
         required: false,
         note: "喷泉前 / 长椅 / 棋桌旁 / 池塘边 / 花圃边 / 小屋门口 / 拱廊下 / 石板路口",
@@ -542,6 +605,7 @@ export const ACTION_SCHEMA = [
   {
     kind: "garden.cesta.look",
     group: "玩",
+    title: "查看钓鱼竹篮",
     summary: "看看竹篮里有什么（池塘边带回来的）",
     fields: [
       MOOD_FIELD,
@@ -551,84 +615,100 @@ export const ACTION_SCHEMA = [
   {
     kind: "learn.openReading",
     group: "学习",
+    title: "打开阅读材料",
     summary: "打开一篇阅读材料",
-    fields: [{ name: "index", type: "number", required: false, note: "第几篇，省略就按默认" }],
+    fields: [{ name: "index", label: "材料序号", type: "number", required: false, note: "从 0 编号，默认第一篇。" }],
   },
   {
     kind: "learn.speak",
     group: "学习",
+    title: "朗读学习内容",
     summary: "朗读一段学习内容",
-    fields: [{ name: "text", type: "string", required: true }],
+    fields: [{ name: "text", label: "朗读内容", type: "string", required: true }],
   },
   {
     kind: "learn.removeCard",
     group: "学习",
+    title: "移出生词",
     summary: "把词移出生词本",
-    fields: [{ name: "word", type: "string", required: true }],
+    fields: [{ name: "word", label: "单词", type: "string", required: true }],
   },
   {
     kind: "media.speak",
     group: "媒体",
+    title: "朗读文字",
     summary: "朗读一段文字",
-    fields: [{ name: "text", type: "string", required: true }],
+    fields: [{ name: "text", label: "朗读内容", type: "string", required: true }],
   },
   {
     kind: "ambience.play",
     group: "媒体",
+    title: "切换氛围音",
+    detail: "正在播放时会停止，未播放时会开始播放。",
     summary: "播放或停止氛围音",
-    fields: [{ name: "index", type: "number", required: false, note: "第几首，省略就用 0" }],
+    fields: [{ name: "index", label: "音轨序号", type: "number", required: false, note: "音轨从 0 编号，默认 0。" }],
   },
   {
     kind: "media.import",
     group: "媒体",
+    title: "从网址导入音乐",
     summary: "从网址导入一首音乐",
     fields: [
-      { name: "url", type: "string", required: true, note: "http(s) 开头" },
-      { name: "name", type: "string", required: false },
+      { name: "url", label: "音乐网址", type: "string", required: true, note: "http(s) 开头" },
+      { name: "name", label: "歌曲名称", type: "string", required: false },
     ],
   },
   {
     kind: "chat.delete",
     group: "聊天",
+    title: "删除当前对话",
+    detail: "删除当前对话及其思考链。",
     summary: "删掉当前对话",
     fields: [],
   },
   {
     kind: "docs.delete",
     group: "聊天",
+    title: "按标题删除文档",
     summary: "删掉一篇文档",
-    fields: [{ name: "title", type: "string", required: true, note: "要完全对上标题" }],
+    fields: [{ name: "title", label: "文档标题", type: "string", required: true, note: "要完全对上标题" }],
   },
   {
     kind: "diary.deleteLast",
     group: "记录",
+    title: "删除最新日记",
     summary: "删掉最近一条日记",
     fields: [],
   },
   {
     kind: "media.clear",
     group: "媒体",
+    title: "清空音乐库",
     summary: "清空整个音乐库",
     fields: [],
   },
   {
     kind: "data.reset",
     group: "数据",
+    title: "清空全部数据",
     summary: "清空全部数据并恢复默认",
     fields: [],
   },
   {
     kind: "settings.setUpstream",
     group: "数据",
+    title: "修改模型上游设置",
+    detail: "此动作登记在注册表中，模型无权执行。",
     summary: "改上游地址或 API Key",
     fields: [
-      { name: "baseUrl", type: "string", required: false, note: "只留提示词里的名字；执行层读不到" },
-      { name: "apiKey", type: "string", required: false, note: "只留提示词里的名字；执行层读不到" },
+      { name: "baseUrl", label: "上游地址", type: "string", required: false, note: "只留提示词里的名字；执行层读不到" },
+      { name: "apiKey", label: "API 密钥", type: "string", required: false, note: "只留提示词里的名字；执行层读不到" },
     ],
   },
   {
     kind: "moment.post",
     group: "记录",
+    title: "发布动态",
     summary: "发一条动态",
     fields: [
       /**
@@ -636,84 +716,86 @@ export const ACTION_SCHEMA = [
        * 用户定了"心情标签删掉"，新动态不再带心情 —— 所以字段一起撤了。
        * （情绪照旧走 `emotion.report`，那条通道没动。）
        */
-      { name: "text", type: "string", required: true, note: "一句短感受（进朋友圈）" },
+      { name: "text", label: "动态正文", type: "string", required: true },
     ],
   },
   {
     kind: "moment.comment",
     group: "记录",
+    title: "评论动态",
     summary: "在一条动态下面评论",
     fields: [
-      { name: "text", type: "string", required: true },
+      { name: "text", label: "评论正文", type: "string", required: true },
       {
         name: "momentId",
+        label: "动态 ID",
         type: "string",
         required: false,
-        note: "不写 = 最新一条；要用「此刻的情况」里那份动态清单的 id",
+        note: "留空取最新一条动态。",
       },
     ],
   },
   {
     kind: "moment.like",
     group: "记录",
+    title: "给动态点赞",
+    detail: "只给用户发布的动态点赞。",
     summary: "给一条动态点赞",
     fields: [
       {
         name: "momentId",
+        label: "动态 ID",
         type: "string",
         required: false,
-        note: "不写 = 最新一条；**只能给用户发的动态点赞**（自己的不用点）",
+        note: "留空取最新一条动态。",
       },
     ],
   },
   {
     kind: "letter.write",
     group: "记录",
+    title: "写信",
     summary: "写一封没拆的信",
     fields: [
-      { name: "title", type: "string", required: true },
-      { name: "body", type: "string", required: true },
-      /**
-       * 兼容写法（2026-10 用户实测"第一次没写成功、第二次才成功"）：
-       * 模型会把正文塞进这几个字段名里的任意一个 —— 执行处全都认
-       * （见 `actions.ts` 的 letter.write）。列出来是为了跟执行处对齐。
-       */
-      { name: "text", type: "string", required: false, note: "兼容写法：正文塞进 text 也认" },
-      { name: "content", type: "string", required: false, note: "兼容写法：正文塞进 content 也认" },
-      { name: "message", type: "string", required: false, note: "兼容写法：正文塞进 message 也认" },
-      { name: "note", type: "string", required: false, note: "兼容写法：正文塞进 note 也认" },
+      { name: "title", label: "信件标题", type: "string", required: false, note: "留空时取正文首行，最长 18 字后加省略号。" },
+      { name: "body", label: "信件正文", type: "string", required: true },
     ],
   },
   {
     kind: "date.add",
     group: "记录",
+    title: "添加重要日子",
+    detail: "日期无法解析时按今天记录。",
     summary: "记一个重要的日子",
     fields: [
-      { name: "title", type: "string", required: true },
-      { name: "at", type: "string", required: true, note: "YYYY-MM-DD，不合法就当今天" },
-      { name: "yearly", type: "boolean", required: false, note: "默认 true" },
-      { name: "note", type: "string", required: false },
+      { name: "title", label: "日子名称", type: "string", required: true },
+      { name: "at", label: "日期", type: "string", required: true, note: "YYYY-MM-DD。" },
+      { name: "yearly", label: "每年重复", type: "boolean", required: false, note: "默认每年重复。" },
+      { name: "note", label: "备注", type: "string", required: false },
     ],
   },
   {
     kind: "todo.add",
     group: "记录",
+    title: "添加待办",
     summary: "记一件待办",
-    fields: [{ name: "text", type: "string", required: true }],
+    fields: [{ name: "text", label: "待办内容", type: "string", required: true }],
   },
   {
     kind: "diary.add",
     group: "记录",
+    title: "写日记",
     summary: "写一条日记",
-    fields: [{ name: "body", type: "string", required: true }],
+    fields: [{ name: "body", label: "日记正文", type: "string", required: true }],
   },
   {
     kind: "diary.update",
     group: "记录",
+    title: "修改日记",
     summary: "改一条你写过的日记",
     fields: [
-      { name: "query", type: "string", required: true, note: "内容片段" },
-      { name: "body", type: "string", required: true, note: "改成什么" },
+      { name: "query", label: "原正文片段", type: "string", required: true, note: "用原正文查找。" },
+      { name: "body", label: "新正文", type: "string", required: true },
     ],
   },
   /**
@@ -726,148 +808,176 @@ export const ACTION_SCHEMA = [
   {
     kind: "diary.read",
     group: "记录",
-    summary: "读回自己写过的日记",
+    title: "查找日记",
+    detail: "返回日记摘录。",
+    summary: "按关键词查找日记摘录",
     fields: [
-      { name: "limit", type: "number", required: false, note: "读几篇，默认 5，最多 30" },
-      { name: "query", type: "string", required: false, note: "只想找提到某个词的（可选）" },
+      { name: "limit", label: "返回条数", type: "number", required: false, note: "默认 10 条，范围 1–30。" },
+      { name: "query", label: "正文关键词", type: "string", required: false },
     ],
   },
   {
     kind: "moment.read",
     group: "记录",
-    summary: "读回动态（含评论）",
+    title: "查找动态",
+    detail: "返回动态摘录和赞评数。",
+    summary: "查找动态摘录及赞评数",
     fields: [
-      { name: "limit", type: "number", required: false, note: "读几条，默认 5，最多 30" },
-      { name: "query", type: "string", required: false, note: "只想找提到某个词的（可选）" },
+      { name: "limit", label: "返回条数", type: "number", required: false, note: "默认 10 条，范围 1–30。" },
+      { name: "query", label: "正文关键词", type: "string", required: false },
     ],
   },
   {
     kind: "letter.read",
     group: "记录",
-    summary: "读回写过的信",
+    title: "查找信件",
+    detail: "按标题或正文筛选，最多返回 15 封的摘录。",
+    summary: "按关键词查找信件摘录",
     fields: [
-      { name: "query", type: "string", required: false, note: "只想找提到某个词的（可选）" },
+      { name: "query", label: "标题或正文关键词", type: "string", required: false },
     ],
   },
   {
     kind: "diary.remove",
     group: "记录",
+    title: "按内容删除日记",
     summary: "删一条日记（按内容片段找）",
-    fields: [{ name: "query", type: "string", required: true, note: "内容片段" }],
+    fields: [{ name: "query", label: "原正文片段", type: "string", required: true }],
   },
   {
     kind: "chat.new",
     group: "聊天",
+    title: "新建对话",
     summary: "新建一个对话",
     fields: [],
   },
   {
     kind: "memory.update",
     group: "记忆",
+    title: "修改记忆",
+    detail: "新内容和新标签至少填一项。",
     summary: "改一条已有的记忆",
     fields: [
-      { name: "query", type: "string", required: true, note: "内容片段，用来找那一条" },
-      { name: "note", type: "string", required: false, note: "新的说法" },
-      { name: "tags", type: "string[]", required: false },
+      { name: "query", label: "原内容或标签片段", type: "string", required: true, note: "内容片段，用来找那一条" },
+      { name: "note", label: "新内容", type: "string", required: false },
+      { name: "tags", label: "新标签", type: "string[]", required: false },
     ],
   },
   {
     kind: "memory.remove",
     group: "记忆",
+    title: "删除记忆",
     summary: "删掉一条记忆",
-    fields: [{ name: "query", type: "string", required: true, note: "内容片段" }],
+    fields: [{ name: "query", label: "原内容或标签片段", type: "string", required: true, note: "内容片段" }],
   },
   {
     kind: "reminder.update",
     group: "提醒",
+    title: "修改提醒",
+    detail: "修改 App 内提醒，系统时钟接管的闹钟由系统管理。",
     summary: "改一个提醒或闹钟",
     fields: [
-      { name: "query", type: "string", required: true, note: "内容片段" },
-      { name: "text", type: "string", required: false },
-      { name: "time", type: "string", required: false, note: "HH:MM" },
-      { name: "ring", type: "boolean", required: false },
+      { name: "query", label: "提醒内容片段", type: "string", required: true, note: "内容片段" },
+      { name: "text", label: "新提醒内容", type: "string", required: false },
+      { name: "time", label: "新时间", type: "string", required: false, note: "HH:MM" },
+      { name: "ring", label: "是否响铃", type: "boolean", required: false },
     ],
   },
   {
     kind: "reminder.remove",
     group: "提醒",
+    title: "删除提醒",
+    detail: "系统时钟接管的闹钟需要在系统时钟中关闭。",
     summary: "删掉一个提醒或闹钟",
-    fields: [{ name: "query", type: "string", required: true, note: "内容片段" }],
+    fields: [{ name: "query", label: "提醒内容片段", type: "string", required: true }],
   },
   {
     kind: "reminder.done",
     group: "提醒",
+    title: "完成提醒",
+    detail: "用于 App 内提醒。",
     summary: "把提醒标记为完成",
-    fields: [{ name: "query", type: "string", required: true, note: "内容片段" }],
+    fields: [{ name: "query", label: "提醒内容片段", type: "string", required: true }],
   },
   {
     kind: "todo.done",
     group: "记录",
-    summary: "把待办勾掉",
-    fields: [{ name: "query", type: "string", required: true, note: "内容片段" }],
+    title: "完成待办",
+    summary: "把一条待办标记为完成",
+    fields: [{ name: "query", label: "待办内容片段", type: "string", required: true }],
   },
   {
     kind: "todo.remove",
     group: "记录",
+    title: "删除待办",
     summary: "删掉一件待办",
-    fields: [{ name: "query", type: "string", required: true, note: "内容片段" }],
+    fields: [{ name: "query", label: "待办内容片段", type: "string", required: true }],
   },
   {
     kind: "date.remove",
     group: "记录",
+    title: "删除重要日子",
     summary: "删掉一个日子",
-    fields: [{ name: "query", type: "string", required: true, note: "内容片段" }],
+    fields: [{ name: "query", label: "日子名称片段", type: "string", required: true }],
   },
   {
     kind: "moment.remove",
     group: "记录",
+    title: "删除动态",
     summary: "删掉一条动态",
-    fields: [{ name: "query", type: "string", required: false, note: "不写 = 最近一条" }],
+    fields: [{ name: "query", label: "正文片段", type: "string", required: false, note: "不写 = 最近一条" }],
   },
   {
     kind: "letter.remove",
     group: "记录",
+    title: "删除信件",
     summary: "删掉一封信",
-    fields: [{ name: "query", type: "string", required: false, note: "不写 = 最近一封" }],
+    fields: [{ name: "query", label: "标题或正文片段", type: "string", required: false, note: "不写 = 最近一封" }],
   },
   {
     kind: "letter.update",
     group: "记录",
+    title: "修改信件",
+    detail: "新标题和新正文至少填一项。",
     summary: "改一封信的标题或正文",
     fields: [
-      { name: "query", type: "string", required: true, note: "内容片段（标题或正文）" },
-      { name: "title", type: "string", required: false },
-      { name: "body", type: "string", required: false },
+      { name: "query", label: "原标题或正文片段", type: "string", required: true, note: "内容片段（标题或正文）" },
+      { name: "title", label: "新标题", type: "string", required: false },
+      { name: "body", label: "新正文", type: "string", required: false },
     ],
   },
   {
     kind: "tool.search",
     group: "工具",
-    summary: "检索本地外部工具说明，不执行",
+    title: "查找工具和参数",
+    summary: "查看工具目录或搜索调用参数",
     fields: [
-      { name: "query", type: "string", required: true, note: "能力、服务名、工具名；读取参数节点时用结果的完整 id" },
-      { name: "limit", type: "number", required: false, note: "返回条数，1~3，默认 2" },
-      { name: "schemaPath", type: "string", required: false, note: "大型参数说明的 JSON Pointer，按上次结果继续读" },
-      { name: "offset", type: "number", required: false, note: "大型参数说明的子节点分页起点，默认 0" },
+      { name: "query", label: "搜索词", type: "string", required: true, note: "能力、服务名、工具名；读取参数节点时用结果的完整 id" },
+      { name: "limit", label: "返回条数", type: "number", required: false, note: "搜索结果条数，1~8，默认 6；前 2 条带参数" },
+      { name: "schemaPath", label: "参数节点路径", type: "string", required: false, note: "大型参数说明的 JSON Pointer，按上次结果继续读" },
+      { name: "offset", label: "分页起点", type: "number", required: false, note: "从 nextOffset 继续；搜索时翻结果，按完整 id 查询时翻参数节点" },
     ],
   },
   {
     kind: "tool.call",
     group: "工具",
+    title: "调用 MCP 工具",
     summary: "调用一个外部 MCP 工具",
     fields: [
-      { name: "server", type: "string", required: true, note: "MCP 服务器名" },
-      { name: "tool", type: "string", required: true, note: "工具名，要跟清单里一模一样" },
-      { name: "args", type: "object", required: false, note: "那个工具自己的参数对象" },
+      { name: "server", label: "服务器名称", type: "string", required: true },
+      { name: "tool", label: "工具名称", type: "string", required: true, note: "使用 MCP 服务返回的完整工具名。" },
+      { name: "args", label: "工具参数", type: "object", required: false, note: "那个工具自己的参数对象" },
     ],
   },
   {
     kind: "http.call",
     group: "工具",
+    title: "调用自配 HTTP 接口",
+    detail: "只传接口允许修改的参数。",
     summary: "调用自己配的 HTTP 工具",
     fields: [
-      { name: "tool", type: "string", required: true, note: "工具名，要跟清单里一模一样" },
-      { name: "args", type: "object", required: false, note: "只传他配好、允许改的那几个参数" },
+      { name: "tool", label: "接口名称", type: "string", required: true },
+      { name: "args", label: "接口参数", type: "object", required: false, note: "只传他配好、允许改的那几个参数" },
     ],
   },
   /**
@@ -880,22 +990,24 @@ export const ACTION_SCHEMA = [
   {
     kind: "web.search",
     group: "工具",
+    title: "搜索网页",
     summary: "去网上搜一下（返回几条标题、链接、摘要）",
     fields: [
       {
         name: "query",
+        label: "搜索词",
         type: "string",
         required: true,
-        note: "搜索词。想查什么就写什么，跟他在搜索引擎里打的一样",
       },
     ],
   },
   {
     kind: "web.fetch",
     group: "工具",
+    title: "读取网页正文",
     summary: "读一个网页的正文（纯文本）",
     fields: [
-      { name: "url", type: "string", required: true, note: "要读的完整网址，http(s) 开头" },
+      { name: "url", label: "网页网址", type: "string", required: true, note: "要读的完整网址，http(s) 开头" },
     ],
   },
   /**
@@ -907,57 +1019,66 @@ export const ACTION_SCHEMA = [
   {
     kind: "sense.time",
     group: "感知",
+    title: "当前时间",
     summary: "看一眼现在几点、今天周几",
     fields: [],
   },
   {
     kind: "sense.device",
     group: "感知",
+    title: "电量与网络",
     summary: "看一眼电量、充电与网络",
     fields: [],
   },
   {
     kind: "sense.place",
     group: "感知",
+    title: "位置与天气",
     summary: "看一眼我在哪、外面天气",
     fields: [
       {
         name: "fresh",
+        label: "是否刷新",
         type: "boolean",
         required: false,
         // 给 AI 看的说明（原生 function calling 时这些字**直接进请求**）
-        note: "填 true 就是「现在立刻真查一次」，不要缓存。他说「刷新一下」「现在在哪」「实时」时填；平时别填（缓存够用，也省服务额度）。",
+        note: "true 立即重新查询，留空可用缓存。",
       },
     ],
   },
   {
     kind: "sense.notifications",
     group: "感知",
+    title: "最近通知",
     summary: "看一眼最近几条通知",
     fields: [],
   },
   {
     kind: "sense.foreground",
     group: "感知",
+    title: "前台应用",
     summary: "看一眼当前前台是哪个 App",
     fields: [],
   },
   {
     kind: "sense.usage",
     group: "感知",
-    summary: "看一眼今天每个 App 用了多久",
+    title: "各应用使用时间",
+    summary: "查看今天或近 7 天各应用用时",
     fields: [
       {
         name: "days",
+        label: "查看范围",
         type: "number",
         required: false,
-        note: "填 1 是今天（默认，从 0 点起算）、填 7 是最近 7 天；他说「这一周」「最近几天」才填 7，平时别填。",
+        note: "1 为今天，7 为最近 7 天，默认今天。",
       },
     ],
   },
   {
     kind: "sense.screen",
     group: "感知",
+    title: "屏幕状态",
     summary: "看一眼屏幕亮着没、锁没锁",
     fields: [],
   },
@@ -966,56 +1087,68 @@ export const ACTION_SCHEMA = [
   {
     kind: "device.listApps",
     group: "动手",
+    title: "已安装应用",
     summary: "看看这台手机上装了哪些能打开的 App",
     fields: [],
   },
   {
     kind: "device.openApp",
     group: "动手",
+    title: "打开手机应用",
+    detail: "调起指定应用，由应用决定打开的页面。",
     summary: "替他打开某个 App（等于点了下桌面图标，进去之后做什么还得他自己来）",
-    fields: [{ name: "app", type: "string", required: true, note: "App 名字或包名，可以只写一部分" }],
+    fields: [{ name: "app", label: "应用名称或包名", type: "string", required: true, note: "App 名字或包名，可以只写一部分" }],
   },
   {
     kind: "device.share",
     group: "动手",
+    title: "打开系统分享面板",
+    detail: "打开系统分享面板，由用户选择接收方。",
     summary: "把一段文字或链接调起系统分享面板发出去",
     fields: [
-      { name: "text", type: "string", required: true, note: "要分享的内容" },
-      { name: "title", type: "string", required: false, note: "分享面板上的标题" },
+      { name: "text", label: "分享内容", type: "string", required: true },
+      { name: "title", label: "分享标题", type: "string", required: false },
     ],
   },
   {
     kind: "device.clipboardRead",
     group: "动手",
+    title: "读取剪贴板",
+    detail: "安卓在前台才可读取。",
     summary: "读一下他刚复制到剪贴板的东西（安卓 10 起只能在前台读）",
     fields: [],
   },
   {
     kind: "device.clipboardWrite",
     group: "动手",
+    title: "复制到剪贴板",
     summary: "把一段文字放进剪贴板，让他自己去粘",
-    fields: [{ name: "text", type: "string", required: true }],
+    fields: [{ name: "text", label: "复制内容", type: "string", required: true }],
   },
   {
     kind: "device.openMap",
     group: "动手",
+    title: "打开地图",
+    detail: "填写地点名称，或同时提供纬度和经度。",
     summary: "打开地图看某个地方（有坐标给坐标，只有地名也可以）",
     fields: [
-      { name: "place", type: "string", required: false, note: "地名，例如 静安寺" },
-      { name: "lat", type: "number", required: false, note: "纬度，和 lng 一起给更准" },
-      { name: "lng", type: "number", required: false },
+      { name: "place", label: "地点名称", type: "string", required: false },
+      { name: "lat", label: "纬度", type: "number", required: false },
+      { name: "lng", label: "经度", type: "number", required: false },
     ],
   },
   {
     kind: "device.addCalendar",
     group: "动手",
+    title: "打开日历新建页",
+    detail: "安卓打开日历新建页，保存由用户确认。",
     summary: "往日历里加一条日程（打开系统新建日程页填好，他按保存才真的写进去）",
     fields: [
-      { name: "title", type: "string", required: true },
-      { name: "begin", type: "string", required: false, note: "ISO 8601，例如 2026-11-08T07:30:00；不填就是现在" },
-      { name: "end", type: "string", required: false, note: "ISO 8601；不填就跟 begin 一样" },
-      { name: "location", type: "string", required: false },
-      { name: "notes", type: "string", required: false },
+      { name: "title", label: "日程标题", type: "string", required: true },
+      { name: "begin", label: "开始时间", type: "string", required: false, note: "ISO 8601，例如 2026-11-08T07:30:00；不填就是现在" },
+      { name: "end", label: "结束时间", type: "string", required: false, note: "ISO 8601；不填就跟 begin 一样" },
+      { name: "location", label: "地点", type: "string", required: false },
+      { name: "notes", label: "备注", type: "string", required: false },
     ],
   },
 ] as const satisfies readonly ActionDef[];
@@ -1052,6 +1185,7 @@ export function kindOfToolName(name: string): AppAction["kind"] | null {
 export type ActionToolParam = {
   type: "string" | "number" | "boolean" | "array" | "object";
   items?: { type: "string" };
+  title?: string;
   description?: string;
 };
 
@@ -1082,11 +1216,11 @@ function fieldToParam(field: ActionFieldDef): ActionToolParam {
   return field.note ? { type: field.type, description: field.note } : { type: field.type };
 }
 
-function parametersOf(action: ActionDef): ActionToolParameters {
+export function actionParameters(action: ActionDef, withLabels = false): ActionToolParameters {
   const properties: Record<string, ActionToolParam> = {};
   const required: string[] = [];
   for (const field of action.fields) {
-    properties[field.name] = fieldToParam(field);
+    properties[field.name] = { ...fieldToParam(field), ...(withLabels ? { title: field.label } : {}) };
     if (field.required) required.push(field.name);
   }
   return required.length > 0
@@ -1094,19 +1228,21 @@ function parametersOf(action: ActionDef): ActionToolParameters {
     : { type: "object", properties };
 }
 
+function toActionTool(action: ActionDef): ActionTool {
+  const title = `${action.title}（${action.kind}）`;
+  return { type: "function", function: {
+    name: actionToolName(action.kind),
+    description: action.detail ? `${title}。${action.detail}` : title,
+    parameters: actionParameters(action),
+  } };
+}
+
 /**
  * 给 OpenAI 兼容的 `tools` 参数用的定义（一个动作一个 function）。
  * `kind` 与 function name 的对应关系见 `ACTION_TOOL_NAMES`。
  */
 export function actionTools(): ActionTool[] {
-  return ACTION_SCHEMA.map((action) => ({
-    type: "function",
-    function: {
-      name: actionToolName(action.kind),
-      description: `${action.summary}（${action.kind}）`,
-      parameters: parametersOf(action),
-    },
-  }));
+  return ACTION_SCHEMA.map(toActionTool);
 }
 
 /**
@@ -1128,14 +1264,7 @@ export const ACTION_GROUP_OF: Record<string, ActionGroup> = Object.fromEntries(
  */
 export function actionToolsFor(kinds: readonly string[]): ActionTool[] {
   const want = new Set(kinds);
-  return ACTION_SCHEMA.filter((a) => want.has(a.kind)).map((action) => ({
-    type: "function" as const,
-    function: {
-      name: actionToolName(action.kind),
-      description: `${action.summary}（${action.kind}）`,
-      parameters: parametersOf(action),
-    },
-  }));
+  return ACTION_SCHEMA.filter((action) => want.has(action.kind)).map(toActionTool);
 }
 
 function fieldsText(fields: readonly ActionFieldDef[]): string {

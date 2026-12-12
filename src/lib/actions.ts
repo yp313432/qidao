@@ -80,7 +80,7 @@ function player() {
 /** 真正干活的那个（下面 `runAction` 负责包一层记踪跡）。 */
 async function runActionInner(action: AppAction, ctx: ActionContext): Promise<string> {
   /**
-   * 模型偶尔会把字段漏写、写错名（比如给「写信」用了「动态」的 text 字段）。
+   * 模型偶尔会漏填字段或传入错误类型。
    * 直接 .trim() 会当场抛错，把整条动作链弄崩 —— 所以统一从这里取值。
    */
   const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -912,23 +912,11 @@ const stamp = (t: number): string =>
     }
 
     case "letter.write": {
-      /**
-       * 模型偶尔会把正文写成 text / content / message（跟「发动态」混了字段名）—— 都兼容。
-       * 2026-10 用户实测："第一次没写成功，第二次才成功" —— 那次是**正文一个都没给**
-       * （`body` 空 → 直接返回"信得有内容"）。所以错误里把可用字段名说清楚，他下一轮就会补。
-       */
-      const asText = (v: unknown) => (typeof v === "string" ? v : "");
-      const body = (
-        str(action.body) ||
-        asText((action as { text?: unknown }).text) ||
-        asText((action as { content?: unknown }).content) ||
-        asText((action as { message?: unknown }).message) ||
-        asText((action as { note?: unknown }).note)
-      ).trim();
+      const body = str(action.body).trim();
       if (!body) {
-        return '信没写成：**正文是空的**。正文要放在 body（或 text）里，例如 {"kind":"letter.write","title":"…","body":"…"}。';
+        return '写信失败：请在 body 中填写正文，例如 {"kind":"letter.write","body":"…"}。';
       }
-      /** 标题没给就**拿正文第一句**当标题（比固定叫"给你的信"像样） */
+      // 省略标题时取正文首行。
       const firstLine = body.split(/\n/)[0]?.trim() ?? "";
       const autoTitle = firstLine.length > 18 ? `${firstLine.slice(0, 18)}…` : firstLine;
       const title = str(action.title).trim() || autoTitle || "给你的信";
@@ -1139,7 +1127,7 @@ ${lines.join("\n")}`;
       const q = str((action as { query?: unknown }).query).trim();
       const list = useApp.getState().todos.filter((t) => !t.done);
       const hit = findByText(list, q, (t) => t.text);
-      if (!hit) return `没找到跟「${q}」对得上的待办`;
+      if (!hit) return `没找到跟「${q}」对得上的未完成待办`;
       useApp.getState().toggleTodo(hit.id);
       return `标记完成：${hit.text}`;
     }
