@@ -1136,7 +1136,15 @@
 }
 
 .k-chat-composer textarea {
+  field-sizing: content;
+  max-height: 140px;
   overscroll-behavior: contain;
+}
+
+/* 表情盘位于输入框的同一层玻璃上，沿用输入框已经取样的背景。 */
+.k-chat-composer .sticker-sheet[data-shares-composer-glass] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* 输入区消化自己的手势，长草稿仍可在 textarea 内滚动。 */
