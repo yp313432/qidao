@@ -1,5 +1,5 @@
 import { BookHeart, Mail, NotebookPen } from "lucide-react";
-import { GlassDirectoryEntry } from "@/components/play/glass-directory-entry";
+import { GlassDirectory, GlassDirectoryEntry } from "@/components/play/glass-directory-entry";
 import { SceneBackdrop } from "@/components/shell/background-layer";
 import { PlayHeader } from "@/components/views/play-header";
 import { useApp } from "@/lib/store";
@@ -45,7 +45,7 @@ export function SpaceView() {
           写下来的都留在这里。
         </p>
 
-        <ul className="mt-4 space-y-2.5">
+        <GlassDirectory>
           <GlassDirectoryEntry
             to="/play/space/moments"
             title="动态"
@@ -64,7 +64,7 @@ export function SpaceView() {
             hint={letters.length > 0 ? `共 ${letters.length} 封` : "他写给你的信"}
             icon={Mail}
           />
-        </ul>
+        </GlassDirectory>
 
         <p className="directory-caption mt-10 text-center text-[10px] tracking-[0.28em] text-subtle uppercase">
           One thing at a time

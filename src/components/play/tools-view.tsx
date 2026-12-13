@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { AlarmClock, CalendarHeart, ChevronRight, ListChecks, RotateCcw, Timer, type LucideIcon } from "lucide-react";
-import { GlassDirectoryEntry } from "@/components/play/glass-directory-entry";
+import { GlassDirectory, GlassDirectoryEntry } from "@/components/play/glass-directory-entry";
 import { SceneBackdrop } from "@/components/shell/background-layer";
 import { PlayHeader } from "@/components/views/play-header";
 import { countdown, sortDates } from "@/lib/days";
@@ -106,11 +106,11 @@ export function ToolsView() {
             <span key={turn} className="year-turn-leaf" aria-hidden="true" data-motion-replay={turn > 0 ? "" : undefined} />
           </div>
         ) : (
-          <ul className="mt-4 space-y-2.5">
+          <GlassDirectory>
             {[calendar, ...entries].map(({ to, title, desc, icon }) => (
               <GlassDirectoryEntry key={to} to={to} title={title} hint={desc} icon={icon} />
             ))}
-          </ul>
+          </GlassDirectory>
         )}
 
         {!solid && (
