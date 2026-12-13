@@ -34,7 +34,6 @@ export function BackgroundLayer() {
   return (
     <div
       key="liquid"
-      data-backdrop="home"
       className="liquid-canvas pointer-events-none fixed inset-0 z-0 overflow-hidden"
       aria-hidden="true"
     >
@@ -70,7 +69,6 @@ export function SceneBackdrop({ scene }: { scene: "music" | "diary" }) {
   if (isSolid(settings) || !image) return null;
   return (
     <div
-      data-backdrop={scene}
       className={`pointer-events-none fixed inset-0 -z-10 overflow-hidden ${framing?.fit === "contain" ? "liquid-canvas" : ""}`}
       aria-hidden="true"
     >
