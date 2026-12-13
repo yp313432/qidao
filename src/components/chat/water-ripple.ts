@@ -1,4 +1,5 @@
 import { splashMotionEnabled } from "@/lib/splash-gate";
+import { createWaterSurface, type WaterPoint as Position } from "./water-surface";
 
 type Drop = {
   x: number;
@@ -16,8 +17,6 @@ type Drop = {
 };
 
 type Point = { clientX: number; clientY: number };
-
-type Position = { x: number; y: number };
 
 type WakeSegment = {
   from: Position;
@@ -79,7 +78,7 @@ function sampleWave(
   sample.light = (lightFace ** 2 - shadowFace ** 2 * 0.68) * amplitude;
 }
 
-export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) {
+export function attachWaterRipple(canvas: HTMLCanvasElement, surfaceCanvas: HTMLCanvasElement, host: HTMLElement) {
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return;
   const context = ctx;
@@ -92,6 +91,9 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
   let frame: ImageData | undefined;
   let background: Uint8ClampedArray | undefined;
   let animation = 0;
+  let surface: ReturnType<typeof createWaterSurface>;
+  let triedSurface = false;
+  let activeUntil = 0;
   let previousBounds: Bounds | undefined;
   let pixels: Uint32Array | undefined;
   let width = 0;
@@ -347,17 +349,29 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
     for (let index = wake.length - 1; index >= 0; index--) {
       if (now - wake[index].end >= wakeDuration * 1000) wake.splice(index, 1);
     }
-    if ((!drops.length && !wake.length) || document.hidden || !canvas.isConnected) {
+    if ((!drops.length && !wake.length) || !canAnimate() || !canvas.isConnected) {
       drops.length = 0;
       wake.length = 0;
+      activeUntil = 0;
       canvas.hidden = true;
+      surfaceCanvas.hidden = true;
+      surface?.reset();
       return;
     }
     if (!sizeObserver) measure();
     if (!width || !height) {
       canvas.hidden = true;
+      surfaceCanvas.hidden = true;
       return;
     }
+    const fade = Math.max(0, Math.min(1, (activeUntil - now) / 300));
+    if (prepareSurface()?.paint(now, fade)) {
+      canvas.hidden = true;
+      surfaceCanvas.hidden = false;
+      animation = requestAnimationFrame(draw);
+      return;
+    }
+    surfaceCanvas.hidden = true;
     const scale = prepareAtSize();
     if (!frame || !background || !pixels) return;
     canvas.hidden = false;
@@ -392,6 +406,20 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
     return scale;
   }
 
+  function prepareSurface() {
+    try {
+      if (!triedSurface) {
+        triedSurface = true;
+        surface = createWaterSurface(surfaceCanvas);
+      }
+      if (surface?.resize(width, height, artwork)) return surface;
+    } catch {
+      // A renderer or texture upload that fails leaves the separate Canvas fallback available.
+    }
+    surface?.dispose();
+    surface = undefined;
+  }
+
   function cancelWarmup() {
     if (!warmup) return;
     if (usesIdleCallback) window.cancelIdleCallback(warmup);
@@ -412,7 +440,7 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
     if (warmup || animation || !width || !height || !canAnimate()) return;
     const prepare = () => {
       warmup = 0;
-      if (!animation && width && height && canAnimate()) prepareAtSize();
+      if (!animation && width && height && canAnimate() && !prepareSurface()) prepareAtSize();
     };
     warmup = usesIdleCallback ? window.requestIdleCallback(prepare, { timeout: 600 }) : window.setTimeout(prepare, 100);
   }
@@ -438,13 +466,17 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
     if (!canAnimate()) return;
     const bounds = host.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
-    const { x, y } = normalize(point, bounds);
+    const position = normalize(point, bounds);
+    const { x, y } = position;
     if (x < 0 || x > 1 || y < 0 || y > 1) return;
     if (drops.length === maxDrops) drops.shift();
+    const now = performance.now();
+    activeUntil = Math.max(activeUntil, now + tapDuration * 1000 - 68);
+    if (width && height) prepareSurface()?.tap(position, now);
     drops.push({
       x,
       y,
-      start: performance.now() - 68,
+      start: now - 68,
       profile: new Float32Array(maxTapReach + 2),
       light: new Float32Array(maxTapReach + 2),
       angle: x * 9 + y * 4,
@@ -469,11 +501,11 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
     if (!gesture || gesture.id !== id) return;
     const distance = Math.hypot(point.clientX - gesture.from.clientX,
       point.clientY - gesture.from.clientY);
-    if (distance < (gesture.dragging ? (flush ? 1 : 17) : 10)) return;
+    if (distance < (gesture.dragging ? (flush ? 1 : surface ? 8 : 17) : 10)) return;
     const wasDragging = gesture.dragging;
     gesture.dragging = true;
     const now = performance.now() - 32;
-    if (wasDragging && !flush && now - gesture.last < 30 && distance < 36) return;
+    if (wasDragging && !flush && now - gesture.last < (surface ? 13 : 30) && distance < 36) return;
     const from = gesture.from;
     const start = wasDragging ? Math.max(gesture.last, now - 120) : now - Math.min(80, distance * 1.2);
     gesture.from = point;
@@ -482,7 +514,11 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
     const bounds = host.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
     if (wake.length === maxWakeSegments) wake.shift();
-    wake.push({ from: normalize(from, bounds), to: normalize(point, bounds), start, end: now });
+    const fromPosition = normalize(from, bounds);
+    const toPosition = normalize(point, bounds);
+    activeUntil = Math.max(activeUntil, now + wakeDuration * 1000);
+    if (width && height) prepareSurface()?.trail(fromPosition, toPosition);
+    wake.push({ from: fromPosition, to: toPosition, start, end: now });
     show();
   }
 
@@ -577,6 +613,8 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, host: HTMLElement) 
     artwork.removeEventListener("load", scheduleWarmup);
     cancelWarmup();
     cancelAnimationFrame(animation);
+    surface?.dispose();
     canvas.hidden = true;
+    surfaceCanvas.hidden = true;
   };
 }
