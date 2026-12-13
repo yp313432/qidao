@@ -1503,7 +1503,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                             <div
                               className={cn(
                                 "fixed inset-0 z-[80] flex items-center justify-center p-6",
-                                liquid ? "lq-dialog-scrim [--lq-dialog-scrim-opacity:0.28] backdrop-blur-sm" : "bg-fg/45",
+                                liquid ? "k-chat-pop-scrim" : "bg-fg/45",
                               )}
                               onPointerDownCapture={() => { suppressPressClick.current = false; }}
                               onClickCapture={(event) => {
@@ -1519,7 +1519,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                                   "glass-menu w-full max-w-[16rem] rounded-3xl border border-line p-2 shadow-xl",
                                   /* 纸世界 Step3 补：长按菜单换纸卡壳（用户点名适配） */
                                   solidPaper && "paper-card",
-                                  liquid && "lq-dialog",
+                                  liquid && "lq-dialog k-chat-pop-surface",
                                 )}
                                 data-contrast={liquid ? undefined : ""}
                                 role="dialog" aria-label={msgMenu.error ? "上游报错操作" : "消息操作"}
@@ -1665,7 +1665,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
           <div
             className={cn(
               "fixed inset-0 z-[80] flex items-center justify-center p-6",
-              liquid ? "lq-dialog-scrim backdrop-blur-sm" : "bg-fg/45",
+              liquid ? "k-chat-pop-scrim" : "bg-fg/45",
             )}
             onClick={() => setRowMenu(null)}
           >
@@ -1674,7 +1674,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                 "glass-menu w-full max-w-[16rem] overflow-hidden rounded-3xl border border-line p-1.5 text-[13px] shadow-xl",
                 /* 纸世界 Step3 补：纯色材质下弹层全面纸化（用户 m00405） */
                 solidPaper && "paper-card",
-                liquid && "lq-dialog",
+                liquid && "lq-dialog k-chat-pop-surface",
               )}
               data-contrast=""
               onClick={(e) => e.stopPropagation()}
@@ -1720,7 +1720,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
           <div
             className={cn(
               "fixed inset-0 z-[80] flex items-center justify-center p-6",
-              liquid ? "lq-dialog-scrim backdrop-blur-sm" : "bg-fg/45",
+              liquid ? "k-chat-pop-scrim" : "bg-fg/45",
             )}
             onClick={() => setRenameFor(null)}
           >
@@ -1729,7 +1729,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                 "glass-menu w-full max-w-sm rounded-3xl border border-line p-4 shadow-xl",
                 /* 纸世界 Step3 补：纯色材质下弹层全面纸化（用户 m00405） */
                 solidPaper && "paper-card",
-                liquid && "lq-dialog",
+                liquid && "lq-dialog k-chat-pop-surface",
               )}
               data-contrast=""
               onClick={(e) => e.stopPropagation()}
@@ -1751,8 +1751,8 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                 </button>
                 <button
                   type="button"
-                  className="rounded-full bg-fg px-4 py-1.5 text-[12px]"
-                  style={{ color: "var(--aster-on-fg, #f7f2ea)" }}
+                  className={liquid ? "k-btn k-btn--primary" : "rounded-full bg-fg px-4 py-1.5 text-[12px]"}
+                  style={liquid ? undefined : { color: "var(--aster-on-fg, #f7f2ea)" }}
                   onClick={() => {
                     const name = renameFor.text.trim();
                     if (name) useApp.getState().renameChat(renameFor.id, name);

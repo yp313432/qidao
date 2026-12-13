@@ -13,8 +13,8 @@ export function SourcesSheet({ sources, focusedUrl, onClose }: { sources: WebSou
   const liquid = materialOf(settings) === "liquid";
   return <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
     <Dialog.Portal>
-      <Dialog.Overlay className={cn("k-source-scrim", liquid && "lq-dialog-scrim")} />
-      <Dialog.Content data-contrast="" className={cn("k-source-sheet", isSolid(settings) && "paper-sheet", liquid && "lq-dialog lq-dialog--sheet")}
+      <Dialog.Overlay className={cn("k-source-scrim", liquid && "k-chat-pop-scrim")} />
+      <Dialog.Content data-contrast="" className={cn("k-source-sheet", isSolid(settings) && "paper-sheet", liquid && "lq-dialog lq-dialog--sheet k-chat-pop-surface")}
         onOpenAutoFocus={(event) => {
           if (!focusedRef.current) return;
           event.preventDefault(); focusedRef.current.focus({ preventScroll: true });

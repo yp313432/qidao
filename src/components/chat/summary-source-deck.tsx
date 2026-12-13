@@ -1,16 +1,22 @@
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useDismissable } from "@/lib/dismiss-stack";
 import { useApp } from "@/lib/store";
+import { inStoryWindow, storyWindowName } from "@/lib/story";
 import { summaryBlockRefs, verifiedSummaryQuote } from "@/lib/summary-blocks";
+import { summaryEntries } from "@/lib/summary-library";
 
 type SourceCard = {
   id: string;
-  label: string;
+  title: string;
   text?: string;
   quote?: string;
+  window?: string;
+  date?: Date;
 };
+
+const sourceDate = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" });
 
 export function SummarySourceDeck({
   ids,
@@ -30,25 +36,39 @@ export function SummarySourceDeck({
 
   const cards = useMemo(() => {
     const refs = new Map(summaryBlockRefs(conversations).map((ref) => [ref.id, ref]));
+    const entries = new Map(summaryEntries(conversations).map((entry) => [entry.id, entry]));
+    const chats = new Map(conversations.map((chat) => [chat.id, chat]));
     return ids.map((id): SourceCard => {
       const ref = refs.get(id);
-      if (!ref) {
-        const memory = memories.find((item) => item.id === id && item.status === "active");
-        return {
-          id,
-          label: memory?.tags?.[0] || "旧聊",
-          text: memory?.content.trim().slice(0, 180),
-        };
-      }
-      const source = conversations.find((item) => item.id === ref.conversationId);
+      const entry = entries.get(ref?.summaryId ?? id);
+      const memory = ref || entry ? undefined : memories.find((item) => item.id === id && item.status === "active");
+      const source = entry ? chats.get(entry.conversationId) : undefined;
+      const storyId = source?.storyId;
+      const window = storyId
+        ? storyWindowName(conversations.filter((chat) => inStoryWindow(chat, storyId, source.storyWindow?.id)))
+        : source?.title.trim();
+      const updatedAt = entry?.summary.updatedAt ?? memory?.updatedAt;
+      const date = typeof updatedAt === "number" ? new Date(updatedAt) : undefined;
       return {
         id,
-        label: ref.tags[0] || ref.conversationTitle || "旧聊",
-        text: ref.text,
-        quote: verifiedSummaryQuote(ref, source)?.quote,
+        title: entry?.summary.title?.trim() || "旧摘要",
+        text: ref?.text ?? entry?.summary.text ?? memory?.content.trim().slice(0, 180),
+        quote: ref ? verifiedSummaryQuote(ref, source)?.quote : undefined,
+        window,
+        date: date && Number.isFinite(date.getTime()) ? date : undefined,
       };
     });
   }, [conversations, ids, memories]);
+
+  const fitTrack = useCallback((card: HTMLElement | null) => {
+    const rail = card?.parentElement;
+    if (!rail || !card) return;
+    const fit = () => rail.style.setProperty("--active-ticket-height", `${card.offsetHeight}px`);
+    const observer = new ResizeObserver(fit);
+    observer.observe(card);
+    fit();
+    return () => observer.disconnect();
+  }, []);
 
   function goTo(index: number) {
     const rail = track.current;
@@ -93,9 +113,14 @@ export function SummarySourceDeck({
             goTo(active + (event.key === "ArrowRight" ? 1 : -1));
           }}
         >
-          <Dialog.Title ref={title} tabIndex={-1} className="k-source-deck__title">
-            摘要来源
-          </Dialog.Title>
+          <header className="k-source-deck__head">
+            <Dialog.Title ref={title} tabIndex={-1} className="k-source-deck__title">
+              摘要来源
+            </Dialog.Title>
+            <Dialog.Close className="k-btn k-btn--icon k-source-deck__close" aria-label="关闭摘要来源">
+              <X />
+            </Dialog.Close>
+          </header>
           <Dialog.Description className="sr-only">
             左右滑动或使用方向键切换来源。点空白处关闭。
           </Dialog.Description>
@@ -108,14 +133,22 @@ export function SummarySourceDeck({
             }}
           >
             {cards.map((card, index) => (
-              <article key={card.id} className="k-source-deck__card" data-active={index === active}>
-                <div className="k-source-deck__label">{card.label}</div>
+              <article key={card.id} ref={index === active ? fitTrack : undefined}
+                className="k-source-deck__card" data-active={index === active}
+                data-stub={card.window || card.date ? "" : undefined}>
+                <h3 className="k-source-deck__label">{card.title}</h3>
                 <div className="k-source-deck__excerpt" tabIndex={index === active ? 0 : -1}>
                   <p>{card.text ?? "这条来源的相关片段已不可用。"}</p>
                   {card.quote && card.quote !== card.text && (
                     <blockquote>「{card.quote}」</blockquote>
                   )}
                 </div>
+                {(card.window || card.date) && (
+                  <footer className="k-source-deck__stub">
+                    {card.window && <span>{card.window}</span>}
+                    {card.date && <time dateTime={card.date.toISOString()}>{sourceDate.format(card.date)}</time>}
+                  </footer>
+                )}
                 {index !== active && (
                   <button
                     type="button"

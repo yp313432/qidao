@@ -120,6 +120,11 @@
   --k-action-on-bg: var(--k-ctl-on-bg);
   --k-action-on-fg: var(--k-ctl-on-fg);
   --k-action-on-border: var(--k-switch-on-line);
+  --k-source-deck-scrim: var(--k-chat-pop-scrim);
+  --k-source-deck-card-fill: color-mix(in oklab, floralwhite 88%, transparent);
+  --k-source-deck-stub-fill: color-mix(in oklab, floralwhite 73%, transparent);
+  --k-source-deck-rim: color-mix(in oklab, white 85%, transparent);
+  --k-source-deck-filter: blur(8px);
   --k-ctl-off-bg: color-mix(in oklab, var(--aster-fg) 16%, transparent);
   --k-ctl-off-knob: #ffffff;
   --k-chip-bg: color-mix(in oklab, var(--aster-fg) 12%, transparent);

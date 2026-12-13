@@ -31,10 +31,10 @@ export function CopyMessageSheet({ message, onClose }: { message: CopyMessage; o
   }
   return <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
     <Dialog.Portal>
-      <Dialog.Overlay className={cn("k-copy-scrim", liquid && "lq-dialog-scrim")} />
+      <Dialog.Overlay className={cn("k-copy-scrim", liquid && "k-chat-pop-scrim")} />
       <Dialog.Content data-contrast="" className={cn(
         "k-copy-sheet",
-        isSolid(settings) && "paper-sheet", liquid && "lq-dialog lq-dialog--sheet lq-dialog--reading",
+        isSolid(settings) && "paper-sheet", liquid && "lq-dialog lq-dialog--sheet k-chat-pop-surface lq-dialog--reading",
       )}>
         <span aria-hidden="true" className="k-copy-sheet__handle" />
         <div className="flex items-center justify-between gap-3">

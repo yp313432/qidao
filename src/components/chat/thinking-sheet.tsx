@@ -188,7 +188,7 @@ export function ThinkingSheet({
       <button
         type="button"
         aria-label="关闭思考链"
-        className={cn("absolute inset-0 cursor-default", liquid ? "lq-dialog-scrim" : "bg-fg/25")}
+        className={cn("absolute inset-0 cursor-default", liquid ? "k-chat-pop-scrim" : "bg-fg/25")}
         onPointerDown={(e) => {
           startY.current = e.clientY;
         }}
@@ -202,7 +202,7 @@ export function ThinkingSheet({
           "relative flex max-h-[78vh] flex-col rounded-t-3xl border-t border-line bg-bg pb-[env(safe-area-inset-bottom)]",
           /* 纸世界 Step3 补：实底纸+墨顶线+纸影+衬线 */
           solidPaper && "paper-sheet",
-          liquid && "lq-dialog lq-dialog--sheet",
+          liquid && "lq-dialog lq-dialog--sheet k-chat-pop-surface",
         )}
         data-contrast={liquid ? undefined : true}
         style={{
