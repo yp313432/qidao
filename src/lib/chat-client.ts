@@ -16,6 +16,7 @@ import { looksLikeNetworkBlock, nativeHttp } from "./native-http";
 import type { ToolRoundResult, ToolRoundSend } from "./tool-loop";
 import { estimateTokens } from "./tokens";
 import { streamChatGptPlan } from "./chatgpt-plan.ts";
+import { historyMessageTokens } from "./history-fit.ts";
 
 export type ChatDelta = {
   thinking?: string;
@@ -154,6 +155,7 @@ export type ChatRequest = {
   assembledMessages?: ApiMessage[];
 
   chatGptPlanModel?: string;
+  historyBudget?: number;
   recentSummary?: string;
   chatFiles?: boolean;
   customBaseUrl?: string;
@@ -798,6 +800,8 @@ export function makeServerRound(req: ChatRequest): ToolRoundSend {
 }
 
 export type HistoryOpts = {
+  /** 主聊天在系统开销确定后再计算历史空间。 */
+  deferFit?: boolean;
   /**
    * 这一轮的**整轮预算**（系统提示词 + 工具 + 历史都算在里面）。
    *
@@ -820,22 +824,6 @@ export type HistoryOpts = {
   summary?: { text: string; upToIndex: number };
 };
 
-function tokensOf(m: ApiMessage): number {
-  if (typeof m.content === "string") return estimateTokens(m.content) + estimateTokens(m.reasoning_content || "");
-  let n = estimateTokens(m.reasoning_content || "");
-  for (const p of m.content) {
-    if (p.type === "text") n += estimateTokens(p.text);
-    else n += 260; // 一张图粗估
-  }
-  return n;
-}
-
-/** 切掉已经被摘要吸收的部分（摘要站在它原来的位置） */
-function droppedBySummary(messages: ApiMessage[], upToIndex: number | undefined): ApiMessage[] {
-  if (!upToIndex || upToIndex <= 0) return messages;
-  return messages.slice(upToIndex);
-}
-
 /**
  * 组装发给上游的历史。
  *
@@ -846,7 +834,7 @@ function droppedBySummary(messages: ApiMessage[], upToIndex: number | undefined)
  * 「更早的对话摘要」放在最前面（那些原文已经不再发了）。
  */
 export function historyForApi(messages: ChatMessage[], opts: HistoryOpts = {}): ApiMessage[] {
-  const built: ApiMessage[] = messages
+  const built: ApiMessage[] = messages.slice(Math.max(0, opts.summary?.upToIndex ?? 0))
     .filter((m) => m.content.trim() || m.role === "user" || m.storyWritings?.length)
     .map((m) => {
       const notes = m.storyWritings?.map((note) =>
@@ -886,7 +874,7 @@ export function historyForApi(messages: ChatMessage[], opts: HistoryOpts = {}): 
       };
     });
 
-  return fitApiHistory(droppedBySummary(built, opts.summary?.upToIndex), opts);
+  return opts.deferFit ? built : fitApiHistory(built, opts);
 }
 
 export function fitApiHistory(history: ApiMessage[], opts: HistoryOpts = {}): ApiMessage[] {
@@ -909,7 +897,7 @@ export function fitApiHistory(history: ApiMessage[], opts: HistoryOpts = {}): Ap
   for (let i = history.length - 1; i >= 0; i -= 1) {
     const item = history[i]!;
     const forced = history.length - i <= keep;
-    const t = tokensOf(item);
+    const t = historyMessageTokens(item);
     if (!forced && used + t > fitLimit) break;
     used += t;
     kept.unshift(item);

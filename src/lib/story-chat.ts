@@ -2,8 +2,8 @@ import { fitApiHistory, streamChat, type ApiMessage, type ChatDelta, type ChatRe
 import { chatModeSettings, modeHistoryOptions } from "@/lib/chat-mode-settings";
 import { chatRequestUpstream } from "@/lib/chatgpt-plan";
 import { modeOf } from "@/lib/awareness";
-import { pickWorldEntries, segmentRule } from "@/lib/prompt";
-import { mergeReportedUsage } from "@/lib/request-accounting";
+import { pickWorldEntries, segmentRule, withTurnContext } from "@/lib/prompt";
+import { measureRequest, mergeReportedUsage } from "@/lib/request-accounting";
 import { mergeReplyText } from "@/lib/reply-text";
 import { recallMemories } from "@/lib/recall";
 import { blockToRecallable, summaryBlockRefs } from "@/lib/summary-blocks";
@@ -11,7 +11,8 @@ import { storyContextFilter, storySummaryPassages } from "@/lib/story-context";
 import { inStoryWindow, storyCast, storyInstruction, storyPlayer, storyResponse, storyWorldEntries } from "@/lib/story";
 import { useApp } from "@/lib/store";
 import { maybeSummarize } from "@/lib/summarizer";
-import { estimateTokens } from "@/lib/tokens";
+import { estimateTokens, shortHash } from "@/lib/tokens";
+import { uid } from "@/lib/utils";
 import { readHandbook } from "@/lib/tool-manual";
 
 const handbookBlock = /^\x60{3}qidao[ \t]*\r?\n([\s\S]*?)(?:^\x60{3}[ \t]*$|$(?![\s\S]))/gm;
@@ -73,15 +74,18 @@ export async function runStoryTurn(input: {
     '问 Yisle 或剧本功能时，可用 qidao 围栏 {"kind":"tool.search","query":"要查的功能"} 读说明书，等结果后在本次回复继续。剧本动作沿用剧本格式。',
     mode.segmentReply !== false && segmentRule(),
     world.always.length && `【常驻世界书】\n${world.always.join("\n")}`,
-    world.hit.length && `【本轮提及的设定】\n${world.hit.join("\n")}`,
-    globalText && `【用户允许参考的日常偏好】只参考交互习惯，剧中身份和世界以剧本为准。\n${globalText}`,
-    memoryText && `【本剧本经历】\n${memoryText}`,
     input.continuation && `【${window?.start === "branch" && conversation?.chapter === 1 ? "分支前情" : "上一章"}】\n${input.continuation}`,
     summary && `【本章前情摘要】\n${summary}`,
   ].filter(Boolean).join("\n\n");
-  const systemTokens = estimateTokens(system);
+  const turnContext = [
+    world.hit.length && `【本轮提及的设定】\n${world.hit.join("\n")}`,
+    globalText && `【用户允许参考的日常偏好】只参考交互习惯，剧中身份和世界以剧本为准。\n${globalText}`,
+    memoryText && `【本剧本经历】\n${memoryText}`,
+  ].filter(Boolean).join("\n\n");
+  const suffix = turnContext ? `\n\n【本轮剧情参考资料】\n${turnContext}` : "";
+  const systemTokens = estimateTokens(system) + estimateTokens(suffix);
   const history = fitApiHistory(input.history, { ...modeHistoryOptions(settings, true), systemTokens });
-  const messages: ApiMessage[] = [{ role: "system", content: system }, ...history];
+  const messages: ApiMessage[] = [{ role: "system", content: system }, ...withTurnContext(history, suffix)];
   const request: ChatRequest = {
     model: state.model, name: player.name, aiName: cast.map((role) => role.name).join("、"), style: settings.replyStyle,
     ...chatRequestUpstream(settings), maxTokens: settings.maxTokens, effortOn: settings.effortProbeOk === true,
@@ -95,8 +99,19 @@ export async function runStoryTurn(input: {
   let lastFlush = 0;
   let beforeLookup = "";
   const inspected = new Set<string>();
+  const replyId = uid("replyrun");
+  let upstream = request.chatGptPlanModel !== undefined ? "ChatGPT 计划" : "内置上游";
+  try { if (request.customBaseUrl) upstream = new URL(request.customBaseUrl).host; } catch { upstream = "自定义上游"; }
   for (let round = 0; round < 3 && !input.signal.aborted; round++) {
     let reported: ChatDelta["usage"];
+    const entry = {
+      at: Date.now(), requestId: uid("request"), replyId, conversationId: input.conversationId,
+      requestIndex: round + 1, purpose: round ? "tool" as const : "chat" as const,
+      model: request.upstreamModel || request.model, upstream, promptHash: shortHash(system),
+      systemTokens: estimateTokens(system), tools: 0,
+      inputEstimate: measureRequest(messages, null, { perception: suffix }),
+    };
+    state.logRequest(entry);
     raw = "";
     await streamChat(request, (delta) => {
       if (delta.error) error = delta.error;
@@ -112,6 +127,7 @@ export async function runStoryTurn(input: {
       if (!input.signal.aborted) error = failure instanceof Error ? failure.message : "请求失败";
     });
     if (reported) {
+      state.logRequest({ ...entry, ...reported });
       const add = (a?: number, b?: number) => a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
       usage = { prompt: add(usage?.prompt, reported.prompt), completion: add(usage?.completion, reported.completion),
         cached: add(usage?.cached, reported.cached), total: add(usage?.total, reported.total) };
@@ -138,6 +154,6 @@ export async function runStoryTurn(input: {
   for (const memory of result.memories) {
     if (!include || include(memory)) app.addStoryMemory(story.id, memory, input.messageId, windowId);
   }
-  void maybeSummarize({ conversationId: input.conversationId,
+  void maybeSummarize({ conversationId: input.conversationId, replyId,
     systemTokens, toolTokens: 0 }).catch(() => {});
 }

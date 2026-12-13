@@ -2,6 +2,8 @@ import { listTracks } from "@/lib/data/media";
 import { kvGet } from "@/lib/data/local-kv";
 import { useApp } from "@/lib/store";
 import { historyForApi } from "@/lib/chat-client";
+import { modeHistoryOptions } from "@/lib/chat-mode-settings";
+import { DEFAULT_CHAT_BUDGET } from "./summary.ts";
 import { estimateTokens } from "@/lib/tokens";
 
 export { estimateTokens, shortHash, prettyBytes, thinkingToPrune } from "@/lib/tokens";
@@ -59,14 +61,12 @@ export function computeContext(conversationId?: string | null): ContextBreakdown
    * ⚠️ 整轮口径（2026-10 改）：预算框的是**这一次请求的全部 token**（系统+工具+历史）。
    * 原来只把预算用在历史上，于是设置 6000 时实际早就 11550 了，用户从界面上看不出来。
    */
+  const options = modeHistoryOptions(st.settings, Boolean(conv?.storyId));
+  const budget = options.budget || DEFAULT_CHAT_BUDGET;
+  const overhead = latest?.inputEstimate;
   const sent = historyForApi(all, {
-    budget: st.settings.contextBudget,
-    keepRecent: st.settings.keepRecent,
-    autoCompact: st.settings.autoCompact,
-    compactAt: st.settings.compactAt,
-    systemTokens,
-    toolTokens,
-    summary: summary ? { text: summary.text, upToIndex: 0 } : undefined,
+    ...options, budget, toolTokens, summary,
+    systemTokens: systemTokens + (overhead?.dynamic ?? 0) + (overhead?.summary ?? summary?.tokens ?? 0),
   });
 
   let historyTokens = 0;
@@ -83,14 +83,13 @@ export function computeContext(conversationId?: string | null): ContextBreakdown
     }
   }
 
-  const budget = st.settings.contextBudget || 12000;
   const total = systemTokens + toolTokens + historyTokens + attachmentTokens;
   const contentMsgs = all.filter((m) => m.content.trim() || m.role === "user");
   return {
     messages: sent.length,
     totalMessages: contentMsgs.length,
     folded: Math.max(0, contentMsgs.length - sent.length),
-    foldedIntosummary: summary?.covered ?? 0,
+    foldedIntosummary: all.slice(0, summary?.upToIndex ?? 0).filter((m) => m.content.trim() || m.role === "user" || m.storyWritings?.length).length,
     historyTokens,
     attachmentTokens,
     toolTokens,

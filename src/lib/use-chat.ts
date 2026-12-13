@@ -32,13 +32,12 @@ import {
   promptToolsFor,
   systemPrompt,
   systemPromptSections,
-  perceptionBlock,
+  chatTurnContext,
 } from "@/lib/prompt";
 import { useApp } from "@/lib/store";
 import { pushToast } from "@/lib/toast";
 import { maybeSummarize, prepareContinuation } from "@/lib/summarizer";
 import { runStoryTurn } from "@/lib/story-chat";
-import { modeHistoryOptions } from "@/lib/chat-mode-settings";
 import { inConversationScope } from "@/lib/story";
 import {
   buildVoiceAttachment,
@@ -404,15 +403,6 @@ export function useChatStream(opts: UseChatOpts = {}) {
   const forceProtocolRef = useRef(opts.forceProtocol);
   forceProtocolRef.current = opts.forceProtocol;
 
-  /**
-   * 上一轮实测的**固定开销**（系统提示词 + 这一轮的工具定义）。
-   *
-   * 为什么要记着它：预算 2026-10 起改成**整轮口径**（见 `lib/history-fit.ts`），
-   * 算历史额度时要扣掉这两块。每轮的实际系统提示词会略微不同
-   * （用户改人设、世界书或更换工具协议），这里优先采用上一轮的实测值。
-   */
-  const fixedRef = useRef({ system: 1100, tools: 180 });
-
   /** 把一段历史丢给模型，边流边写回指定的那一条助手消息。 */
   const runStream = useCallback(
     async (conversationId: string, messageId: string, history: ApiMessage[], summaryText?: string) => {
@@ -735,6 +725,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
           permissions: settings.permissions,
           /** 历史窗口条数（和设置页那个「至少保留最近」同一个值） */
           keepRecent: settings.keepRecent,
+          historyBudget: settings.autoCompact ? settings.contextBudget : undefined,
         };
         return { ...base, nativeTools };
       };
@@ -794,6 +785,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
       };
 
       let requestNumber = 0;
+      let summaryOverhead = 0;
       const requestGroupId = uid("replyrun");
       let lastRequestMessages: ApiMessage[] = [];
       let lastRequestBase: ReturnType<typeof buildReq> | undefined;
@@ -808,7 +800,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         lastRequestBase = req;
         const system = typeof messages[0]?.content === "string" ? messages[0].content : systemPrompt(req);
         const inputEstimate = measureRequest(messages, tools, {
-          perception: perceptionBlock(req), sections: systemPromptSections(req),
+          perception: chatTurnContext(req), sections: systemPromptSections(req),
         });
         const id = ++requestNumber;
         let upstream = chatGptPlan ? "ChatGPT 计划" : "内置上游";
@@ -820,7 +812,9 @@ export function useChatStream(opts: UseChatOpts = {}) {
           tools: inputEstimate.tools, inputEstimate,
         };
         toolTokensUsed += inputEstimate.tools;
-        if (purpose === "chat" || purpose === "tool") fixedRef.current = { system: inputEstimate.system, tools: inputEstimate.tools };
+        if (purpose === "chat") {
+          summaryOverhead = inputEstimate.system + inputEstimate.tools + inputEstimate.summary + inputEstimate.dynamic;
+        }
         // 发出时记一次，完成时原位补 usage；失败和中断也保留本地输入记录。
         useApp.getState().logRequest(entry);
         crumb("chat", `请求 ${id} · 本地输入估算 ${inputEstimate.total} · 系统 ${inputEstimate.system} · 工具 ${inputEstimate.tools} · 动态 ${inputEstimate.dynamic}`);
@@ -837,7 +831,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
       const runNative = async (state: AttemptState): Promise<void> => {
         const builtinTools = [MANUAL_TOOL, ...turnTools];
         const reqActive = buildReq(true);
-        const assembled = assembleMessages(reqActive, history) as ApiMessage[];
+        const assembled = assembleMessages({ ...reqActive, historyToolTokens: estimateTokens(JSON.stringify(builtinTools)) }, history) as ApiMessage[];
         const send: ToolRoundSend = (() => {
           const inner =
             (settings.customBaseUrl ?? "").trim() && (settings.customApiKey ?? "").trim()
@@ -1066,10 +1060,6 @@ export function useChatStream(opts: UseChatOpts = {}) {
       }
       dirty = true;
       flush();
-
-      // 总结沿用用户设置的消息条数阈值，使用独立请求。
-      /** 这一轮系统提示词占多少 token（摘要判定要用，两条路都得有） */
-      const summarySystemTokens = fixedRef.current.system;
 
       /**
        * 走**文本协议**时才有"正文里的动作块"要解析（原生那条路已经在循环里执行完了）。
@@ -1346,8 +1336,8 @@ export function useChatStream(opts: UseChatOpts = {}) {
       void maybeSummarize({
         conversationId,
         replyId: requestGroupId,
-        systemTokens: summarySystemTokens || estimateTokens(systemPrompt(buildReq(native))),
-        toolTokens: fixedRef.current.tools,
+        systemTokens: summaryOverhead || estimateTokens(systemPrompt(buildReq(native))),
+        toolTokens: 0,
       }).catch(() => {});
 
       // 语音音频只留最近 200 条（用户 m11313 定的数），更早的只留时长
@@ -1392,14 +1382,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         try {
           const prior = useApp.getState().conversations.find((c) => c.id === conversationId)!;
           const all = prior.messages.filter((m) => m.id !== assistant.id);
-          const kept = prior.summary ? all.slice(prior.summary.upToIndex) : all;
-          const currentSettings = useApp.getState().settings;
-          const history = mergeUserMessages(historyForApi(kept, {
-            ...modeHistoryOptions(currentSettings, Boolean(prior.storyId)),
-            systemTokens: prior.storyId ? 0 : fixedRef.current.system,
-            toolTokens: prior.storyId ? 0 : fixedRef.current.tools,
-            summary: prior.summary ? { text: prior.summary.text, upToIndex: 0 } : undefined,
-          }));
+          const history = mergeUserMessages(historyForApi(all, { deferFit: true, summary: prior.summary }));
           await runStream(conversationId, assistant.id, history, prior.summary?.text);
         } catch (error) {
           useApp.getState().patchMessage(conversationId, assistant.id, {
@@ -1426,16 +1409,11 @@ export function useChatStream(opts: UseChatOpts = {}) {
           parts: undefined, attachments: undefined, storyWritings: undefined, steps: undefined, rounds: undefined, requestError: undefined, reasoningContent: undefined,
           content: "", thinking: "", thinkingDurationMs: 0, feedback: undefined,
         });
-        const kept = target.summary
-          ? target.messages.slice(target.summary.upToIndex, idx)
-          : target.messages.slice(0, idx);
+        const summary = [target.summary, ...(target.summaryArchive ?? []).slice().reverse()]
+          .find((entry) => entry && entry.upToIndex < idx);
+        const history = historyForApi(target.messages.slice(0, idx), { deferFit: true, summary });
         try {
-          await runStream(conversationId, messageId, mergeUserMessages(historyForApi(kept, {
-            ...modeHistoryOptions(st.settings, Boolean(target.storyId)),
-            systemTokens: target.storyId ? 0 : fixedRef.current.system,
-            toolTokens: target.storyId ? 0 : fixedRef.current.tools,
-            summary: target.summary ? { text: target.summary.text, upToIndex: 0 } : undefined,
-          })), target.summary?.text);
+          await runStream(conversationId, messageId, mergeUserMessages(history), summary?.text);
         } finally { setBusy(false); setStep(null); }
       }, () => abortRef.current?.abort());
     },

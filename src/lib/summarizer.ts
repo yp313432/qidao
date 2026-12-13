@@ -1,3 +1,4 @@
+import { historyMessageTokens } from "./history-fit.ts";
 import {
   historyForApi,
   makeDirectRound,
@@ -9,6 +10,7 @@ import {
 import { useApp } from "@/lib/store";
 import {
   buildSummaryPrompt,
+  DEFAULT_CHAT_BUDGET,
   planSummary,
   SUMMARY_SOURCE_TOKENS,
   summarySystemPrompt,
@@ -182,17 +184,22 @@ export async function maybeSummarize(opts: {
   if (!conv || conv.incognito) return;
   const settings = chatModeSettings(state.settings, Boolean(conv.storyId));
   if (settings.autoCompact === false) return;
-  const budget = settings.contextBudget || 12000;
+  const budget = settings.contextBudget || DEFAULT_CHAT_BUDGET;
   const plan = planSummary({
-    messages: conv.messages.map((message) => ({
-      id: message.id,
-      role: message.role,
-      content: message.requestError ? "" : storyMessageText(message),
-    })),
+    messages: conv.messages.map((message, index) => {
+      if (index < watermark(conv) || message.requestError) return { role: message.role, content: "" };
+      const [wireMessage] = historyForApi([message], { deferFit: true });
+      const content = wireMessage?.content;
+      return {
+        id: message.id,
+        role: message.role,
+        content: typeof content === "string" ? content : content?.map((part) => part.type === "text" ? part.text : "").join("") ?? storyMessageText(message),
+        historyTokens: wireMessage ? historyMessageTokens(wireMessage) : undefined,
+      };
+    }),
     summary: conv.summary,
     historyRoom: Math.max(1, budget - opts.systemTokens - opts.toolTokens),
     keepRecent: Math.max(2, settings.keepRecent ?? 16),
-    everyMessages: settings.summaryEvery || 50,
     earlyTokens: settings.summaryEarlyTokens,
   });
 

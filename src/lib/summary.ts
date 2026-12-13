@@ -1,4 +1,4 @@
-/** 对话回顾：按未总结的消息条数触发，保留最近原文，生成带当前心态的自然中文记忆。
+/** 对话回顾：按未总结的原文体量触发，保留最近原文，生成带当前心态的自然中文记忆。
  * 本文件为纯逻辑，不依赖浏览器或 store。
  */
 
@@ -43,7 +43,7 @@ export type ConversationSummary = {
   passes?: number;
 };
 
-export type SummaryMsg = { id?: string; role: "user" | "assistant" | "system" | "tool"; content: string };
+export type SummaryMsg = { id?: string; role: "user" | "assistant" | "system" | "tool"; content: string; historyTokens?: number };
 
 export type SummaryPlan = {
   /** 该不该摘 */
@@ -57,55 +57,54 @@ export type SummaryPlan = {
 /** 完整回顾的安全长度；超长结果保留旧记忆，原文不会被标成已覆盖。 */
 export const SUMMARY_MAX_CHARS = 1600;
 
-/** 回顾以自然中文为主，600~1000 字为目标；超长/截断结果不推进原文水位线。 */
-/** 每攒多少条"还没摘过"的消息就摘一次（50 条 ≈ 25 轮） */
-export const SUMMARY_EVERY_MESSAGES = 50;
-
-/** 单次最多摘多少条 —— 攒了很久也不会一口气摘几百条 */
-export const SUMMARY_BATCH_MAX = 50;
-
-export const SUMMARY_EARLY_TOKENS = 8000;
+export const DEFAULT_CHAT_BUDGET = 48000;
+export const SUMMARY_EARLY_TOKENS = 32000;
 export const SUMMARY_SOURCE_TOKENS = 24000;
 
+export function summaryTriggerTokens(requested: number, historyRoom: number) {
+  return Math.max(1, Math.floor(Math.min(requested, historyRoom * 0.8)));
+}
+
 /** 基于库里的原文计算，返回连续覆盖到的消息下标。 */
-export function planSummary({ messages, summary, historyRoom, keepRecent, everyMessages = SUMMARY_EVERY_MESSAGES, earlyTokens = SUMMARY_EARLY_TOKENS }: {
+export function planSummary({ messages, summary, historyRoom, keepRecent, earlyTokens = SUMMARY_EARLY_TOKENS }: {
   messages: SummaryMsg[];
   summary?: ConversationSummary;
   historyRoom: number;
   keepRecent: number;
-  everyMessages?: number;
   earlyTokens?: number;
 }): SummaryPlan {
   const none: SummaryPlan = { should: false, batch: [], upToIndex: 0 };
   const from = Math.max(0, summary?.upToIndex ?? 0);
   const pending = messages.slice(from).flatMap((message, offset) => {
     if (!message.content.trim()) return [];
-    return [{ index: from + offset, message, tokens: estimateTokens(message.content.trim()) }];
+    const sourceTokens = estimateTokens(message.content.trim()) + 8;
+    return [{ index: from + offset, message, sourceTokens, tokens: message.historyTokens ?? sourceTokens }];
   });
+  const threshold = summaryTriggerTokens(earlyTokens, historyRoom);
+  const total = pending.reduce((sum, item) => sum + item.tokens, 0);
+  if (total < threshold) return none;
 
-  const recentBudget = Math.min(earlyTokens, historyRoom * 0.6);
   const minRecent = Math.min(2, keepRecent);
   let olderCount = pending.length;
   let recentTokens = 0;
   while (olderCount > 0 && pending.length - olderCount < keepRecent) {
     const next = pending[olderCount - 1]!;
-    if (pending.length - olderCount >= minRecent && recentTokens + next.tokens > recentBudget) break;
+    if (pending.length - olderCount >= minRecent && recentTokens + next.tokens > threshold * 0.6) break;
     recentTokens += next.tokens;
     olderCount--;
   }
-
   if (olderCount === 0) return none;
-  const older = pending.slice(0, olderCount);
-  const olderTokens = older.reduce((total, message) => total + message.tokens, 0);
-  const nearBudget = olderTokens + recentTokens >= historyRoom * 0.8;
-  if (!nearBudget && olderCount < everyMessages && olderTokens < earlyTokens) return none;
 
+  // 留出约五分之一的追加空间，减少每轮重复整理和更换缓存前缀。
+  const toCover = total - Math.floor(threshold * 0.8);
   let sourceTokens = 0;
+  let coveredTokens = 0;
   let upToIndex = from;
   const batch: SummaryMsg[] = [];
-  for (const item of older.slice(0, SUMMARY_BATCH_MAX)) {
-    if (batch.length && sourceTokens + item.tokens > SUMMARY_SOURCE_TOKENS) break;
-    sourceTokens += item.tokens;
+  for (const item of pending.slice(0, olderCount)) {
+    if (batch.length && (sourceTokens + item.sourceTokens > SUMMARY_SOURCE_TOKENS || coveredTokens >= toCover)) break;
+    sourceTokens += item.sourceTokens;
+    coveredTokens += item.tokens;
     batch.push(item.message);
     upToIndex = item.index + 1;
   }

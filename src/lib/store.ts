@@ -1,3 +1,4 @@
+import { DEFAULT_CHAT_BUDGET } from "./summary";
 import { isSystemWake } from "@/lib/wake-schedule";
 import { partsFor } from "@/lib/segment";
 import { create } from "zustand";
@@ -105,7 +106,7 @@ import type {
   ThemeId,
 } from "./types";
 import { uid } from "./utils";
-import { chatModeSettings, copyChatModeSettings } from "./chat-mode-settings";
+import { chatModeSettings, copyChatModeSettings, migrateContextSettings } from "./chat-mode-settings";
 import { MAX_HTML_CHARS } from "./file-blocks";
 import { addNewStoryFiles, collectStoryFiles, storyFilesFromMessage } from "./story-files";
 import { materialOf, normalizeMaterial } from "./material";
@@ -134,10 +135,9 @@ const defaultSettings: Settings = {
    * 这一轮工具 900~4000 早就把 6000 吃光了 —— 实测长对话稳在 11550 还在涨，
    * 用户却以为自己在 6000 以内。改口径的同时把默认提上来，才装得下正常对话。
    */
-  contextBudget: 32000,
+  contextBudget: DEFAULT_CHAT_BUDGET,
   keepRecent: 16,
   autoCompact: true,
-  summaryEvery: 50,
   /* 旧记忆/旧摘要的检索（2026-11 记忆细化）：开关 + 每次最多带回多少 token */
   recallEnabled: true,
   recallBudget: 800,
@@ -2141,7 +2141,8 @@ export const useApp = create<AppState>()(
       // 用默认值补齐，避免升级后读到 undefined。
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<AppState> & { memories?: unknown };
-        const { palette: _retiredPalette, ...savedSettings } = (saved.settings ?? {}) as Partial<Settings> & { palette?: unknown };
+        const { palette: _retiredPalette, storyChat, ...storedSettings } = (saved.settings ?? {}) as Partial<Settings> & { palette?: unknown; summaryEvery?: number };
+        const savedSettings = migrateContextSettings(storedSettings);
         /**
          * 记忆的结构升级过：老版本存的是 { id, text, createdAt }。
          * 这里平滑转成新结构（自动猜类别、自动找日期），**一条都不丢**。
@@ -2231,7 +2232,7 @@ export const useApp = create<AppState>()(
           settings: {
             ...current.settings,
             ...savedSettings,
-            storyChat: { ...copyChatModeSettings({ ...current.settings, ...savedSettings }), ...savedSettings.storyChat },
+            storyChat: { ...copyChatModeSettings({ ...current.settings, ...savedSettings }), ...(storyChat ? migrateContextSettings(storyChat) : {}) },
             splashMotion: savedSettings.splashMotion ?? savedSettings.motion ?? "auto",
             material: normalizeMaterial(saved.settings?.material),
           },

@@ -21,8 +21,8 @@ const { summarizeBatch, maybeSummarize, summarizeNow } = await import("../src/li
 function setup(count=0,previous) {
   const conversation={id:"conv",messages:Array.from({length:count},(_,i)=>({id:`m${i}`,role:i%2?"assistant":"user",content:`第${i}条真实交流。`})),summary:previous};
   const requests=[],patches=[],logs=[];
-  fixture.state={settings:{replyStyle:"default",keepRecent:16,contextBudget:12000,autoCompact:true,summaryEvery:50},
-    model:"sonnet",conversations:[conversation],emotionEvents:[{primaryEmotion:"安心",at:Date.now()}],requestLog:logs,
+  fixture.state={settings:{replyStyle:"default",keepRecent:16,contextBudget:48000,autoCompact:true},
+    model:"sonnet",conversations:[conversation],stories:[],storyRoles:[],emotionEvents:[{primaryEmotion:"安心",at:Date.now()}],requestLog:logs,
     logRequest:(entry)=>{const i=logs.findIndex((old)=>old.requestId===entry.requestId);if(i<0)logs.unshift(entry);else logs[i]={...logs[i],...entry};},
     patchSummary:(_id,patch)=>{patches.push(patch);conversation.summary={...patch,updatedAt:Date.now()};},
   };
@@ -52,13 +52,14 @@ test("summary uses only its own system instruction and supplied context, and rec
 test("a subsequent batch stores only new coverage and provides the recent mood as context",async()=>{
   const previous={text:"此前约好不催她休息。",upToIndex:60,covered:60,tokens:20,sourceTokens:500,updatedAt:0,passes:1};
   const state=setup(130,previous);
+  state.conversation.messages.forEach((message) => { message.content += "字".repeat(550); });
   await maybeSummarize({conversationId:"conv",replyId:"parent",history:[],systemTokens:100,toolTokens:100});
   assert.equal(state.requests.length,1);assert.equal(state.patches.length,1);
-  assert.equal(state.patches[0].upToIndex,110);assert.equal(state.patches[0].covered,50);
+  assert.equal(state.patches[0].upToIndex,85);assert.equal(state.patches[0].covered,25);
   assert.equal(state.patches[0].blocks[0].text, "用户请助手别催她休息。");
   const prompt=state.requests[0].args.messages[1].content;
   assert.doesNotMatch(prompt,/此前约好不催她休息/);assert.match(prompt,/安心/);
-  assert.match(prompt,/第60条真实交流/);assert.match(prompt,/第109条真实交流/);
+  assert.match(prompt,/第60条真实交流/);assert.match(prompt,/第84条真实交流/);
   assert.ok(state.patches[0].upToIndex<=state.conversation.messages.length-fixture.state.settings.keepRecent);
 });
 
@@ -72,8 +73,11 @@ test("truncated or failed summaries never advance coverage or overwrite the prev
   for(const failure of ["length","error","too-long","missing-points"]){
     const previous={text:"仍需保留的约定。",upToIndex:60,covered:60,tokens:10,sourceTokens:500,updatedAt:0};
     const state=setup(130,previous);
-    fixture.send=async()=>({content:failure==="too-long"?"长".repeat(1700):"只写了一半",thinking:"",toolCalls:[],finishReason:failure==="length"?"length":"stop",error:failure==="error"?"network error":undefined});
+    state.conversation.messages.forEach((message) => { message.content += "字".repeat(550); });
+    let attempted = false;
+    fixture.send=async()=>{attempted=true; return {content:failure==="too-long"?"长".repeat(1700):"只写了一半",thinking:"",toolCalls:[],finishReason:failure==="length"?"length":"stop",error:failure==="error"?"network error":undefined};};
     await maybeSummarize({conversationId:"conv",history:[],systemTokens:100,toolTokens:100});
+    assert.ok(attempted);
     assert.equal(state.patches.length,0);assert.equal(state.conversation.summary,previous);
   }
 });

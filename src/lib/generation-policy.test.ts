@@ -96,32 +96,40 @@ test("超长/截断总结不被裁切后冒充完整记忆，外层代码围栏�
   assert.equal(cleanSummaryText("不完整的回忆", true), null);
 });
 
-test("达到消息阈值的后续批次仍能触发，最近原文不被总结覆盖", () => {
-  const messages = Array.from({ length: 70 }, (_, i) => ({ role: i % 2 ? "assistant" as const : "user" as const, content: `第${i}条` }));
-  const plan = planSummary({ messages, keepRecent: 16, everyMessages: 50, historyRoom: 10000 });
-  assert.equal(plan.should, true); assert.equal(plan.batch.length, 50); assert.equal(plan.upToIndex, 50);
-  const next = planSummary({ messages: messages.slice(0, 50), summary: { text: "此前的回顾", upToIndex: 0, covered: 50, tokens: 10, updatedAt: 0, sourceTokens: 100 }, keepRecent: 0, everyMessages: 50, historyRoom: 10000 });
-  assert.equal(next.should, true); assert.equal(next.batch.length, 50);
+test("短消息条数不再触发摘要", () => {
+  const messages = Array.from({ length: 240 }, (_, i) => ({ role: "user" as const, content: `第${i}条` }));
+  const plan = planSummary({ messages, keepRecent: 16, historyRoom: 47000 });
+  assert.equal(plan.should, false);
 });
 
-
-test("按存档原文的 token 提前摘要，空消息不消耗条数且保留最新一轮", () => {
-  const messages = [
-    { role: "user" as const, content: "甲".repeat(5200) },
-    { role: "assistant" as const, content: "" },
-    { role: "assistant" as const, content: "乙".repeat(3200) },
-    { role: "user" as const, content: "丙".repeat(3000) },
-    { role: "assistant" as const, content: "丁".repeat(3000) },
-  ];
-  const plan = planSummary({ messages, keepRecent: 16, everyMessages: 50, historyRoom: 32000 });
+test("摘要从上一次覆盖位置向后整理，为后续消息留出空间", () => {
+  const messages = Array.from({ length: 60 }, (_, i) => ({
+    role: i % 2 ? "assistant" as const : "user" as const, content: "字".repeat(1000), id: String(i),
+  }));
+  const summary = { text: "此前的回顾", upToIndex: 20, covered: 20, tokens: 10, updatedAt: 0, sourceTokens: 100 };
+  const plan = planSummary({ messages, summary, keepRecent: 16, historyRoom: 47000 });
   assert.equal(plan.should, true);
-  assert.equal(plan.upToIndex, 3);
+  assert.equal(plan.batch[0]?.id, "20");
+  assert.equal(plan.upToIndex, 35);
+  const next = planSummary({ messages, summary: { ...summary, upToIndex: plan.upToIndex }, keepRecent: 16, historyRoom: 47000 });
+  assert.equal(next.should, false);
+});
+
+test("100K 长对话档按 token 触发，单批原文仍有上限", () => {
+  const messages = Array.from({ length: 112 }, (_, i) => ({
+    role: i % 2 ? "assistant" as const : "user" as const, content: "字".repeat(1000),
+  }));
+  assert.equal(planSummary({ messages: messages.slice(0, 90), keepRecent: 16, historyRoom: 126000, earlyTokens: 100000 }).should, false);
+  const plan = planSummary({ messages, keepRecent: 16, historyRoom: 126000, earlyTokens: 100000 });
+  assert.equal(plan.should, true);
+  assert.equal(plan.batch.length, 23);
+});
+
+test("可用历史空间小于设定的触发线时提前摘要，覆盖下标跳过空消息", () => {
+  const messages = ["甲".repeat(3000), "", "乙".repeat(2700), "丙".repeat(2500), "丁".repeat(2200)]
+    .map((content, index) => ({ role: index % 2 ? "assistant" as const : "user" as const, content }));
+  const plan = planSummary({ messages, keepRecent: 16, historyRoom: 10000 });
+  assert.equal(plan.should, true);
   assert.deepEqual(plan.batch, [messages[0], messages[2]]);
-});
-
-test("预算更小时，少量未总结消息也能在预算线提前归档", () => {
-  const messages = ["甲", "乙", "丙", "丁"].map((text) => ({ role: "user" as const, content: text.repeat(1100) }));
-  const plan = planSummary({ messages, keepRecent: 16, everyMessages: 50, historyRoom: 5000 });
-  assert.equal(plan.should, true);
-  assert.equal(plan.upToIndex, 2);
+  assert.equal(plan.upToIndex, 3);
 });

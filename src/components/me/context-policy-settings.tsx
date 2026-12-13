@@ -1,15 +1,12 @@
 import { KSwitch } from "@/components/ui-kit";
 import { chatModeSettings } from "@/lib/chat-mode-settings";
 import { useApp } from "@/lib/store";
-import { SUMMARY_EARLY_TOKENS } from "@/lib/summary";
+import { SUMMARY_EARLY_TOKENS, summaryTriggerTokens } from "@/lib/summary";
 import { cn } from "@/lib/utils";
 
-const BUDGET_STEPS = [2000, 4000, 6000, 8000, 12000, 16000, 24000, 32000, 48000, 64000, 96000];
+const BUDGET_STEPS = [2000, 4000, 6000, 8000, 12000, 16000, 24000, 32000, 48000, 64000, 96000, 128000];
 const KEEP_STEPS = [4, 8, 12, 16, 24, 32, 40];
-/* 摘要把「攒多少条」当触发（用户 m09621：「25 轮摘一次」= 50 条） */
-const SUMMARY_EVERY_STEPS = [20, 30, 40, 50, 60, 80, 100, 150, 200];
-
-const TOKEN_STEPS = [2000, 4000, 6000, 8000, 12000, 16000, 24000];
+const TOKEN_STEPS = [2000, 4000, 6000, 8000, 12000, 16000, 24000, 32000, 48000, 64000, 80000, 100000];
 
 export function ContextPolicySettings({ story = false }: { story?: boolean }) {
   const settings = useApp((s) => chatModeSettings(s.settings, story));
@@ -17,28 +14,28 @@ export function ContextPolicySettings({ story = false }: { story?: boolean }) {
   const patchDaily = useApp((s) => s.patchSettings);
   const patch = story ? patchStory : patchDaily;
   const earlyTokens = settings.summaryEarlyTokens ?? SUMMARY_EARLY_TOKENS;
+  const threshold = summaryTriggerTokens(earlyTokens, settings.contextBudget);
   return <>
     <Stepper label="输入预算" hint="含设定和聊天历史" value={`${settings.contextBudget} tokens`}
       onPrev={() => patch({ contextBudget: step(BUDGET_STEPS, settings.contextBudget, -1) })}
       onNext={() => patch({ contextBudget: step(BUDGET_STEPS, settings.contextBudget, 1) })} />
-    <Stepper label="优先保留原文" value={`${settings.keepRecent} 条`}
+    <Stepper label="优先保留原文" hint="整理摘要时优先留下最近的消息" value={`${settings.keepRecent} 条`}
       onPrev={() => patch({ keepRecent: step(KEEP_STEPS, settings.keepRecent, -1) })}
       onNext={() => patch({ keepRecent: step(KEEP_STEPS, settings.keepRecent, 1) })} />
     <div className="flex items-center justify-between gap-3 py-3">
       <div className="k-row__body">
         <p className="k-row__title">自动摘要</p>
-        <p className="k-row__meta">上下文快满时可提前整理</p>
+        <p className="k-row__meta">按未摘要原文的 token 数整理</p>
       </div>
       <KSwitch checked={settings.autoCompact} onChange={(autoCompact) => patch({ autoCompact })} label="自动摘要" />
     </div>
-    {settings.autoCompact && <>
-      <Stepper label="摘要条数阈值" value={`${settings.summaryEvery ?? 50} 条`}
-        onPrev={() => patch({ summaryEvery: step(SUMMARY_EVERY_STEPS, settings.summaryEvery ?? 50, -1) })}
-        onNext={() => patch({ summaryEvery: step(SUMMARY_EVERY_STEPS, settings.summaryEvery ?? 50, 1) })} />
-      <Stepper label="摘要 token 阈值" value={`${earlyTokens} tokens`}
-        onPrev={() => patch({ summaryEarlyTokens: step(TOKEN_STEPS, earlyTokens, -1) })}
-        onNext={() => patch({ summaryEarlyTokens: step(TOKEN_STEPS, earlyTokens, 1) })} />
-    </>}
+    {settings.autoCompact && <Stepper
+      label="自动摘要阈值" value={`${earlyTokens.toLocaleString()} tokens`}
+      hint={threshold < earlyTokens
+        ? `当前输入预算下最迟约 ${threshold.toLocaleString()} tokens，扣掉设定后会更早`
+        : "会为人设、工具和新消息留空间，接近输入预算时提前整理"}
+      onPrev={() => patch({ summaryEarlyTokens: step(TOKEN_STEPS, earlyTokens, -1) })}
+      onNext={() => patch({ summaryEarlyTokens: step(TOKEN_STEPS, earlyTokens, 1) })} />}
     {story && <div className="flex items-center justify-between gap-3 py-3">
       <div className="k-row__body">
         <p className="k-row__title">检索旧剧情</p>

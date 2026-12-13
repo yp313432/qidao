@@ -230,7 +230,7 @@ export function MemoryView() {
           <p className="k-row__meta mt-0.5">
             {ctx?.hasSummary
               ? `已经有一份摘要（约 ${ctx.summaryTokens} tokens）—— 原文不再发出，省了约 ${ctx.summarySaved} tokens。`
-              : `开启自动折叠后，较早的原文达到 ${settings.summaryEvery ?? 50} 条、约 ${(settings.summaryEarlyTokens ?? SUMMARY_EARLY_TOKENS).toLocaleString("zh-CN")} tokens，或未摘要历史接近预算时会生成摘要。`}
+              : `开启自动折叠后，未摘要原文达到约 ${(settings.summaryEarlyTokens ?? SUMMARY_EARLY_TOKENS).toLocaleString("zh-CN")} tokens 时整理，接近输入预算会提前。`}
           </p>
           <div className="mt-2 flex gap-2">
             <button

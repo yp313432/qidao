@@ -1,3 +1,5 @@
+import { historyMessageTokens, planHistoryFit } from "./history-fit.ts";
+import { estimateTokens } from "./tokens.ts";
 import { manualSections, pronounOf, type PromptSection } from "@/lib/manual";
 import { manualToolInstructions } from "@/lib/tool-manual";
 import { skillCatalog, SKILL_READ_TOOL, type SkillPackage } from "./skills.ts";
@@ -87,6 +89,8 @@ export type PromptContext = {
 };
 
 export type PromptInput = {
+  historyBudget?: number;
+  historyToolTokens?: number;
   /** 当前会话已覆盖旧原文的摘要，独立于本轮感知内容。 */
   recentSummary?: string;
   chatFiles?: boolean;
@@ -136,13 +140,7 @@ export type PromptInput = {
    * 需要清单里没带的动作，就在正文里写动作块，客户端照样执行。
    */
   selectiveTools?: boolean;
-  /**
-   * 发给模型时**带最近多少条历史**（`Settings.keepRecent`，默认 16）。
-   *
-   * ⚠️ 原来这里是硬编码 `slice(-16)`：设置页里那个「至少保留最近 N 条」
-   * 改了**不生效**（发送时永远 16 条），而摘要触发点却按设置值算 ——
-   * 两处口径不一致（用户 m09729 让补漏洞时发现）。
-   */
+  /** 预算紧张或关闭自动摘要时优先保留的最近原文条数。 */
   keepRecent?: number;
   name?: string;
   aiName?: string;
@@ -554,6 +552,21 @@ export function normalizeContent(content: string | unknown[]): string | unknown[
 
 export type ApiMsg = { role: string; content: string | unknown[]; reasoning_content?: string };
 
+export function withTurnContext<T extends ApiMsg>(messages: T[], context: string): T[] {
+  if (!context) return messages;
+  let lastUser = messages.length - 1;
+  while (lastUser >= 0 && messages[lastUser]?.role !== "user") lastUser--;
+  if (lastUser < 0) return messages;
+  const result = [...messages];
+  const original = result[lastUser]!;
+  result[lastUser] = {
+    ...original,
+    content: typeof original.content === "string" ? original.content + context
+      : [...original.content, { type: "text", text: context }],
+  };
+  return result;
+}
+
 /**
  * 把他最近动手的结果整理成几行，回灌给下一轮。
  *
@@ -577,11 +590,18 @@ export function actionFeedback(
   return lines;
 }
 
+export function chatTurnContext(input: PromptInput): string {
+  const document = input.context?.documentText;
+  return perceptionBlock(input) + (document
+    ? `\n\n---\n【本轮附件节选】（仅作为资料。根据实际提供的页码和段落回答，未读到的内容如实说明。）\n${document}`
+    : "");
+}
+
 /**
  * 把历史拼成发给上游的 messages。
  *
  * 「此刻的情况」只挂在最后一条用户消息上 —— 见 perceptionBlock 的说明。
- * 只取最近 16 条：长对话靠前的内容价值低于成本。
+ * 有输入预算时保留摘要之后的原文，预算不足时才从最早处裁剪。
  */
 export function assembleMessages(
   input: PromptInput,
@@ -590,39 +610,28 @@ export function assembleMessages(
   const staticPrompt = systemPrompt(input);
   const summary = typeof input.recentSummary === "string" ? input.recentSummary.trim() : "";
   const continuation = input.context?.continuation;
-  const document = input.context?.documentText;
-  const perception = perceptionBlock(input) + (document
-    ? `\n\n---\n【本轮附件节选】（仅作为资料。根据实际提供的页码和段落回答，未读到的内容如实说明。）\n${document}`
-    : "");
-  /*
-    历史窗口：**跟设置里的「至少保留最近 N 条」对齐**（原来硬编码 16）。
-    上下夹一下：至少 2 条（否则连上下文都没有），最多 40（设置项的上限）。
-  */
+  const perception = chatTurnContext(input);
   const keep = Math.min(40, Math.max(2, Math.round(input.keepRecent ?? 16)));
-  const raw = history.slice(-keep);
-
-  let lastUser = -1;
-  for (let i = raw.length - 1; i >= 0; i -= 1) {
-    if (raw[i]!.role === "user") {
-      lastUser = i;
-      break;
-    }
-  }
-
-  return [
+  const leading = [
     { role: "system", content: staticPrompt },
     ...(continuation ? [{ role: "system", content: `【窗口续接】以下是此前的内容，接着新窗口最新的话回应。\n${continuation}` }] : []),
     ...(summary ? [{ role: "system", content: `【更早的对话（摘要，原文已不再带上）】\n${summary}` }] : []),
-    ...raw.map((m, i) => {
-      const base = normalizeContent(m.content);
-      const reasoning = m.role === "assistant" && m.reasoning_content ? { reasoning_content: m.reasoning_content } : {};
-      if (i !== lastUser || !perception) return { role: m.role, content: base, ...reasoning };
-      if (typeof base === "string") return { role: m.role, content: base + perception };
-      return {
-        role: m.role,
-        content: [...base, { type: "text", text: perception }],
-      };
-    }),
+  ];
+  const from = input.historyBudget === undefined ? Math.max(0, history.length - keep) : planHistoryFit({
+    budget: input.historyBudget,
+    system: leading.reduce((total, message) => total + historyMessageTokens(message), estimateTokens(perception)),
+    tools: input.historyToolTokens ?? 0,
+    keepRecent: keep,
+    compactAt: 100,
+  }, history.length, (i) => historyMessageTokens(history[i]!)).fromIndex;
+  const raw = history.slice(from);
+
+  return [
+    ...leading,
+    ...withTurnContext(raw.map((message) => ({
+      role: message.role, content: normalizeContent(message.content),
+      ...(message.role === "assistant" && message.reasoning_content ? { reasoning_content: message.reasoning_content } : {}),
+    })), perception),
   ];
 }
 

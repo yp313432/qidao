@@ -19,7 +19,7 @@ const boundary = {
   "@/lib/prompt": `export const promptToolsFor = (mcp = []) => mcp.filter((server)=>server.enabled).map((server)=>({kind:"mcp",name:server.name,tools:server.tools}));
     export const systemPrompt = () => "test system";
     export const systemPromptSections = () => [{id:"system",title:"系统",text:"test system"}];
-    export const perceptionBlock = () => "";
+    export const chatTurnContext = () => "";
     export const assembleMessages = (_, history) => [{role:"system", content:"test system"}, ...history];
     export const actionFeedback = () => "";
     export const pickWorldEntries = () => ({always:[], hit:[]});`,

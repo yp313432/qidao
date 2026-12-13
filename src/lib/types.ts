@@ -544,7 +544,7 @@ export type ChatSurfaceStyle = Partial<Record<"radius" | "border" | "blur" | "fi
 export type ChatStyle = Partial<Record<ChatSurface, ChatSurfaceStyle>>;
 
 export type ChatModeSettings = Pick<Settings,
-  "contextBudget" | "keepRecent" | "autoCompact" | "summaryEvery" | "summaryEarlyTokens" | "compactAt" | "recallEnabled"
+  "contextBudget" | "keepRecent" | "autoCompact" | "summaryEarlyTokens" | "compactAt" | "recallEnabled"
   | "segmentReply" | "segmentMaxParts" | "segmentMaxSentences" | "segmentDelayMs"
   | "segmentSmartDelay" | "segmentPacing" | "segmentCharDelayMs"
 >;
@@ -669,8 +669,7 @@ export type Settings = {
   keepRecent: number;
   /** 超预算时自动折叠更早的消息 */
   autoCompact: boolean;
-  /** 每攒多少条没摘过的消息就摘一次（用户 m09621："25 轮摘一次"，50 条） */
-  summaryEvery: number;
+  /** 自动摘要开始整理的未摘要历史 token 数。 */
   summaryEarlyTokens?: number;
   /**
    * 对话时要不要翻旧记忆/旧摘要（默认开）。

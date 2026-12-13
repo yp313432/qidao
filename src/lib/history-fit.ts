@@ -1,4 +1,4 @@
-import { estimateTokens } from "@/lib/tokens";
+import { estimateTokens } from "./tokens.ts";
 import type { ApiMessage } from "@/lib/chat-client";
 
 /**
@@ -18,15 +18,21 @@ import type { ApiMessage } from "@/lib/chat-client";
  */
 
 /** 只取历史里"人能读的内容"那部分 —— 附件正文不在这个文件里粗算（见 context.ts） */
-function contentTokens(content: ApiMessage["content"]): { text: number; image: number } {
+function contentTokens(content: string | readonly unknown[]): { text: number; image: number } {
   if (typeof content === "string") return { text: estimateTokens(content), image: 0 };
   let text = 0;
   let image = 0;
-  for (const part of content ?? []) {
-    if (part.type === "text") text += estimateTokens(part.text);
+  for (const item of content) {
+    const part = item as { type: string; text?: string };
+    if (part?.type === "text") text += estimateTokens(part.text ?? "");
     else image += 260; // 一张图粗估
   }
   return { text, image };
+}
+
+export function historyMessageTokens(message: { content: string | readonly unknown[]; reasoning_content?: string }): number {
+  const { text, image } = contentTokens(message.content);
+  return text + image + estimateTokens(message.reasoning_content ?? "") + 4;
 }
 
 export type RequestEstimate = {
