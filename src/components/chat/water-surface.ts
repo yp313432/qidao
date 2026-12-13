@@ -31,12 +31,12 @@ const fragmentShader = `
       texture2D(field, uv + vec2(0, cell.y)).r - texture2D(field, uv - vec2(0, cell.y)).r
     );
     float strength = length(slope);
-    float opacity = smoothstep(.006, .048, strength) * .94;
-    vec2 bend = clamp(slope * 69.0, -9.0, 9.0) * pixel;
+    float opacity = smoothstep(.006, .042, strength) * .94;
+    vec2 bend = clamp(slope * 82.0, -11.0, 11.0) * pixel;
     vec3 color = texture2D(backdrop, .5 + (uv + bend - .5) * cover).rgb;
     float light = dot(slope, vec2(-.48, -.80));
-    color = mix(color, vec3(1), clamp(light * 2.7, 0.0, .30));
-    color *= 1.0 + clamp(light * 1.65, -.19, 0.0);
+    color = mix(color, vec3(1), clamp(light * 3.1, 0.0, .32));
+    color *= 1.0 + clamp(light * 1.92, -.21, 0.0);
     gl_FragColor = vec4(color, opacity * fade);
   }
 `;
@@ -192,7 +192,7 @@ export function createWaterSurface(canvas: HTMLCanvasElement) {
   }
 
   function tap(point: WaterPoint, now: number) {
-    stir(point, .94, 3.8);
+    stir(point, 1.04, 3.8);
     // A short, alternating rebound makes several crests with the same origin.
     rebounds.push(
       { point, at: now + 48, power: -.65 },
@@ -209,7 +209,7 @@ export function createWaterSurface(canvas: HTMLCanvasElement) {
     const count = Math.min(30, Math.max(1, Math.ceil(Math.hypot(dx * width, dy * height) / 7)));
     for (let index = 1; index <= count; index++) {
       const part = index / count;
-      stir({ x: from.x + dx * part, y: from.y + dy * part }, .29, 2.8);
+      stir({ x: from.x + dx * part, y: from.y + dy * part }, .33, 2.8);
     }
   }
 
@@ -226,7 +226,7 @@ export function createWaterSurface(canvas: HTMLCanvasElement) {
         const height = current[index];
         const neighbours = current[index - 1] + current[index + 1] + current[index - cols] + current[index + cols];
         // The height difference to the four adjacent cells drives the next step.
-        previous[index] = (2 * height - previous[index] + .33 * (neighbours - 4 * height)) * damping[index];
+        previous[index] = (2 * height - previous[index] + .39 * (neighbours - 4 * height)) * damping[index];
       }
     }
     [current, previous] = [previous, current];

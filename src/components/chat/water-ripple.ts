@@ -46,8 +46,8 @@ const tileSize = 24;
 
 const tapDuration = 1.62;
 const wakeDuration = 1.48;
-const tapSpeed = 106;
-const wakeSpeed = 101;
+const tapSpeed = 116;
+const wakeSpeed = 110;
 const crestCount = 7;
 const maxTapReach = Math.ceil(tapSpeed * tapDuration) + 15;
 const maxDrops = 4;
@@ -141,8 +141,8 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, surfaceCanvas: HTML
       const edge = Math.max(0, Math.min(1, (reach - radius) / 8));
       const strength = edge * release * Math.min(1, radius / 22) * Math.exp(-0.35 * age);
       sampleWave(sample, radius, travel, 18, 6.5, strength);
-      drop.profile[radius] = (press * edge + sample.shift * 10) * scale;
-      drop.light[radius] = sample.light * 0.27;
+      drop.profile[radius] = (press * edge + sample.shift * 11.5) * scale;
+      drop.light[radius] = sample.light * 0.31;
     }
     drop.cx = drop.x * frame.width;
     drop.cy = drop.y * frame.height;
@@ -308,9 +308,9 @@ export function attachWaterRipple(canvas: HTMLCanvasElement, surfaceCanvas: HTML
             const rad = Math.max(0, radius + warp * Math.min(1, radius / 24));
             const release = Math.min(1, (wakeDuration - age) / 0.30, age / 0.08);
             sampleWave(sample, rad, travel, 16, 5.5, release * Math.min(1, radius / 18));
-            moveX += dx / distance * sample.shift * 7 * scale;
-            moveY += dy / distance * sample.shift * 7 * scale;
-            light += sample.light * 0.18 * (0.82 - dy / distance * 0.25);
+            moveX += dx / distance * sample.shift * 8 * scale;
+            moveY += dy / distance * sample.shift * 8 * scale;
+            light += sample.light * 0.21 * (0.82 - dy / distance * 0.25);
           }
         }
 
