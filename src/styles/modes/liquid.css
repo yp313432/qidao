@@ -42,7 +42,7 @@
   --k-switch-on-line: color-mix(in oklab, var(--aster-fg) 30%, var(--k-switch-on-bg));
   --k-style-choice-bg: var(--k-switch-on-bg);
   --k-style-choice-fg: color-mix(in oklab, saddlebrown 50%, black);
-  --k-tab-raised-line: color-mix(in oklab, var(--aster-accent) 45%, var(--aster-fg));
+  --k-tab-raised-line: color-mix(in oklab, var(--k-switch-on-bg) 56%, var(--aster-fg));
   --k-tab-raised-bg: color-mix(in oklab, floralwhite 24%, transparent);
 
   /* ── 聊天气泡：用户定的「图一设置页那套」玻璃（本轮视觉基准，以后统一走它）──
@@ -115,8 +115,11 @@
   /* 零模糊：整条声明给 none，而不是 blur(0px)（那仍会建合成层，白花性能） */
   --k-backdrop: none;
 
-  --k-ctl-on-bg: var(--aster-accent);
-  --k-ctl-on-fg: var(--aster-accent-fg);
+  --k-ctl-on-bg: var(--k-switch-on-bg);
+  --k-ctl-on-fg: var(--k-style-choice-fg);
+  --k-action-on-bg: var(--k-ctl-on-bg);
+  --k-action-on-fg: var(--k-ctl-on-fg);
+  --k-action-on-border: var(--k-switch-on-line);
   --k-ctl-off-bg: color-mix(in oklab, var(--aster-fg) 16%, transparent);
   --k-ctl-off-knob: #ffffff;
   --k-chip-bg: color-mix(in oklab, var(--aster-fg) 12%, transparent);

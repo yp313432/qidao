@@ -114,7 +114,7 @@ export function ToolsDays() {
                   className={cn(
                     "relative mx-auto flex size-9 items-center justify-center rounded-full text-[13px]",
                     isPicked && "bg-ink text-ink-fg",
-                    !isPicked && isToday && "bg-accent/20 text-accent",
+                    !isPicked && isToday && "k-control-today",
                     !isPicked && !isToday && "text-fg",
                   )}
                 >

@@ -1,4 +1,5 @@
-import type { ReactNode, RefObject } from "react";
+import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { cn } from "@/lib/utils";
 
 /**
  * 身份卡外壳：「我的」封面 与「AI 概览」主卡**共用同一个组件**。
@@ -22,14 +23,6 @@ import type { ReactNode, RefObject } from "react";
  * 塌陷动画也仍然由页面驱动：三个槽位拿到 ref 后自己写 style.transform，
  * 这一层只提供起点和内圈那道细线。
  */
-/** Keep scrolling rows out of the visible sticky header, including its gap. */
-export function clearIdentityOverlap(head: HTMLElement, gap: number): void {
-  const content = head.parentElement?.nextElementSibling;
-  if (!(content instanceof HTMLElement)) return;
-  const overlap = Math.ceil(head.getBoundingClientRect().bottom + gap - content.getBoundingClientRect().top);
-  content.style.clipPath = overlap > 0 ? `inset(${overlap}px -24px -24px)` : "";
-}
-
 export type IdentityCardRefs = {
   /** 纸卡本身（塌陷时整块淡出） */
   card: RefObject<HTMLDivElement | null>;
@@ -97,6 +90,105 @@ export function IdentityCard({
       </span>
       <div ref={refs.copy} className="k-idcard__copy">
         {children}
+      </div>
+    </>
+  );
+}
+
+export const IDENTITY_AVATAR_SIZE = 104;
+const nameWidth = 240;
+const compactHeight = 46;
+
+function clampProgress(n: number) {
+  return Math.max(0, Math.min(1, n));
+}
+
+function lerp(from: number, to: number, progress: number) {
+  return from + (to - from) * progress;
+}
+
+export function CollapsingIdentityLayout({
+  expandedHeight,
+  compactAvatarSize,
+  compactLeft,
+  compactNameScale,
+  headerClassName,
+  contentClassName,
+  scrollRef,
+  identity,
+  children,
+}: {
+  expandedHeight: number;
+  compactAvatarSize: number;
+  compactLeft: number;
+  compactNameScale: number;
+  headerClassName: string;
+  contentClassName: string;
+  scrollRef?: RefObject<HTMLDivElement | null>;
+  identity: Omit<Props, "refs" | "avatarSize" | "nameWidth">;
+  children: ReactNode;
+}) {
+  const headerRef = useRef<HTMLDivElement>(null);
+  const innerScrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const avatar = useRef<HTMLSpanElement>(null);
+  const name = useRef<HTMLSpanElement>(null);
+  const copy = useRef<HTMLDivElement>(null);
+  const listRef = scrollRef ?? innerScrollRef;
+  const travel = expandedHeight - compactHeight;
+
+  const update = useCallback((scrollTop: number) => {
+    const header = headerRef.current;
+    const content = contentRef.current;
+    if (!header || !content) return;
+    const progress = clampProgress(scrollTop / travel);
+    const collapsed = travel * progress;
+    const height = expandedHeight - collapsed;
+    const width = header.clientWidth;
+
+    header.style.height = `${height}px`;
+    // Consume the first part of the scroll to shrink the header before moving the rows.
+    content.style.paddingTop = `${collapsed}px`;
+    if (card.current) card.current.style.opacity = String(1 - clampProgress(progress / .72));
+    if (bar.current) bar.current.style.opacity = String(clampProgress((progress - .55) / .35));
+    if (avatar.current) {
+      const size = lerp(IDENTITY_AVATAR_SIZE, compactAvatarSize, progress);
+      const x = lerp((width - IDENTITY_AVATAR_SIZE) / 2, compactLeft, progress);
+      const y = Math.min(lerp(34, (compactHeight - compactAvatarSize) / 2, progress), Math.max(0, height - size - 4));
+      avatar.current.style.transform = `translate(${x}px, ${y}px) scale(${size / IDENTITY_AVATAR_SIZE})`;
+    }
+    if (name.current) {
+      const x = lerp((width - nameWidth) / 2, compactLeft + compactAvatarSize + 8, progress);
+      const y = Math.min(lerp(154, compactHeight / 2 - 15, progress), Math.max(0, height - 26));
+      name.current.style.transform = `translate(${x}px, ${y}px) scale(${lerp(1, compactNameScale, progress)})`;
+      name.current.toggleAttribute("data-compact", progress > .5);
+    }
+    if (copy.current) copy.current.style.opacity = String(1 - clampProgress(progress / .34));
+  }, [travel, expandedHeight, compactAvatarSize, compactLeft, compactNameScale]);
+
+  useEffect(() => {
+    const sync = () => update(listRef.current?.scrollTop ?? 0);
+    sync();
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  }, [listRef, update]);
+
+  return (
+    <>
+      <div ref={headerRef} data-surface data-identity-header
+        className={cn("pointer-events-none relative shrink-0 overflow-hidden", headerClassName)}
+        style={{ height: expandedHeight }}>
+        <IdentityCard {...identity} refs={{ card, bar, avatar, name, copy }}
+          avatarSize={IDENTITY_AVATAR_SIZE} nameWidth={nameWidth} />
+      </div>
+      <div ref={listRef} data-identity-scroll className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+        style={{ overflowAnchor: "none" }} onScroll={(event) => update(event.currentTarget.scrollTop)}>
+        <div ref={contentRef} className={cn("flow-root", contentClassName)}
+          style={{ minHeight: `calc(100% + ${travel}px)` }}>
+          {children}
+        </div>
       </div>
     </>
   );

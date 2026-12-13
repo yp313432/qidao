@@ -114,7 +114,7 @@ export function AlarmsView() {
                   onClick={() => void askExactAlarm().then(() => exactAlarmState().then(setExact))}
                   className={cn(
                     "rounded-full px-3 py-1.5 text-[12px]",
-                    exact === "granted" ? "bg-chip text-muted" : "bg-accent text-accent-fg",
+                    exact === "granted" ? "bg-chip text-muted" : "k-control-on",
                   )}
                 >
                   {exact === "granted" ? "精确定时已开 ✅" : "打开精确定时（安卓 12+）"}
@@ -147,7 +147,7 @@ export function AlarmsView() {
                 onClick={() => setRing((v) => !v)}
                 className={cn(
                   "flex h-11 items-center gap-1.5 rounded-2xl px-3 text-[12px]",
-                  ring ? "bg-accent text-accent-fg" : "bg-chip text-muted",
+                  ring ? "k-control-on" : "bg-chip text-muted",
                 )}
               >
                 {ring ? <Bell className="size-4" /> : <BellOff className="size-4" />}
@@ -224,7 +224,7 @@ export function AlarmsView() {
                           onClick={() => patchReminder(r.id, { ring: !r.ring })}
                           className={cn(
                             "flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px]",
-                            r.ring ? "bg-accent text-accent-fg" : "bg-chip text-muted",
+                            r.ring ? "k-control-on" : "bg-chip text-muted",
                           )}
                         >
                           {r.ring ? <Bell className="size-3" /> : <BellOff className="size-3" />}

@@ -63,7 +63,7 @@ export function TruthView() {
               onClick={() => setLevel(n as 1 | 2 | 3)}
               className={cn(
                 "size-8 rounded-full text-[13px]",
-                level === n ? "bg-accent text-accent-fg" : "bg-chip",
+                level === n ? "k-control-on" : "bg-chip",
               )}
             >
               {n}

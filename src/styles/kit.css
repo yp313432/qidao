@@ -427,9 +427,24 @@
 }
 
 .k-btn--primary {
-  border-color: var(--k-ctl-on-bg);
+  border-color: var(--k-action-on-border, var(--k-ctl-on-bg));
   background: var(--k-ctl-on-bg);
   color: var(--k-ctl-on-fg);
+}
+
+[data-contrast] .k-btn.k-btn--primary {
+  color: var(--k-ctl-on-fg);
+}
+
+.k-control-on {
+  border-color: var(--k-action-on-border, var(--aster-accent));
+  background: var(--k-action-on-bg, var(--aster-accent));
+  color: var(--k-action-on-fg, var(--aster-accent-fg));
+}
+
+.k-control-today {
+  background: var(--k-action-on-bg, color-mix(in oklab, var(--aster-accent) 20%, transparent));
+  color: var(--k-action-on-fg, var(--aster-accent));
 }
 
 /* 虚线款：新增类动作（原来的「添加接口」） */
@@ -1356,7 +1371,7 @@ html[data-keyboard="up"] .k-chat-composer textarea {
 .k-range {
   inline-size: 100%;
   min-block-size: var(--k-tap);
-  accent-color: var(--k-accent);
+  accent-color: var(--k-action-on-bg, var(--k-accent));
   background: transparent;
 }
 
@@ -1597,6 +1612,14 @@ html[data-keyboard="up"] .k-chat-composer textarea {
   display: inline-flex;
   align-items: center;
   max-inline-size: 100%;
+}
+
+.k-idcard__name[data-compact] {
+  justify-content: flex-start;
+}
+
+.k-idcard__name[data-compact] input {
+  text-align: start;
 }
 
 .k-idcard__gender {

@@ -145,7 +145,7 @@ function TodoRow({ todo: t, solid = false }: { todo: Todo; solid?: boolean }) {
           <span
             className={cn(
               "flex size-5 shrink-0 items-center justify-center rounded-full border",
-              t.done ? "border-accent bg-accent text-ink-fg" : "border-line",
+              t.done ? "k-control-on" : "border-line",
             )}
           >
             {t.done && <Check className="size-3" strokeWidth={3} />}

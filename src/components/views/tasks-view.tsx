@@ -174,7 +174,7 @@ export function TasksView() {
                       onClick={() => toggleTask(t.id)}
                       className={cn(
                         "rounded-full px-2.5 py-1 text-[11px]",
-                        t.enabled ? "bg-accent text-accent-fg" : "bg-chip text-muted",
+                        t.enabled ? "k-control-on" : "bg-chip text-muted",
                       )}
                     >
                       {t.enabled ? "开着" : "已关"}
