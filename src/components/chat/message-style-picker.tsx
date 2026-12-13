@@ -11,10 +11,10 @@ export function MessageStylePicker({ label, value = "bubble", onChange, classNam
     <span className="text-sm">{label}</span>
     <div role="group" aria-label={label} className="inline-flex rounded-full bg-chip p-0.5">
       <button type="button" aria-pressed={value === "bubble"}
-        className={cn("min-h-9 rounded-full px-3 text-sm", value === "bubble" && "bg-accent text-white")}
+        className="k-press k-style-choice min-h-9 rounded-full px-3 text-sm"
         onClick={() => onChange("bubble")}>气泡</button>
       <button type="button" aria-pressed={value === "plain"}
-        className={cn("min-h-9 rounded-full px-3 text-sm", value === "plain" && "bg-accent text-white")}
+        className="k-press k-style-choice min-h-9 rounded-full px-3 text-sm"
         onClick={() => onChange("plain")}>无气泡</button>
     </div>
   </div>;

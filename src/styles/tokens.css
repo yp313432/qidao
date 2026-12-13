@@ -118,7 +118,8 @@
   --k-ctl-radius: 999px;
   --k-card-shadow: 0 4px 18px color-mix(in oklab, var(--aster-fg) 10%, transparent);
   --k-card-shadow-press: 0 2px 8px color-mix(in oklab, var(--aster-fg) 10%, transparent);
-  --k-press-shift: 0px; /* 按下时整块下沉的距离（硬阴影风格会用到） */
+  --k-press-shift: 1px;
+  --k-press-motion: translate var(--k-d-1) var(--k-e-out);
   /*
     模糊这档给的是**整条声明**，不是 blur 半径。
 
@@ -131,6 +132,8 @@
   --k-ctl-on-fg: var(--aster-accent-fg);
   --k-ctl-off-bg: color-mix(in oklab, var(--aster-fg) 14%, transparent);
   --k-ctl-off-knob: var(--aster-bg);
+  --k-style-choice-bg: var(--k-accent);
+  --k-style-choice-fg: white;
   --k-chip-bg: color-mix(in oklab, var(--aster-fg) 10%, transparent);
   --k-chip-fg: var(--aster-fg);
   /* 控件（开关）几何 */
@@ -151,6 +154,8 @@
   */
   --k-tab-mark-h: 0px;
   --k-tab-mark: transparent;
+  --k-tab-raised-line: var(--k-accent);
+  --k-tab-raised-bg: color-mix(in oklab, var(--k-bg) 86%, var(--k-accent));
 
   /* 两个材质共享气泡外形和输入条的尺寸。 */
   --k-bubble-radius-ai: 2px 22px 22px 22px;

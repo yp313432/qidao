@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { AlarmClock, CalendarHeart, ChevronRight, ListChecks, RotateCcw, Timer, type LucideIcon } from "lucide-react";
+import { GlassDirectoryEntry } from "@/components/play/glass-directory-entry";
 import { SceneBackdrop } from "@/components/shell/background-layer";
 import { PlayHeader } from "@/components/views/play-header";
 import { countdown, sortDates } from "@/lib/days";
@@ -13,7 +14,6 @@ type YearEntry = {
   title: string;
   desc: string;
   icon: LucideIcon;
-  tone: string;
 };
 
 export function ToolsView() {
@@ -36,7 +36,6 @@ export function ToolsView() {
     title: "重要日子",
     desc: next && date ? `${date.label} · ${next.title}` : "还没记日子",
     icon: CalendarHeart,
-    tone: "from-rose-200/50 via-transparent to-violet-200/25",
   };
   const entries: YearEntry[] = [
     {
@@ -44,21 +43,18 @@ export function ToolsView() {
       title: "待办",
       desc: openTodos > 0 ? `${openTodos} 件没做` : todos.length > 0 ? "都做完了" : "还没有待办",
       icon: ListChecks,
-      tone: "from-sky-200/50 via-transparent to-emerald-200/25",
     },
     {
       to: "/play/tools/alarms",
       title: "闹钟",
       desc: reminders.length > 0 ? `${onReminders} 个开着` : "还没设过",
       icon: AlarmClock,
-      tone: "from-emerald-200/45 via-transparent to-sky-200/25",
     },
     {
       to: "/play/tools/tasks",
       title: "定时任务",
       desc: tasks.length > 0 ? `${onTasks} 个开着` : "还没设过",
       icon: Timer,
-      tone: "from-violet-200/45 via-transparent to-amber-200/25",
     },
   ];
 
@@ -90,7 +86,7 @@ export function ToolsView() {
         {solid ? (
           <div className="year-open-book">
             <div className="year-book-pages">
-              <Link to={calendar.to} className="year-book-date">
+              <Link to={calendar.to} className="year-book-date k-press">
                 <span className="year-date-top">
                   <span>{calendar.title}</span>
                   {date && <time dateTime={new Date(date.nextAt).toISOString()}>{new Date(date.nextAt).toLocaleDateString("zh-CN")}</time>}
@@ -110,11 +106,11 @@ export function ToolsView() {
             <span key={turn} className="year-turn-leaf" aria-hidden="true" data-motion-replay={turn > 0 ? "" : undefined} />
           </div>
         ) : (
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            {[calendar, ...entries].map((entry) => (
-              <YearGlassLink key={entry.to} entry={entry} />
+          <ul className="mt-4 space-y-2.5">
+            {[calendar, ...entries].map(({ to, title, desc, icon }) => (
+              <GlassDirectoryEntry key={to} to={to} title={title} hint={desc} icon={icon} />
             ))}
-          </div>
+          </ul>
         )}
 
         {!solid && (
@@ -130,32 +126,13 @@ export function ToolsView() {
 function YearPaperLink({ entry }: { entry: YearEntry }) {
   const { icon: Icon, to, title, desc } = entry;
   return (
-    <Link to={to} className="year-link">
+    <Link to={to} className="year-link k-press">
       <span className="year-link__icon">
         <Icon className="size-5" strokeWidth={1.6} aria-hidden="true" />
       </span>
       <span className="year-link__title">{title}</span>
       <span className="year-link__status" title={desc}>{desc}</span>
       <ChevronRight className="size-4" aria-hidden="true" />
-    </Link>
-  );
-}
-
-function YearGlassLink({ entry }: { entry: YearEntry }) {
-  const { icon: Icon, to, title, desc, tone } = entry;
-  return (
-    <Link to={to} className="aster-card lq-card relative overflow-hidden rounded-[1.6rem] border border-line px-4 py-4">
-      <span className={cn("pointer-events-none absolute inset-0 bg-gradient-to-br", tone)} />
-      <span className="relative flex items-start justify-between gap-2">
-        <span className="flex size-10 items-center justify-center rounded-2xl bg-elevated text-accent">
-          <Icon className="size-5" strokeWidth={1.6} aria-hidden="true" />
-        </span>
-        <ChevronRight className="mt-2 size-4 text-subtle" aria-hidden="true" />
-      </span>
-      <span className="relative mt-3 block">
-        <span className="block text-[15px] font-medium">{title}</span>
-        <span className="mt-0.5 block truncate text-[11px] text-muted">{desc}</span>
-      </span>
     </Link>
   );
 }

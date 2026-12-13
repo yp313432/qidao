@@ -6,11 +6,12 @@ export type MessageCapsuleTarget = {
 };
 
 type OverlayStatus = { supported: boolean; granted: boolean };
+type OverlayMessage = MessageCapsuleTarget & { name: string; body: string; liquid: boolean; motion: boolean };
 
 const capsule = registerPlugin<{
   status(): Promise<OverlayStatus>;
   openSettings(): Promise<{ opened: boolean }>;
-  show(input: MessageCapsuleTarget & { name: string; body: string; liquid: boolean }): Promise<{ shown: boolean }>;
+  show(input: OverlayMessage): Promise<{ shown: boolean }>;
 }>("MessageCapsule");
 
 export function capsuleOverlayAvailable(): boolean {
@@ -25,9 +26,7 @@ export async function openCapsuleOverlaySettings(): Promise<boolean> {
   return capsuleOverlayAvailable() && (await capsule.openSettings().catch(() => ({ opened: false }))).opened;
 }
 
-export async function showAndroidMessageCapsule(
-  input: MessageCapsuleTarget & { name: string; body: string; liquid: boolean },
-): Promise<boolean> {
+export async function showAndroidMessageCapsule(input: OverlayMessage): Promise<boolean> {
   return capsuleOverlayAvailable() && (await capsule.show(input).catch(() => ({ shown: false }))).shown;
 }
 

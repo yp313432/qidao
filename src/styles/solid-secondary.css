@@ -388,18 +388,9 @@
   color: var(--aster-muted);
 }
 
-.pet-page-paper .pet-preview,
-.pet-page-paper.pet-page .pet-tabs button,
-.pet-page-paper.pet-page .pet-action-grid button {
+.pet-page-paper .pet-preview {
   border-color: var(--directory-line);
   background: var(--directory-card);
-}
-
-.pet-page-paper.pet-page .pet-tabs [aria-selected="true"],
-.pet-page-paper.pet-page .pet-action-grid [aria-pressed="true"] {
-  border-color: var(--aster-accent);
-  background: color-mix(in oklab, var(--directory-card) 81%, var(--aster-accent));
-  box-shadow: none;
 }
 
 html[data-motion="off"] .plugin-paper-list::after {

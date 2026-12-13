@@ -19,6 +19,7 @@ export async function announceBackgroundMessage(input: MessageCapsuleTarget, bod
     body: preview.slice(0, 160),
     name,
     liquid: materialOf(settings) === "liquid",
+    motion: settings.motion !== "off" && (settings.motion === "on" || !window.matchMedia("(prefers-reduced-motion: reduce)").matches),
   });
   await localNotify(name, preview.slice(0, 60), { headsUp: !shown, requestPermission: false });
 }

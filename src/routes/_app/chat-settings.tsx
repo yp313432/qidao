@@ -6,7 +6,7 @@ export const Route = createFileRoute("/_app/chat-settings")({
     <MePage
       tab="chat"
       title="对话设置"
-      subtitle="消息样式、日常资料与发送设置"
+      subtitle="消息样式与发送设置"
     />
   ),
 });

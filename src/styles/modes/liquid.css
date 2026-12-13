@@ -37,7 +37,13 @@
   --k-card-shadow-press:
     inset 0 1px 0 color-mix(in oklab, #ffffff 70%, transparent),
     0 2px 8px color-mix(in oklab, var(--aster-fg) 7%, transparent);
-  --k-press-shift: 0px;
+  --k-switch-on-bg: color-mix(in oklab, floralwhite 92%, var(--aster-accent));
+  --k-switch-on-knob: color-mix(in oklab, var(--k-switch-on-bg) 65%, var(--aster-accent));
+  --k-switch-on-line: color-mix(in oklab, var(--aster-fg) 30%, var(--k-switch-on-bg));
+  --k-style-choice-bg: var(--k-switch-on-bg);
+  --k-style-choice-fg: color-mix(in oklab, saddlebrown 50%, black);
+  --k-tab-raised-line: color-mix(in oklab, var(--aster-accent) 45%, var(--aster-fg));
+  --k-tab-raised-bg: color-mix(in oklab, floralwhite 24%, transparent);
 
   /* ── 聊天气泡：用户定的「图一设置页那套」玻璃（本轮视觉基准，以后统一走它）──
      默认白膜：158° 白渐变 40% → 15% → 9% → 30%，描边 1px 白 34%；零模糊，

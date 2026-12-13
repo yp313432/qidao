@@ -54,14 +54,14 @@ export function ToolsView({ section }: { section?: ToolTab }) {
       <PageHeader title={title} to={solid ? "/tools" : undefined} />
       <div className="k-page min-h-0 flex flex-1 flex-col">
         {!solid && (
-          <div className="k-tabs">
+          <div className="k-tabs" role="group" aria-label="工具分类">
             {TOOL_TABS.map((tool) => (
               <button
                 key={tool.id}
                 type="button"
                 onClick={() => pick(tool.id)}
-                data-active={tab === tool.id ? "true" : undefined}
-                className="k-tab"
+                aria-pressed={tab === tool.id}
+                className="k-tab k-tab--raised"
               >
                 {tool.label}
               </button>

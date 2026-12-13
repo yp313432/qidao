@@ -1,5 +1,5 @@
-import { Link } from "@tanstack/react-router";
-import { BookHeart, ChevronRight, Mail, NotebookPen } from "lucide-react";
+import { BookHeart, Mail, NotebookPen } from "lucide-react";
+import { GlassDirectoryEntry } from "@/components/play/glass-directory-entry";
 import { SceneBackdrop } from "@/components/shell/background-layer";
 import { PlayHeader } from "@/components/views/play-header";
 import { useApp } from "@/lib/store";
@@ -14,7 +14,7 @@ import { isSolid } from "@/lib/material";
  * 所以原来那一排页签拆成了三张**整页铺满的二级页**：
  *
  *   动态  → /play/space/moments  朋友圈（发一条、点赞、评论）
- *   日记  → /play/space/diary    便签墙（里面跟原来一模一样）
+ *   日记  → /play/space/diary    日记时间轴
  *   信    → /play/space/letters  拆信（里面跟原来一模一样）
  *
  * 层级关系写在 `lib/nav-tree.ts` 一处（三页的上一级都是这一页），
@@ -46,23 +46,23 @@ export function SpaceView() {
         </p>
 
         <ul className="mt-4 space-y-2.5">
-          <Entry
+          <GlassDirectoryEntry
             to="/play/space/moments"
             title="动态"
             hint={moments.length > 0 ? `朋友圈 · ${moments.length} 条` : "朋友圈：发一条、点赞、评论"}
-            icon={<BookHeart className="size-[1.15rem] text-accent" strokeWidth={1.7} aria-hidden="true" />}
+            icon={BookHeart}
           />
-          <Entry
+          <GlassDirectoryEntry
             to="/play/space/diary"
             title="日记"
             hint={diary.length > 0 ? `共 ${diary.length} 篇` : "一天至少给自己留一篇"}
-            icon={<NotebookPen className="size-[1.15rem] text-accent" strokeWidth={1.7} aria-hidden="true" />}
+            icon={NotebookPen}
           />
-          <Entry
+          <GlassDirectoryEntry
             to="/play/space/letters"
             title="信"
             hint={letters.length > 0 ? `共 ${letters.length} 封` : "他写给你的信"}
-            icon={<Mail className="size-[1.15rem] text-accent" strokeWidth={1.7} aria-hidden="true" />}
+            icon={Mail}
           />
         </ul>
 
@@ -71,36 +71,5 @@ export function SpaceView() {
         </p>
       </div>
     </div>
-  );
-}
-
-/** 一张入口卡 —— 跟插件目录 / 玩乐首页同一个写法（§3.1） */
-function Entry({
-  to,
-  title,
-  hint,
-  icon,
-}: {
-  to: string;
-  title: string;
-  hint: string;
-  icon: React.ReactNode;
-}) {
-  return (
-    <li>
-      <Link
-        to={to as never}
-        className="flex items-center gap-3 px-4 py-3.5 lq-glass"
-      >
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-line bg-chip">
-          {icon}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-serif text-[15px]">{title}</span>
-          <span className="mt-1 block text-[11px] leading-4 text-subtle">{hint}</span>
-        </span>
-        <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden="true" />
-      </Link>
-    </li>
   );
 }

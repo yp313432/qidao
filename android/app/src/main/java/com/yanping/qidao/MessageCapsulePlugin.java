@@ -18,6 +18,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -30,12 +32,15 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "MessageCapsule")
 public class MessageCapsulePlugin extends Plugin {
     private static final long DISPLAY_MS = 3900;
-    private static final long EXIT_MS = 220;
+    private static final long CONTENT_EXIT_MS = 110;
+    private static final long SHELL_EXIT_MS = 190;
+    private static final float COMPACT_WIDTH = .34f;
+    private static final float COMPACT_HEIGHT = .82f;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable exit = this::animateOut;
     private final Runnable remove = this::dismiss;
-    private View overlay;
+    private FrameLayout overlay;
     private WindowManager windows;
 
     @PluginMethod
@@ -109,11 +114,17 @@ public class MessageCapsulePlugin extends Plugin {
             params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
         }
 
-        View view = createView(context, name.isEmpty() ? "Yisle" : name, body, liquid);
+        FrameLayout view = createView(context, name.isEmpty() ? "Yisle" : name, body, liquid);
         view.setOnClickListener(v -> openMessage(conversationId, messageId));
-        view.setScaleX(.38f);
-        view.setScaleY(.82f);
-        view.setAlpha(0);
+        boolean motion = Boolean.TRUE.equals(call.getBoolean("motion", true));
+        View shell = view.getChildAt(0);
+        View content = view.getChildAt(1);
+        if (motion) {
+            shell.setScaleX(COMPACT_WIDTH);
+            shell.setScaleY(COMPACT_HEIGHT);
+            shell.setAlpha(0);
+            content.setAlpha(0);
+        }
         try {
             manager.addView(view, params);
         } catch (RuntimeException e) {
@@ -121,22 +132,37 @@ public class MessageCapsulePlugin extends Plugin {
         }
         windows = manager;
         overlay = view;
-        view.animate().scaleX(1).scaleY(1).alpha(1).setDuration(260).start();
-        main.postDelayed(exit, DISPLAY_MS);
+        if (motion) {
+            shell.animate().alpha(1).setDuration(75).withEndAction(() ->
+                shell.animate().scaleX(1).scaleY(1).setDuration(260)
+                    .setInterpolator(new DecelerateInterpolator()).start()
+            ).start();
+            content.animate().alpha(1).setStartDelay(210).setDuration(170).start();
+            main.postDelayed(exit, DISPLAY_MS);
+        } else {
+            main.postDelayed(remove, DISPLAY_MS + CONTENT_EXIT_MS + SHELL_EXIT_MS);
+        }
         return true;
     }
 
-    private View createView(Context context, String name, String body, boolean liquid) {
+    private FrameLayout createView(Context context, String name, String body, boolean liquid) {
+        FrameLayout frame = new FrameLayout(context);
+        frame.setContentDescription(name + "，" + body);
+        frame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+
+        View shell = new View(context);
+        GradientDrawable background = rounded(context, liquid ? 0xF2FBF2E5 : 0xFFF6F3EE, 24);
+        background.setStroke(dp(context, 1), liquid ? Color.WHITE : 0x20302B2A);
+        shell.setBackground(background);
+        frame.addView(shell, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setMinimumHeight(dp(context, 46));
         card.setPadding(dp(context, 8), dp(context, 6), dp(context, 14), dp(context, 6));
-        GradientDrawable background = rounded(context, liquid ? 0xF1F8F5F2 : 0xFFF6F3EE, 24);
-        background.setStroke(dp(context, 1), liquid ? Color.WHITE : 0x20302B2A);
-        card.setBackground(background);
-        card.setContentDescription(name + "，" + body);
-        card.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        card.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        frame.addView(card, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView avatar = label(context, new String(Character.toChars(name.codePointAt(0))), 13, true);
         avatar.setGravity(Gravity.CENTER);
@@ -145,7 +171,6 @@ public class MessageCapsulePlugin extends Plugin {
 
         LinearLayout copy = new LinearLayout(context);
         copy.setOrientation(LinearLayout.VERTICAL);
-        copy.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         copyParams.setMarginStart(dp(context, 9));
         card.addView(copy, copyParams);
@@ -157,7 +182,7 @@ public class MessageCapsulePlugin extends Plugin {
         message.setMaxLines(2);
         message.setEllipsize(TextUtils.TruncateAt.END);
         copy.addView(message);
-        return card;
+        return frame;
     }
 
     private TextView label(Context context, String text, int size, boolean bold) {
@@ -184,15 +209,20 @@ public class MessageCapsulePlugin extends Plugin {
     private void animateOut() {
         if (overlay == null) return;
         overlay.setClickable(false);
-        overlay.animate().scaleX(.38f).scaleY(.82f).alpha(0).setDuration(EXIT_MS).start();
-        main.postDelayed(remove, EXIT_MS);
+        View shell = overlay.getChildAt(0);
+        View content = overlay.getChildAt(1);
+        content.animate().alpha(0).setStartDelay(0).setDuration(CONTENT_EXIT_MS).start();
+        shell.animate().scaleX(COMPACT_WIDTH).scaleY(COMPACT_HEIGHT).alpha(0)
+            .setStartDelay(CONTENT_EXIT_MS).setDuration(SHELL_EXIT_MS).start();
+        main.postDelayed(remove, CONTENT_EXIT_MS + SHELL_EXIT_MS);
     }
 
     private void dismiss() {
         main.removeCallbacks(exit);
         main.removeCallbacks(remove);
         if (overlay == null) return;
-        overlay.animate().cancel();
+        overlay.getChildAt(0).animate().cancel();
+        overlay.getChildAt(1).animate().cancel();
         if (overlay.isAttachedToWindow()) windows.removeViewImmediate(overlay);
         overlay = null;
         windows = null;

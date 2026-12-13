@@ -63,7 +63,6 @@
   --k-card-shadow-press:
     0 1px 1px color-mix(in oklab, var(--aster-ink) 8%, transparent),
     0 3px 10px color-mix(in oklab, var(--aster-ink) 6%, transparent);
-  --k-press-shift: 1px;
 
   /*
     不透明：`none` 而不是 `blur(0px)`。

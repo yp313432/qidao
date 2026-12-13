@@ -1,6 +1,6 @@
 import { queueForegroundReaction } from "@/lib/awake";
-import { useState } from "react";
-import { Check, ChevronUp, Feather } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Check, ChevronDown, ChevronUp, Feather } from "lucide-react";
 import { isSolid } from "@/lib/material";
 import { useApp } from "@/lib/store";
 import { MOOD_TERMS, moodDisplay } from "@/lib/emotion-lexicon";
@@ -30,7 +30,11 @@ function paperTint(id: string): string {
   return `linear-gradient(to bottom right, rgba(${m[1]},${m[2]},${m[3]},0.3), rgba(${m[1]},${m[2]},${m[3]},0.06))`;
 }
 
-const TILT = ["-rotate-[1.2deg]", "rotate-[0.9deg]", "-rotate-[0.4deg]", "rotate-[1.4deg]"];
+const timelineDate = new Intl.DateTimeFormat("zh-CN", {
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+});
 
 function clip(text: string, max: number): string {
   const t = text.trim().replace(/\s+/g, " ");
@@ -38,7 +42,7 @@ function clip(text: string, max: number): string {
 }
 
 /**
- * 日记：便签墙。
+ * 日记按写下的时间倒序排列。
  *
  * **不限制一天一篇** —— 想写随时写，一条一个时间戳；上面显示连续天数，
  * 提醒「至少一天一篇」。纸上带日期和心情，点一张慢慢展开看全文。
@@ -46,6 +50,7 @@ function clip(text: string, max: number): string {
 export function DiaryWall() {
   const solid = useApp((state) => isSolid(state.settings));
   const diary = useApp((s) => s.diary);
+  const timeline = useMemo(() => [...diary].sort((a, b) => b.createdAt - a.createdAt), [diary]);
   const streak = useApp((s) => s.diaryStreak());
   const today = useApp((s) => s.todayDiary());
   // 默认心情取新词表里的「平静」（B 组的代表词）—— 不再是旧 id "reflect"
@@ -80,7 +85,7 @@ export function DiaryWall() {
           type="button"
           onClick={() => setWriting((v) => !v)}
           aria-expanded={writing}
-          className={solid ? "k-btn shrink-0" : "shrink-0 rounded-full bg-chip px-3.5 py-2 text-xs font-medium text-accent"}
+          className={solid ? "k-btn shrink-0" : "k-press shrink-0 rounded-full bg-chip px-3.5 py-2 text-xs font-medium text-accent"}
         >
           {solid && (writing ? <ChevronUp aria-hidden="true" /> : <Feather aria-hidden="true" />)}
           {writing ? "收起" : "写一张"}
@@ -149,94 +154,57 @@ export function DiaryWall() {
         </p>
       )}
 
-      {/* 便签墙：两列瀑布流，每张略微歪一点 */}
-      <div className="columns-2 gap-3">
-        {diary.map((d, i) => {
-          const open = openId === d.id;
-          const moodLabel = moodDisplay(d.mood).label;
-          return (
-            <button
-              key={d.id}
-              type="button"
-              aria-expanded={open}
-              onClick={() => setOpenId(open ? null : d.id)}
-              className={cn(
-                "aster-card relative mb-3 block w-full break-inside-avoid overflow-hidden rounded-[1.25rem] border border-line px-3.5 py-3 text-left transition-transform duration-300",
-                TILT[i % TILT.length],
-                open && "rotate-0 scale-[1.02]",
-              )}
-            >
-              <span
-                className="pointer-events-none absolute inset-0"
-                style={{ backgroundImage: paperTint(d.mood) }}
-              />
-              <span
-                className="pointer-events-none absolute top-0 right-0 size-5 bg-fg/8"
-                style={{ clipPath: "polygon(100% 0, 0 0, 100% 100%)" }}
-              />
-              <span className="relative block">
-                <span className="flex items-center gap-1.5">
-                  <span className="size-1.5 rounded-full bg-accent" />
-                  <span className="text-[11px] text-muted">{moodLabel}</span>
-                  {/*
-                    谁写的 —— 2026-10 用户要求："日记他写吧，入口别删，我要能看到他写的。"
-                    只有他写的那条挂标签（用户自己写的不打标签，界面清静）。
-                  */}
-                  {d.by === "ai" && (
-                    <span className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] text-accent">
-                      他写的
-                    </span>
-                  )}
-                </span>
-                <span className="mt-1.5 block text-[13px] leading-5">
-                  {open ? d.body : clip(d.body, d.body.length > 60 ? 46 : 60)}
-                </span>
-
-                <span
-                  className={cn(
-                    "grid transition-[grid-template-rows] duration-500 ease-out",
-                    open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
-                  )}
-                >
-                  <span className="overflow-hidden">
-                    <span className="mt-2 block border-t border-line pt-2 text-[11px] text-subtle">
-                      {formatDay(d.createdAt)} {formatClock(d.createdAt)}
-                    </span>
-                  </span>
-                </span>
-
-                {!open && (
-                  <span className="mt-1.5 block text-[10px] text-subtle">
-                    {formatDay(d.createdAt)} · 点开看全文
-                  </span>
-                )}
-
-                {open && (
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      useApp.getState().deleteDiary(d.id);
-                      setOpenId(null);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.stopPropagation();
-                        useApp.getState().deleteDiary(d.id);
-                        setOpenId(null);
-                      }
-                    }}
-                    className="mt-2 inline-block rounded-full bg-chip px-2.5 py-1 text-[11px] text-muted"
+      {timeline.length > 0 && (
+        <ol className="diary-timeline" aria-label="日记时间轴">
+          {timeline.map((entry) => {
+            const open = openId === entry.id;
+            const contentId = `diary-content-${entry.id}`;
+            const date = new Date(entry.createdAt);
+            return (
+              <li key={entry.id} className="diary-timeline__entry">
+                <time className="diary-timeline__date" dateTime={date.toISOString()}>
+                  {timelineDate.format(date)} · {formatClock(entry.createdAt)}
+                </time>
+                <article className="aster-card diary-timeline__card" data-open={open}>
+                  <span className="diary-timeline__tint" style={{ backgroundImage: paperTint(entry.mood) }} />
+                  <span className="diary-timeline__fold" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className="k-press diary-timeline__toggle"
+                    aria-expanded={open}
+                    aria-controls={contentId}
+                    onClick={() => setOpenId(open ? null : entry.id)}
                   >
-                    删除这张
-                  </span>
-                )}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                    <span className="diary-timeline__header">
+                      <span>{moodDisplay(entry.mood).label}</span>
+                      <span className="diary-timeline__author">{entry.by === "ai" ? "他写的" : "我写的"}</span>
+                      <ChevronDown size={16} className="diary-timeline__chevron" aria-hidden="true" />
+                    </span>
+                    <span className="diary-timeline__preview" aria-hidden={open}>
+                      <span>{clip(entry.body, 90)}</span>
+                    </span>
+                  </button>
+                  <div id={contentId} className="diary-timeline__body" inert={!open}>
+                    <div>
+                      <p>{entry.body}</p>
+                      <button
+                        type="button"
+                        className="k-press diary-timeline__remove"
+                        onClick={() => {
+                          useApp.getState().deleteDiary(entry.id);
+                          setOpenId(null);
+                        }}
+                      >
+                        删除这张
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </div>
   );
 }

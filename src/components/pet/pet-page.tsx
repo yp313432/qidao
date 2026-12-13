@@ -40,9 +40,9 @@ export function PetPage() {
     <PageHeader title="桌宠" to="/" backLabel="返回聊天" />
     <div className="pet-page-body">
       <div className="pet-tabs" role="tablist" aria-label="桌宠选项">
-        <button type="button" role="tab" aria-selected={tab === 'actions'} onClick={() => setTab('actions')}>动作</button>
-        <button type="button" role="tab" aria-selected={showingEmotion} onClick={() => { setTab('emotions'); setKey(k => k + 1); }}>情绪</button>
-        <button type="button" role="tab" aria-selected={tab === 'settings'} onClick={() => { setTab('settings'); setExpanded(false); }}>设置</button>
+        <button type="button" role="tab" className="k-tab k-tab--raised" aria-selected={tab === 'actions'} onClick={() => setTab('actions')}>动作</button>
+        <button type="button" role="tab" className="k-tab k-tab--raised" aria-selected={showingEmotion} onClick={() => { setTab('emotions'); setKey(k => k + 1); }}>情绪</button>
+        <button type="button" role="tab" className="k-tab k-tab--raised" aria-selected={tab === 'settings'} onClick={() => { setTab('settings'); setExpanded(false); }}>设置</button>
       </div>
       {tab !== 'settings' && (
         <section className="pet-preview" aria-label="桌宠预览" data-expanded={expanded || undefined}>
@@ -52,7 +52,7 @@ export function PetPage() {
             <div className="k-bubble pet-example">跳过来，摸摸。</div>
           </div>
           <ChatCrab scroller={list} composer={composer} paused={false} busy={false} working={false} replay={0} preview={showingEmotion ? 'emotion' : action} previewKey={key} emotionPreview={showingEmotion ? emotion : undefined} emotionIntensity={intensity} />
-          <button type="button" className="pet-preview-size" aria-label={expanded ? "缩小预览" : "放大预览"} aria-expanded={expanded} onClick={() => {
+          <button type="button" className="pet-preview-size k-press" aria-label={expanded ? "缩小预览" : "放大预览"} aria-expanded={expanded} onClick={() => {
             setExpanded(value => !value);
             setKey(value => value + 1);
           }}>
@@ -62,14 +62,14 @@ export function PetPage() {
       )}
       <div className="pet-controls">
         {tab === 'actions' ? <div className="pet-action-grid" role="tabpanel">
-          {ACTIONS.map(a => <button type="button" key={a.id} aria-pressed={action === a.id}
+          {ACTIONS.map(a => <button type="button" key={a.id} className="k-tab k-tab--raised" aria-pressed={action === a.id}
             onClick={() => { setAction(a.id); setKey(k => k + 1); }}>
             {a.title}
           </button>)}
         </div> : showingEmotion ? <section role="tabpanel" aria-label="情绪预览">
           <label className="pet-intensity">情绪强度 <input aria-label="情绪强度" type="range" min="0" max="100" value={intensity} onChange={e => setIntensity(Number(e.target.value))} /><output>{intensity}</output></label>
           <div className="pet-action-grid">
-            {LEXICON.map(g => <button type="button" key={g.id} aria-label={g.title.replace(/^[A-Z]\.\s*/, '')} aria-pressed={emotion === g.id}
+            {LEXICON.map(g => <button type="button" key={g.id} className="k-tab k-tab--raised" aria-label={g.title.replace(/^[A-Z]\.\s*/, '')} aria-pressed={emotion === g.id}
               onClick={() => { setEmotion(g.id); setKey(k => k + 1); }}>{g.title.replace(/^[A-Z]\.\s*/, '')}</button>)}
           </div>
         </section> : <section className="pet-settings" role="tabpanel">

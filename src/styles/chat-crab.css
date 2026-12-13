@@ -31,13 +31,9 @@
 .pet-preview-size { position: absolute; z-index: 21; inset: 0 0 auto auto; display: grid; place-items: center; width: var(--k-tap); height: var(--k-tap); border: 0; background: transparent; color: var(--aster-fg); }
 .pet-controls { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 2px 2px max(var(--k-s-6), var(--k-safe-b)); }
 .pet-tabs { display: flex; flex-shrink: 0; gap: var(--k-s-2); }
-.pet-tabs button { flex: 1; min-height: var(--k-tap); border: 1px solid var(--aster-line); border-radius: var(--k-s-4); background: var(--aster-surface); color: inherit; font-size: var(--k-t-3); }
 .pet-action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--k-s-3); }
-.pet-action-grid button { display: grid; place-items: center; padding: var(--k-s-2); min-height: var(--k-tap); border: 1px solid var(--aster-line); border-radius: var(--k-s-4); background: var(--aster-surface); color: inherit; font-size: var(--k-t-3); text-align: center; }
 .pet-settings { display: flex; flex-direction: column; gap: var(--k-s-3); }
 .pet-setting-row { display: flex; align-items: center; justify-content: space-between; gap: var(--k-s-4); min-height: var(--k-tap); font-size: var(--k-t-3); border-bottom: 1px solid var(--aster-line); }
-.pet-page .pet-tabs button, .pet-page .pet-action-grid button { position: relative; background: transparent; }
-.pet-page .pet-tabs [aria-selected="true"], .pet-page .pet-action-grid [aria-pressed="true"] { border-color: var(--aster-accent); background: transparent; box-shadow: inset 0 -2px 0 var(--aster-accent); }
 .pet-choice-trigger { min-height: var(--k-tap); max-width: 70%; padding: var(--k-s-2) var(--k-s-3); display: inline-flex; align-items: center; gap: var(--k-s-3); border: 1px solid var(--aster-line); border-radius: var(--k-s-3); color: inherit; background: transparent; font: inherit; }
 .pet-choice-backdrop { position: fixed; inset: 0; z-index: 90; }
 .pet-choice-sheet { position: fixed; z-index: 91; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 560px); max-height: 70dvh; overflow-y: auto; padding: var(--k-s-5) var(--k-s-5) calc(var(--k-s-5) + env(safe-area-inset-bottom)); border: 1px solid var(--aster-line); border-radius: var(--k-s-5) var(--k-s-5) 0 0; background: var(--aster-bg); color: var(--aster-fg); box-shadow: var(--k-card-shadow); }
