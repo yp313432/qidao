@@ -10,6 +10,7 @@
  * 返回沿用插件外壳已有的机制（`window.history.back()`，兜底 `/play/plugins`），
  * 不新造路由；数据只来自 `useEmotionView()` / `useEmotionStore()`。
  */
+import { PageHeader } from "@/components/shared/page-header";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, Settings } from "lucide-react";
@@ -112,7 +113,7 @@ export function EmotionApp({ realScenes = [] }: { realScenes?: EmotionEvent[] })
       <EmotionGlowStyle />
 
       <header
-        className="sticky top-0 z-30 flex items-center gap-2 px-4 pb-2"
+        className="emotion-plugin-header sticky top-0 z-30 flex flex-wrap items-center gap-2 px-4 pb-2"
         style={{
           /**
            * 让开手机状态栏。用户实机两条反馈：
@@ -122,26 +123,10 @@ export function EmotionApp({ realScenes = [] }: { realScenes?: EmotionEvent[] })
            * `--q-inset-top` 是原生推进来的；浏览器里没有，就退回 env()。
            */
           paddingTop: 0,
-          background:
-            "linear-gradient(180deg, rgba(13,10,20,.96) 0%, rgba(13,10,20,.82) 68%, rgba(13,10,20,0) 100%)",
+          background: "transparent",
         }}
       >
-        <button
-          type="button"
-          onClick={goBack}
-          aria-label="返回插件"
-          className="grid size-8 shrink-0 place-items-center rounded-full"
-          style={{
-            background: "rgba(255,255,255,.12)",
-            border: "1px solid rgba(255,255,255,.16)",
-            color: "#f6efe4",
-          }}
-        >
-          <ChevronLeft className="size-4" />
-        </button>
-        <h1 className="text-[16.5px] font-semibold" style={{ color: PAPER.cream }}>
-          情绪
-        </h1>
+        <PageHeader title="星屿" onBack={goBack} />
         <div className="flex-1" />
         <div className="flex items-center gap-1.5" role="group" aria-label="切换视图">
           {SEGMENTS.map((segment) => {

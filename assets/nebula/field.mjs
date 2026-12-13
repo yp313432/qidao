@@ -22,7 +22,7 @@ export function mountUniverse(canvas, options) {
     const arm = i % 3;
     const t = Math.pow(rand(), 0.65);
     const a = t * 5.1 + arm * 2.094;
-    const radius = 0.25 + t * 2.1;
+    const radius = 0.3 + t * 2.8;
     const spread = 0.1 + t * 0.16;
     const x = Math.cos(a) * radius + gaussian() * spread;
     const z = Math.sin(a) * radius * 0.72 + gaussian() * spread;
@@ -78,8 +78,8 @@ export function mountUniverse(canvas, options) {
       const n = hash32(m.id),
         t = 0.07 + 0.93 * ((n & 65535) / 65536) ** 0.64;
       const a = t * 5.1 + (n % 3) * 2.094 + ((n >>> 16) / 65536 - 0.5) * 0.65,
-        r = 0.24 + t * 1.93;
-      return { ...m, p: [Math.cos(a) * r, 0.22 * Math.sin(n), Math.sin(a) * r * 0.72], glow: 0 };
+        r = 0.32 + t * 2.85;
+      return { ...m, p: [Math.cos(a) * r, 0.42 * Math.sin(n), Math.sin(a) * r * 0.72], glow: 0 };
     });
     const byId = new Map(memories.map((m, i) => [m.id, i]));
     links = relationships
@@ -163,15 +163,15 @@ export function mountUniverse(canvas, options) {
   function frame(t) {
     if (!running) return;
     requestAnimationFrame(frame);
-    if (document.hidden || (!dirty && (!flow || t - last < 30))) return;
+    if (document.hidden || (!dirty && (!flow || t - last < (pointers.size ? 0 : 30)))) return;
     dirty = false;
     const dt = Math.min((t - last) / 1000, 0.064);
     last = t;
     if (flow) elapsed += dt;
     if (flow && selected < 0 && !pointers.size) targetYaw += dt * 0.026;
-    const rate = pointers.size && moved ? 24 : 7;
-    yaw = glide(0, yaw, targetYaw, dt, rate);
-    pitch = glide(1, pitch, targetPitch, dt, rate);
+    const rate = pointers.size && moved ? 60 : 7;
+    yaw = pointers.size && moved ? targetYaw : glide(0, yaw, targetYaw, dt, rate);
+    pitch = pointers.size && moved ? targetPitch : glide(1, pitch, targetPitch, dt, rate);
     distance = glide(
       2,
       distance,
@@ -433,6 +433,7 @@ export function mountUniverse(canvas, options) {
     for (const edge of edges)
       drawEdge(ctx, ...points[edge.a], ...points[edge.b], 1, edge.a + edge.b, flow ? elapsed : 0);
     const labels = [];
+    ctx.globalCompositeOperation = "source-over";
     memories.forEach((m, j) => {
       const [x, y] = project(m.p);
       m.glow = glide(7 + j, m.glow || 0, j === selected ? 1 : 0, frameTime, 7);
@@ -441,21 +442,21 @@ export function mountUniverse(canvas, options) {
       const hit = matches(m);
       const related = edges.some((e) => e.a === j || e.b === j);
       const power = m.importance ?? 0.55;
-      const size = Math.min(1, Math.sqrt(55 / Math.max(1, memories.length)));
+      const size = Math.min(1, Math.sqrt(28 / Math.max(1, memories.length)));
       sparkle(
         x,
         y,
-        (5 + 7 * power + 1.3 * Math.sin(elapsed * 1.5 + j)) * size +
-          10 * m.glow +
+        (2.8 + 3.2 * power + 0.5 * Math.sin(elapsed * 1.5 + j)) * size +
+          5 * m.glow +
           (search && hit ? 4 : 0),
-        hit ? 1 : 0.09,
+        hit ? (j === selected ? 0.9 : 0.52) : 0.06,
       );
       if (hit && (selected === j || related || search || selected < 0))
         labels.push({ x, y, m, score: selected === j ? 3 : related ? 2 : power });
     });
     visibleLabels = [];
     ctx.globalCompositeOperation = "source-over";
-    ctx.font = "13px serif";
+    ctx.font = "11px serif";
     ctx.textAlign = "center";
     ctx.shadowColor = "#0f0c20";
     ctx.shadowBlur = 4;
@@ -471,7 +472,7 @@ export function mountUniverse(canvas, options) {
         continue;
       ctx.globalAlpha = v.score >= 2 || search ? 1 : 0.66;
       ctx.fillStyle = "#f9ecd8";
-      ctx.fillText(labelOf(v.m.title), v.x, v.y + 25);
+      ctx.fillText(labelOf(v.m.title), v.x, v.y + 18);
       visibleLabels.push(v);
     }
     ctx.shadowBlur = 0;

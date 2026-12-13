@@ -204,7 +204,7 @@ export function ThinkingSheet({
           solidPaper && "paper-sheet",
           liquid && "lq-dialog lq-dialog--sheet k-chat-pop-surface",
         )}
-        data-contrast={liquid ? undefined : true}
+        data-contrast=""
         style={{
           transform: `translateY(${dragY}px)`,
           transition: dragging ? "none" : "transform 0.26s cubic-bezier(0.22, 0.8, 0.25, 1)",

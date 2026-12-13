@@ -51,8 +51,10 @@ export function PageHeader({
   backLabel,
   right,
   description,
+  onBack,
 }: {
   title: string;
+  onBack?: () => void;
   /**
    * 返回去哪儿。
    * **不传（推荐）= 自动回上一级**，由 nav-tree 算出来。
@@ -98,7 +100,7 @@ export function PageHeader({
           → 退回对话页（`/`）时顺手把抽屉拉开（见 lib/drawer-request）。
           → 2026-11-18 起两种主题都这么走：纯色也用同一套侧边栏（用户 m00516「照搬」）。
         */}
-        {section ? (
+        {onBack ? (<button {...backProps} type="button" onClick={onBack}>{backIcon}</button>) : section ? (
           <Link {...backProps} to="/tools" search={{ section }}>{backIcon}</Link>
         ) : (
           <Link {...backProps} to={target as never} onClick={() => {

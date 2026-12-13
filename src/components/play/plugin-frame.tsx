@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ExternalLink } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { openPluginWeb } from "@/lib/plugin-open";
+import { PageHeader } from "@/components/shared/page-header";
 import { pushToast } from "@/lib/toast";
 
 /**
@@ -363,6 +364,7 @@ export function PluginFrame({
        */
       style={{ paddingTop: topInset, backgroundColor: frameBg || "#fff" }}
     >
+      <div className="shrink-0 px-4 py-2" style={{ background: "var(--k-bg)" }}><PageHeader title={title} to="/play/plugins" /></div>
       {/* 对方自己的页面。不加 sandbox：这是我们/用户自己的页面，脚本要能正常工作。 */}
       <iframe
         id="plugin-frame"
@@ -380,22 +382,6 @@ export function PluginFrame({
       />
       {!local && <button type="button" className="k-btn absolute right-3 top-3 z-10" onClick={() =>
         void openPluginWeb(url).catch((error: unknown) => pushToast((error as Error).message))}>独立打开</button>}
-
-      {/* 返回钮：压在左上角、半透明黑底（跟时感同一套，用户已经用惯了）
-          m03230：插件页被 app-shell 排除在统一返回键之外 —— 它压在**任意**插件背景上，
-          裸箭头在深色插件里会看不见，所以圆形黑底这层留着；
-          只把箭头本身对齐全 App 的规格（size-6 / 1.5 描边，跟 `.lq-back` 里的那颗一样）。 */}
-      <button
-        type="button"
-        aria-label="返回插件"
-        onClick={() => {
-          if (window.history.length > 1) window.history.back();
-          else void navigate({ to: "/play/plugins" });
-        }}
-        className="absolute inset-back left-3 z-10 flex size-9 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-sm active:bg-black/55"
-      >
-        <ChevronLeft className="size-6" strokeWidth={1.5} />
-      </button>
 
       {/* 提示一律做成**细条贴在顶上**，绝不盖住画面中间 */}
       {state === "loading" && (

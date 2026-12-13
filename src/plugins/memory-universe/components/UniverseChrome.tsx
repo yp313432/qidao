@@ -18,7 +18,7 @@
  * ⚠️ 选了一颗记忆时这句诗会先让位（底部记忆区正好占住它那一块），回到星空再重新涌现。
  */
 import { useNavigate } from "@tanstack/react-router"
-import { ChevronLeft } from "lucide-react"
+import { PageHeader } from "@/components/shared/page-header"
 
 /** 那句诗 —— 两行是原设计（一行主句 + 一行小字），别合并成一行 */
 const POEM_LINES = ["Every light up there", "is a day we kept."]
@@ -66,16 +66,7 @@ export function UniverseChrome({
   return (
     <>
       <header className="mu-chrome-top">
-        {/* 返回键：跟情绪页/插件外壳同一个尺寸与底色（圆形 size-8、white/10、毛玻璃） */}
-        <button
-          type="button"
-          aria-label={onBack?"返回摘要":"返回插件"}
-          onClick={onBack ?? goBack}
-          className="mu-back grid size-8 shrink-0 place-items-center rounded-full border border-white/15 bg-white/10 text-[#e6e1d6] backdrop-blur-sm transition-colors active:bg-white/20"
-        >
-          <ChevronLeft className="size-4" strokeWidth={2} />
-        </button>
-
+        <PageHeader title="记忆库" onBack={onBack ?? goBack} backLabel={onBack ? "返回摘要" : "返回插件"} />
         <label className="mu-search">
           <span className="mu-sr">寻找一颗记忆</span>
           <input

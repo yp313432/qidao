@@ -1521,7 +1521,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                                   solidPaper && "paper-card",
                                   liquid && "lq-dialog k-chat-pop-surface",
                                 )}
-                                data-contrast={liquid ? undefined : ""}
+                                data-contrast=""
                                 role="dialog" aria-label={msgMenu.error ? "上游报错操作" : "消息操作"}
                                 onClick={(e) => e.stopPropagation()}
                               >

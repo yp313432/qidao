@@ -14,21 +14,7 @@
   backdrop-filter: blur(4px);
 }
 
-.lq-dialog.lq-dialog.k-chat-pop-surface {
-  --aster-user-fg: var(--k-chat-pop-fg);
-  --aster-fg: var(--k-chat-pop-fg);
-  --aster-muted: color-mix(in oklab, var(--k-chat-pop-fg) 76%, transparent);
-  --aster-subtle: color-mix(in oklab, var(--k-chat-pop-fg) 60%, transparent);
-  --aster-line: color-mix(in oklab, var(--k-chat-pop-fg) 22%, transparent);
-  --aster-menu: color-mix(in oklab, var(--k-chat-pop-fg) 12%, transparent);
-  --color-fg: var(--k-chat-pop-fg);
-  --color-muted: var(--aster-muted);
-  --color-subtle: var(--aster-subtle);
-  --color-line: var(--aster-line);
-  background-color: var(--k-chat-pop-fill);
-  border-color: var(--k-source-deck-rim);
-  color: var(--k-chat-pop-fg);
-}
+
 
 .k-copy-sheet,
 .k-source-sheet {
@@ -2522,3 +2508,5 @@ html[data-motion="off"] .k-message-capsule > span {
     animation: none;
   }
 }
+
+.emotion-plugin-header .lq-back { color: inherit; }
