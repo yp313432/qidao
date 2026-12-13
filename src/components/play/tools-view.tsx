@@ -60,7 +60,7 @@ export function ToolsView() {
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", solid && "paper-directory year-directory")}>
-      {!solid && <SceneBackdrop image={settings.diaryImage} />}
+      {!solid && <SceneBackdrop scene="diary" />}
       <PlayHeader
         title="岁序"
         extra={solid && settings.motion !== "off" ? (

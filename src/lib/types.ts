@@ -1,5 +1,6 @@
 import type { ModelId } from "./models";
 import type { SummaryBlock } from "./summary";
+import type { BackgroundFraming } from "./background-framing";
 
 export type ChatRole = "user" | "assistant";
 
@@ -508,6 +509,7 @@ export type PlanetTone = "auto" | "mist" | "violet" | "gold" | "custom";
 export type BackgroundSettings = {
   /** 用户上传的自定义背景图（dataURL，空字符串表示未上传） */
   image: string;
+  framing?: BackgroundFraming;
   /** 背景模糊程度 px */
   blur: number;
   /** 背景暗化程度 0..0.8（对应 brightness(1 - dim)） */
@@ -737,8 +739,10 @@ export type Settings = {
   geoPlaceId: string;
   /** 音乐播放页自己的背景图（没设就用主页背景） */
   musicImage: string;
+  musicBackgroundFraming?: BackgroundFraming;
   /** 日记动态页自己的背景图（没设就用主页背景） */
   diaryImage: string;
+  diaryBackgroundFraming?: BackgroundFraming;
   /**
    * **朋友圈的封面图**（2026-10 用户要的仿微信朋友圈："上面是一个背景，
    * 点击还可以从相册换"）。dataURL，存在设置里 —— 跟 `diaryImage` 同一个路数。

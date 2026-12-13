@@ -222,7 +222,7 @@ export function PlayerView() {
     <div className="flex min-h-0 flex-1 flex-col">
       {/* 这一页自己的背景；没设就跟着主页那张走 —— 和下面装饰块的配图用**同一个来源**，
           否则会出现「换了背景只有小组件变、页面不变」的错位。 */}
-      <SceneBackdrop image={backdrop} />
+      <SceneBackdrop scene="music" />
       <header className="flex items-center gap-1 px-2 inset-top-60 pb-1">
         <Link
           to="/play/listen"

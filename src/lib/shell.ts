@@ -16,6 +16,7 @@
  *   所以 `initShell()` 必须在 App 外壳挂载时就跑，而且 CSS 那边要真的用上那两个变量。
  */
 import { registerPlugin } from "@capacitor/core";
+import { backgroundImageRect, normalizeBackgroundFraming, type BackgroundFraming } from "./background-framing";
 
 type ShellApi = {
   openNetworkSettings: (options: { page: "vpn" | "wifi" }) => Promise<void>;
@@ -79,7 +80,7 @@ async function topBandColor(): Promise<{ r: number; g: number; b: number }> {
   const raw = (window as unknown as { __qidaoBg?: string }).__qidaoBg;
   if (!liquid || !raw) return { r: canvas.r, g: canvas.g, b: canvas.b };
 
-  const state = (window as unknown as { __qidaoBgState?: { dim?: number; opacity?: number } })
+  const state = (window as unknown as { __qidaoBgState?: { dim?: number; opacity?: number; framing?: BackgroundFraming } })
     .__qidaoBgState;
   const dim = state?.dim ?? 0;
   const opacity = state?.opacity ?? 1;
@@ -92,32 +93,34 @@ async function topBandColor(): Promise<{ r: number; g: number; b: number }> {
       i.src = raw;
     });
     const w = 24;
-    const h = Math.max(1, Math.round((img.height / Math.max(1, img.width)) * w));
+    const h = Math.max(1, Math.round(window.innerHeight / Math.max(1, window.innerWidth) * w));
     const c = document.createElement("canvas");
     c.width = w;
     c.height = h;
     const ctx = c.getContext("2d", { willReadFrequently: true });
     if (!ctx) return { r: canvas.r, g: canvas.g, b: canvas.b };
-    ctx.drawImage(img, 0, 0, w, h);
+    const image = { width: img.naturalWidth, height: img.naturalHeight };
+    const rect = backgroundImageRect({ width: w, height: h }, image, normalizeBackgroundFraming(state?.framing, 1.15));
+    ctx.drawImage(img, rect.x, rect.y, rect.width, rect.height);
     /** 只取最上面那一条（状态栏那一条落在那里） */
     const band = Math.max(1, Math.round(h * 0.12));
     const data = ctx.getImageData(0, 0, w, band).data;
     let r = 0;
     let g = 0;
     let b = 0;
-    let n = 0;
+    let alpha = 0;
     for (let i = 0; i < data.length; i += 4) {
-      r += data[i];
-      g += data[i + 1];
-      b += data[i + 2];
-      n += 1;
+      const a = data[i + 3] / 255;
+      r += data[i] * a;
+      g += data[i + 1] * a;
+      b += data[i + 2] * a;
+      alpha += a;
     }
-    r /= n;
-    g /= n;
-    b /= n;
-    /** 暗化 = brightness(1 - dim)，不透明度 = 跟画布色混合 */
-    const k = 1 - dim;
-    const mix = (img1: number, base: number) => img1 * k * opacity + base * (1 - opacity);
+    /** 按模糊前的背景构图取样，完整显示留下的透明区域由主题底色补上。 */
+    const n = w * band;
+    const k = (1 - dim) * opacity / n;
+    const baseWeight = 1 - alpha / n * opacity;
+    const mix = (img1: number, base: number) => img1 * k + base * baseWeight;
     return { r: mix(r, canvas.r), g: mix(g, canvas.g), b: mix(b, canvas.b) };
   } catch {
     return { r: canvas.r, g: canvas.g, b: canvas.b };

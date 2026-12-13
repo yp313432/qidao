@@ -1,9 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ImagePlus, X } from "lucide-react";
 import { readImageFile } from "@/lib/image-file";
+import type { BackgroundFraming } from "@/lib/background-framing";
 import { cn } from "@/lib/utils";
 import { FileButton } from "@/components/shared/file-button";
 import { KCard, KSwitch } from "@/components/ui-kit";
+import { BackgroundCropDialog } from "./background-crop-dialog";
 
 /**
  * 页面小部件：Section / Group / Sub / Fold / Row / SliderRow / ImageRow / ProbeLine。
@@ -22,15 +24,19 @@ export function ImageRow({
   label,
   hint,
   value,
+  framing,
   onPick,
   onClear,
 }: {
   label: string;
   hint: string;
   value: string;
-  onPick: (url: string) => void;
+  framing?: BackgroundFraming;
+  onPick: (url: string, framing: BackgroundFraming) => void;
   onClear: () => void;
 }) {
+  const [draft, setDraft] = useState<{ image: string; framing?: BackgroundFraming }>();
+  const readTicket = useRef(0);
   return (
     <div className="k-hstack">
       <FileButton
@@ -39,26 +45,40 @@ export function ImageRow({
         className="k-hstack k-grow"
         onPick={(files) => {
           const file = files[0];
-          if (file) readImageFile(file, onPick);
+          if (!file) return;
+          const ticket = ++readTicket.current;
+          readImageFile(file, (image) => {
+            if (ticket === readTicket.current) setDraft({ image });
+          });
         }}
       >
         <span className="k-thumb">{value ? <img src={value} alt="" /> : <ImagePlus />}</span>
         <span className="k-row__body">
           <span className="k-row__title">{label}</span>
           <span className="k-row__meta">
-            {value ? "已设置 · 点一下换" : `${hint} · 点一下上传`}
+            {value ? framing?.fit === "contain" ? "完整显示" : "已设置 · 点一下换" : `${hint} · 点一下上传`}
           </span>
         </span>
       </FileButton>
       {value && (
-        <button
-          type="button"
-          aria-label={`移除${label}`}
-          onClick={onClear}
-          className="k-btn k-btn--icon"
-        >
-          <X />
-        </button>
+        <>
+          <button type="button" aria-label={`裁剪${label}`} className="k-btn shrink-0 px-3"
+            onClick={() => { readTicket.current++; setDraft({ image: value, framing }); }}>
+            裁剪
+          </button>
+          <button type="button" aria-label={`移除${label}`} className="k-btn k-btn--icon"
+            onClick={() => { readTicket.current++; onClear(); }}>
+            <X />
+          </button>
+        </>
+      )}
+      {draft && (
+        <BackgroundCropDialog image={draft.image} label={label} initial={draft.framing}
+          onCancel={() => setDraft(undefined)}
+          onSave={(placement) => {
+            onPick(draft.image, placement);
+            setDraft(undefined);
+          }} />
       )}
     </div>
   );

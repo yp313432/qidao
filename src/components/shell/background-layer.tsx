@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { backgroundFramingStyle, type BackgroundFraming } from "@/lib/background-framing";
 import { isSolid } from "@/lib/material";
 import { useApp } from "@/lib/store";
 import { syncBarIcons } from "@/lib/shell";
@@ -19,12 +20,12 @@ export function BackgroundLayer() {
   useEffect(() => {
     const w = window as unknown as {
       __qidaoBg?: string;
-      __qidaoBgState?: { dim: number; opacity: number };
+      __qidaoBgState?: { dim: number; opacity: number; framing?: BackgroundFraming };
     };
     w.__qidaoBg = image || "";
-    w.__qidaoBgState = { dim: background.dim, opacity: background.opacity };
+    w.__qidaoBgState = { dim: background.dim, opacity: background.opacity, framing: background.framing };
     void syncBarIcons();
-  }, [solid, theme, image, background.dim, background.opacity]);
+  }, [solid, theme, image, background.dim, background.opacity, background.framing]);
 
   if (solid) {
     return <div key="paper" className="paper-canvas pointer-events-none fixed inset-0 z-0" aria-hidden="true" />;
@@ -40,11 +41,11 @@ export function BackgroundLayer() {
         <img
           src={image}
           alt=""
-          className="absolute inset-0 h-full w-full object-cover"
+          className="absolute inset-0 h-full w-full"
           style={{
             filter: `blur(${background.blur}px) saturate(1.15) brightness(${1 - background.dim})`,
             opacity: background.opacity,
-            transform: "scale(1.15)",
+            ...backgroundFramingStyle(background.framing, 1.15),
           }}
         />
       ) : null}
@@ -60,19 +61,22 @@ export function BackgroundLayer() {
  *
  * 没设图就什么都不渲染，直接露出主页背景。
  */
-export function SceneBackdrop({ image }: { image?: string }) {
-  const solid = useApp((s) => isSolid(s.settings));
-  if (solid || !image) return null;
+export function SceneBackdrop({ scene }: { scene: "music" | "diary" }) {
+  const settings = useApp((s) => s.settings);
+  const image = scene === "diary" ? settings.diaryImage : settings.musicImage || settings.background.image;
+  const framing = scene === "diary" ? settings.diaryBackgroundFraming
+    : settings.musicImage ? settings.musicBackgroundFraming : settings.background.framing;
+  if (isSolid(settings) || !image) return null;
   return (
     <div
-      className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+      className={`pointer-events-none fixed inset-0 -z-10 overflow-hidden ${framing?.fit === "contain" ? "liquid-canvas" : ""}`}
       aria-hidden="true"
     >
       <img
         src={image}
         alt=""
-        className="absolute inset-0 h-full w-full object-cover"
-        style={{ filter: "saturate(1.1) brightness(0.92)", transform: "scale(1.06)" }}
+        className="absolute inset-0 h-full w-full"
+        style={{ filter: "saturate(1.1) brightness(0.92)", ...backgroundFramingStyle(framing, 1.06) }}
       />
     </div>
   );

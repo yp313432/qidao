@@ -12,6 +12,7 @@ import { materialOf } from "@/lib/material";
 import { useApp } from "@/lib/store";
 import type { ChatSurface, ChatSurfaceStyle, Settings } from "@/lib/types";
 import { CHAT_FONT_SIZES } from "@/lib/ux";
+import { backgroundFramingStyle } from "@/lib/background-framing";
 
 function ChatStylePreview({
   settings,
@@ -28,7 +29,10 @@ function ChatStylePreview({
 
   return (
     <div className={liquid ? "k-chat-style-preview" : "k-chat-style-preview solid-bubble-preview"} style={{ fontSize }}>
-      {wallpaper && <img className="k-chat-style-preview__image" src={wallpaper} alt="" />}
+      {wallpaper && (
+        <img className="k-chat-style-preview__image" src={wallpaper} alt=""
+          style={settings.background.framing ? backgroundFramingStyle(settings.background.framing) : undefined} />
+      )}
       {surface !== "composer" && (
         <>
           <div className="k-msg" data-role="me">

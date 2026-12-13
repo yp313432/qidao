@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, Grid3x3, Spade } from "lucide-react";
 import { SceneBackdrop } from "@/components/shell/background-layer";
 import { PlayHeader } from "@/components/views/play-header";
-import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 /**
@@ -39,11 +38,9 @@ const GAMES: {
 ];
 
 export function GamesView() {
-  const settings = useApp((s) => s.settings);
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <SceneBackdrop image={settings.diaryImage} />
+      <SceneBackdrop scene="diary" />
       <PlayHeader title="小游戏" />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-above-nav">

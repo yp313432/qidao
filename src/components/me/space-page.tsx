@@ -173,22 +173,25 @@ export function SpacePage() {
             label="主页背景"
             hint="整个 App 的底"
             value={background.image}
-            onPick={(url) => patch({ background: { ...background, image: url } })}
-            onClear={() => patch({ background: { ...background, image: "" } })}
+            framing={background.framing}
+            onPick={(image, framing) => patch({ background: { ...useApp.getState().settings.background, image, framing } })}
+            onClear={() => patch({ background: { ...background, image: "", framing: undefined } })}
           />
           <ImageRow
             label="音乐播放页"
             hint="只在这一页出现"
             value={settings.musicImage}
-            onPick={(url) => patch({ musicImage: url })}
-            onClear={() => patch({ musicImage: "" })}
+            framing={settings.musicBackgroundFraming}
+            onPick={(musicImage, musicBackgroundFraming) => patch({ musicImage, musicBackgroundFraming })}
+            onClear={() => patch({ musicImage: "", musicBackgroundFraming: undefined })}
           />
           <ImageRow
             label="日记动态页"
             hint="只在这一页出现"
             value={settings.diaryImage}
-            onPick={(url) => patch({ diaryImage: url })}
-            onClear={() => patch({ diaryImage: "" })}
+            framing={settings.diaryBackgroundFraming}
+            onPick={(diaryImage, diaryBackgroundFraming) => patch({ diaryImage, diaryBackgroundFraming })}
+            onClear={() => patch({ diaryImage: "", diaryBackgroundFraming: undefined })}
           />
 
           <div className="k-hstack">

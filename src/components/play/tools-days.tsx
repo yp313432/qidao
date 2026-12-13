@@ -59,7 +59,7 @@ export function ToolsDays() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <SceneBackdrop image={settings.diaryImage} />
+      <SceneBackdrop scene="diary" />
       <PlayHeader title="重要日子" />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-above-nav">
