@@ -51,4 +51,7 @@ export interface MemoryUniverseProps {
   relationships?: MemoryRelationship[]
   onMemorySelect?: (memory: Memory | null) => void
   className?: string
+  paused?: boolean
+  focusId?: string
+  onBack?: () => void
 }

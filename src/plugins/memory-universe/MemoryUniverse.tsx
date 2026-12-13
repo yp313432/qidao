@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { MemoryDetail } from "./components/MemoryDetail"
 import { UniverseChrome } from "./components/UniverseChrome"
 import { mountUniverse, type UniverseHandle } from "./engine/universe"
-import { MOCK_MEMORIES, MOCK_RELATIONSHIPS } from "./data/mock-memories"
+
 import type { Memory, MemoryRelationship, MemoryUniverseProps } from "./types"
 import "./memory-universe.css"
 
@@ -26,7 +26,7 @@ export function MemoryUniverse({
   memories,
   relationships,
   onMemorySelect,
-  className,
+  className, paused, focusId, onBack,
 }: MemoryUniverseProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const engineRef = useRef<UniverseHandle | null>(null)
@@ -35,8 +35,8 @@ export function MemoryUniverse({
 
   const data = useMemo(
     () => ({
-      memories: memories?.length ? memories : MOCK_MEMORIES,
-      relationships: relationships?.length ? relationships : MOCK_RELATIONSHIPS,
+      memories: memories ?? [],
+      relationships: relationships ?? [],
     }),
     [memories, relationships],
   )
@@ -76,7 +76,7 @@ export function MemoryUniverse({
     const engine = mountUniverse(canvas, {
       memories: data.memories,
       relationships: data.relationships,
-      reducedMotion: reduced,
+      reducedMotion: reduced, paused,
       onSelect: (m) => {
         setSelected(m)
         onSelectRef.current?.(m)
@@ -107,6 +107,11 @@ export function MemoryUniverse({
     return () => window.removeEventListener("keydown", onKey)
   }, [])
 
+  useEffect(()=>{
+    if(paused)return
+    if(focusId)engineRef.current?.select(focusId)
+    engineRef.current?.resume()
+  },[paused,focusId])
   const related = selected
     ? relatedOf(selected, data.memories, data.relationships)
     : []
@@ -115,7 +120,7 @@ export function MemoryUniverse({
     <div className={["memory-universe", className].filter(Boolean).join(" ")}>
       <canvas ref={canvasRef} className="mu-canvas" aria-label="记忆星图" />
       <UniverseChrome
-        query={query}
+        query={query} onBack={onBack}
         onQuery={setQuery}
         onReset={() => {
           setQuery("")
@@ -123,6 +128,7 @@ export function MemoryUniverse({
         }}
         selected={Boolean(selected)}
       />
+      {!data.memories.length && <p className="absolute inset-x-0 top-1/2 text-center text-sm opacity-70">还没有记忆</p>}
       {selected ? (
         <MemoryDetail
           memory={selected}

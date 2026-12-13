@@ -5,23 +5,8 @@ import { MemoryUniverse } from "@/plugins/memory-universe/index";
 import { toUniverse } from "@/plugins/memory-universe/adapter/qidao-memory";
 import { useApp } from "@/lib/store";
 
-/**
- * **记忆宇宙**（原生型插件）—— 把 `src/plugins/memory-universe/` 那个星图直接渲染进来。
- *
- * 用户拍板的两件事：
- *   · **走 B**（原生，不是 iframe）：所以它能**直接读栖岛本地的记忆**，不用喂数据
- *   · **UI 和设计一个像素都不动**：插件目录里的组件 / 引擎 / CSS
- *     跟 Grok 产出的原版**逐字节一致**（`verify-plugin-untouched.mjs` 会盯这件事）。
- *     这一页只负责"外壳"：整页铺满 + 把真数据算好传进去。
- *
- * 数据怎么来的：`adapter/qidao-memory.ts` 的 `toUniverse()` ——
- * 星的浓淡 = strength+confidence、连线 = links+共同标签、
- * 记忆形成 = createdAt / recallCount / lastRecalledAt / lastConfirmedAt。
- * **拿不到的字段不编**（星图那边对缺字段有兜底）。
- */
 export function MemoryUniversePluginView() {
   const memories = useApp((s) => s.memories);
-  /** 占位数据：库里一条记忆都没有时，星图总得有点东西看（插件自带的那份示例） */
   const data = useMemo(() => toUniverse(memories ?? []), [memories]);
 
   return (

@@ -1,3 +1,4 @@
+import {useDismissable} from "@/lib/dismiss-stack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { Search, Sparkles, X } from "lucide-react";
@@ -11,6 +12,8 @@ import { useApp } from "@/lib/store";
 import { dailyConversation, inConversationScope, inStoryWindow, latestStoryChapter } from "@/lib/story";
 import { chatFontPx } from "@/lib/ux";
 import "./summary-list.css";
+import { TicketList, ReadingMoon, StarLink } from "./star-tickets";
+import { nightSky } from "../../../assets/nebula/orbit.mjs";
 
 const dateFormat = new Intl.DateTimeFormat("zh-CN", {
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
@@ -42,11 +45,18 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
   const scoped = useMemo(() => conversations.filter((chat) => storyId
     ? inStoryWindow(chat, storyId, windowId) : inConversationScope(chat)), [conversations, storyId, windowId]);
   const entries = useMemo(() => summaryEntries(scoped), [scoped]);
+  const daily=!storyId && !embedded;
+  const [oldest,setOldest]=useState(false);
+  useEffect(()=>{
+    if(daily) panelScroll.current?.style.setProperty("--cosmos",nightSky().background);
+    else panelScroll.current?.style.removeProperty("--cosmos");
+  },[daily]);
   const needle = query.trim().toLowerCase();
   const visible = entries.filter(({ title, summary }) =>
     [title, summary.title, summary.text, ...(summary.blocks ?? []).map((block) => block.text)]
       .join("\n").toLowerCase().includes(needle),
   );
+  if(oldest)visible.reverse();
   const rawId = selection?.source === hashId ? selection.id : hashId;
   const selectedId = rawId?.startsWith("block:") ? summaryIdOfBlock(rawId) : rawId;
   const targetBlock = rawId?.startsWith("block:") ? blockIndexOf(rawId) : -1;
@@ -82,6 +92,7 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
     setSelection({ source: hashId, id: "" });
   }
 
+  useDismissable(Boolean(selected), close);
   async function summarize() {
     if (!active || busy) return;
     setBusy(true);
@@ -105,6 +116,7 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
 
   const reading = selected && (
     <div className={scope ? "summary-library__reading story-summary-reading" : "summary-library__reading"}>
+      {daily && <ReadingMoon/>}
       <header>
         <div>
           <h2 id="summary-reading-title">{selected.summary.title || "旧摘要"}</h2>
@@ -132,11 +144,13 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
         )}
         <p className="summary-library__full">{selected.summary.text}</p>
       </div>
+      {daily && <StarLink key={selected.id} entry={selected} entries={entries}/>}
     </div>
   );
 
   return (
-    <section ref={panelScroll} className={`summary-library flex min-h-0 flex-1 flex-col overflow-y-auto${scope ? " summary-library--story" : ""}`} style={{ fontSize }}>
+    <section ref={panelScroll} className={`summary-library ${daily?"sl-night":"sl-story"} flex min-h-0 flex-1 flex-col overflow-y-auto${scope ? " summary-library--story" : ""}`} style={{ fontSize }}>
+      {daily && <span className="sl-meteor" aria-hidden="true"/>}
       {!scope && <PageHeader title={story ? `${story.title} · 摘要库` : "摘要库"} />}
       {scope && <p className="summary-library__scope">{story?.title} · {scope.windowTitle}</p>}
       {(!scope || !selected) && <div className="summary-library__content">
@@ -155,28 +169,9 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
         <p className="summary-library__note">{autoCompact === false ? "自动摘要已关闭，可手动生成。"
           : `自动摘要 · 未摘要原文约 ${(summaryEarlyTokens ?? SUMMARY_EARLY_TOKENS).toLocaleString("zh-CN")} tokens 开始整理，接近输入预算时提前。`}</p>
         {!visible.length && <p className="summary-library__empty">{needle ? "没有匹配的摘要" : "还没有摘要"}</p>}
-        <ol className="summary-library__trail">
-          {visible.map(({ id, summary, title }, index) => (
-            <li key={id} id={id} data-side={index % 2 ? "right" : "left"}>
-              {index < visible.length - 1 && (
-                <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
-                  <path pathLength={1} d={index % 2
-                    ? "M 78 0 C 78 52, 22 48, 22 100"
-                    : "M 22 0 C 22 52, 78 48, 78 100"} />
-                </svg>
-              )}
-              <button type="button" aria-haspopup={embedded ? undefined : "dialog"} data-lit={id === selectedId}
-                onClick={() => setSelection({ source, id })}>
-                <i aria-hidden="true" />
-                <span>
-                  <strong>{summary.title || "旧摘要"}</strong>
-                  {story && <span className="text-xs text-muted">{title}</span>}
-                  <time>{dateFormat.format(summary.updatedAt)}</time>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ol>
+        {entries.length>0 && <div className="sl-order"><span>{visible.length} 篇</span>
+          <button type="button" onClick={()=>setOldest(!oldest)}>{oldest?"最早在前 ↑":"最新在前 ↓"}</button></div>}
+        <TicketList daily={daily} entries={visible} onPick={id=>setSelection({source:hashId,id})}/>
       </div>}
       {scope && selected && reading}
       {!scope && <dialog ref={dialog} className="summary-library__dialog" aria-labelledby="summary-reading-title" tabIndex={-1}

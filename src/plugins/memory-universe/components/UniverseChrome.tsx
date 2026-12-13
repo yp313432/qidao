@@ -48,11 +48,12 @@ export function UniverseChrome({
   query,
   onQuery,
   onReset,
-  selected,
+  selected, onBack,
 }: {
   query: string
   onQuery: (q: string) => void
   onReset: () => void
+  onBack?: () => void
   selected: boolean
 }) {
   const navigate = useNavigate()
@@ -68,8 +69,8 @@ export function UniverseChrome({
         {/* 返回键：跟情绪页/插件外壳同一个尺寸与底色（圆形 size-8、white/10、毛玻璃） */}
         <button
           type="button"
-          aria-label="返回插件"
-          onClick={goBack}
+          aria-label={onBack?"返回摘要":"返回插件"}
+          onClick={onBack ?? goBack}
           className="mu-back grid size-8 shrink-0 place-items-center rounded-full border border-white/15 bg-white/10 text-[#e6e1d6] backdrop-blur-sm transition-colors active:bg-white/20"
         >
           <ChevronLeft className="size-4" strokeWidth={2} />
