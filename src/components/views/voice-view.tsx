@@ -11,12 +11,12 @@ import { keepScreenAwake, type WakeLockHandle } from "@/lib/wake-lock";
 import { useApp } from "@/lib/store";
 import { useChatStream } from "@/lib/use-chat";
 import { useActivity } from "@/lib/use-activity";
+import { stopSpeaking } from "@/lib/tts";
 import { cn } from "@/lib/utils";
 import {
   resolveVoiceLang,
   startListening,
   sttSupported,
-  stopSpeaking,
   VOICE_LANGS,
   type ListenHandle,
 } from "@/lib/voice";
@@ -48,6 +48,7 @@ export function VoiceView() {
   const patch = useApp((s) => s.patchSettings);
   const aiName = resolveAiName(settings.aiName);
   const { busy, send } = useChatStream({
+    suppressAutoSpeech: true,
     /**
      * 工具轮里他一个字都没说 → 念一句过渡，别让通话出现几秒死寂。
      *
@@ -101,6 +102,7 @@ export function VoiceView() {
   /** 通话时握着"屏幕别自动锁"的锁 */
   const wakeRef = useRef<WakeLockHandle | null>(null);
 
+  const listenEpoch = useRef(0);
   const listenRef = useRef<ListenHandle | null>(null);
   const baselineRef = useRef("");
   const phaseRef = useRef<Phase>("idle");
@@ -125,6 +127,8 @@ export function VoiceView() {
     const m = c ? [...c.messages].reverse().find((x) => x.role === "assistant") : undefined;
     return m?.id ?? "";
   });
+  const lastAssistantRef = useRef(lastAssistantId);
+  lastAssistantRef.current = lastAssistantId;
   const lastAssistantText = useApp((s) => {
     const c = s.conversations.find((x) => x.id === s.activeId);
     const m = c ? [...c.messages].reverse().find((x) => x.role === "assistant") : undefined;
@@ -132,17 +136,24 @@ export function VoiceView() {
   });
 
   function stopListen() {
-    listenRef.current?.stop();
+    ++listenEpoch.current;
+    const listener = listenRef.current;
     listenRef.current = null;
+    if (listener?.cancel) listener.cancel();
+    else listener?.stop();
   }
 
   function beginListen() {
     if (!aliveRef.current) return;
+    stopListen();
     stopSpeaking();
+    const epoch = listenEpoch.current;
+    const current = () => aliveRef.current && epoch === listenEpoch.current;
     // 队列也要停：不然上一轮的尾巴会跟这一轮的你说话叠在一起
     queueRef.current?.stop();
     setHeard("");
     setNotice("");
+    phaseRef.current = "listening";
     setPhase("listening");
     let got = false;
     /**
@@ -155,21 +166,28 @@ export function VoiceView() {
     let errored = false;
     listenRef.current = startListening({
       lang: currentLang(),
-      onPartial: (t) => setHeard(t),
+      onPartial: (t) => { if (current()) setHeard(t); },
       // 真实音量 → 波形（说话时柱子跟着跳）
-      onLevel: (rms) => setLevel(rms),
+      onLevel: (rms) => { if (current()) setLevel(rms); },
       onFinal: (t) => {
+        if (!current()) return;
         got = true;
         setHeard(t);
-        baselineRef.current = lastAssistantId;
+        baselineRef.current = lastAssistantRef.current;
+        turnDoneRef.current = false;
+        streamRef.current = { id: "", chars: 0 };
+        streamerRef.current?.reset();
+        queueRef.current?.reset();
+        phaseRef.current = "thinking";
+        setLevel(0);
         setPhase("thinking");
         // 用 ref 里的最新 send（首帧那个闭包里的 settings 可能还没 hydrate）
         void sendRef.current(t);
       },
       onError: (e) => {
+        if (!current()) return;
         errored = true;
         if (e === "not-allowed" || e === "service-not-allowed") {
-          setPhase("unsupported");
           setNotice("麦克风权限被拒了 —— 要在浏览器/系统设置里允许。");
         } else if (e === "audio-capture") {
           setNotice("没找到麦克风设备。");
@@ -181,10 +199,12 @@ export function VoiceView() {
         }
       },
       onEnd: () => {
+        if (!current()) return;
         listenRef.current = null;
-        if (!got && !errored && aliveRef.current && phaseRef.current === "listening") {
+        setLevel(0);
+        if (!got && phaseRef.current === "listening") {
           setPhase("idle");
-          setNotice("没听到你说什么，点麦克风继续。");
+          if (!errored) setNotice("没听到你说什么，点麦克风继续。");
         }
       },
     });
@@ -197,6 +217,12 @@ export function VoiceView() {
     streamerRef.current = createSentenceStreamer();
     queueRef.current = createSpeechQueue({
       lang: currentLang,
+      onError: (reason) => {
+        if (!aliveRef.current) return;
+        phaseRef.current = "idle";
+        setPhase("idle");
+        setNotice(`朗读出错：${reason}。点麦克风可继续。`);
+      },
       // 一轮真的结束（文本流完了、队列也空了）才回去听下一句
       onIdle: () => {
         if (aliveRef.current && turnDoneRef.current) beginListen();
@@ -210,11 +236,8 @@ export function VoiceView() {
       if (aliveRef.current) wakeRef.current = h;
       else h.release();
     });
-    if (!sttSupported()) {
-      setPhase("unsupported");
-      return;
-    }
-    beginListen();
+    if (!sttSupported()) setPhase("unsupported");
+    else beginListen();
     return () => {
       aliveRef.current = false;
       stopListen();
@@ -235,16 +258,13 @@ export function VoiceView() {
    * 避免同一句被念两遍。
    */
   useEffect(() => {
-    if (phaseRef.current !== "thinking") return;
+    if (phaseRef.current !== "thinking" && phaseRef.current !== "speaking") return;
     if (!lastAssistantId || lastAssistantId === baselineRef.current) return;
     const text = lastAssistantText;
 
     if (streamRef.current.id !== lastAssistantId) {
       // 新的一轮：清空上轮的缓冲和"停用"状态
       streamRef.current = { id: lastAssistantId, chars: 0 };
-      turnDoneRef.current = false;
-      streamerRef.current?.reset();
-      queueRef.current?.reset();
     }
 
     const fresh = text.slice(streamRef.current.chars);

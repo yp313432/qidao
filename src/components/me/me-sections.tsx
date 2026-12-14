@@ -1,3 +1,4 @@
+import type { VoiceGroup, VoiceOption } from "@/lib/voice-catalog";
 import { MiniMaxVoiceSettings } from "./minimax-voice-settings";
 import { foregroundResponseOn } from "@/lib/foreground-response-settings";
 import { BackgroundAutonomySetting } from "./background-autonomy-setting";
@@ -79,6 +80,8 @@ export function MeSections({ tab }: { tab: MeTab }) {
   const [voicePickQuery, setVoicePickQuery] = useState("");
   /** ElevenLabs 点「拉取音色」拉回来的 voice_id 清单 */
   const [elevenVoices, setElevenVoices] = useState<string[]>([]);
+  const [voiceOptions, setVoiceOptions] = useState<VoiceOption[]>([]);
+  const [discoveredAsr, setDiscoveredAsr] = useState<string[]>([]);
   /**
    * 百炼：拉回来的**自定义音色**（声音复刻 / 声音设计建的嗓子）。
    * 系统音色是固定的那几个，不在这里。
@@ -700,13 +703,15 @@ export function MeSections({ tab }: { tab: MeTab }) {
                         : tab.k === "minimax" ? MINIMAX_VOICE_BASE : "https://api.siliconflow.cn/v1"),
                       voiceApiKey: next?.voiceApiKey ?? "",
                       voiceAsrModel: next?.voiceAsrModel ?? (tab.k === "minimax"
-                        ? MINIMAX_ASR_MODEL : tab.k === "elevenlabs" ? "scribe_v1" : ""),
+                        ? MINIMAX_ASR_MODEL : tab.k === "elevenlabs" ? "scribe_v2" : ""),
                       voiceTtsModel: next?.voiceTtsModel ?? (tab.k === "minimax"
                         ? MINIMAX_TTS_MODELS[0] : tab.k === "elevenlabs" ? "eleven_multilingual_v2" : ""),
                       voiceTtsVoice: next?.voiceTtsVoice ?? (tab.k === "minimax" ? MINIMAX_DEFAULT_VOICE : ""),
                     });
                     setVoiceModels([]);
                     setElevenVoices([]);
+                    setVoiceOptions([]);
+                    setDiscoveredAsr([]);
                     setDsVoices([]);
                     setDsVoiceStatus({});
                     setDesignMsg("");
@@ -732,7 +737,14 @@ export function MeSections({ tab }: { tab: MeTab }) {
                 <input
                   type={f.secret ? "password" : "text"}
                   value={(settings[f.k] as string | undefined) ?? ""}
-                  onChange={(e) => patch({ [f.k]: e.target.value } as Partial<typeof settings>)}
+                  onChange={(e) => {
+                    patch({ [f.k]: e.target.value } as Partial<typeof settings>);
+                    setVoiceModels([]);
+                    setElevenVoices([]);
+                    setVoiceOptions([]);
+                    setDiscoveredAsr([]);
+                    setVoiceMsg("");
+                  }}
                   placeholder={f.ph}
                   className="k-input"
                 />
@@ -747,7 +759,10 @@ export function MeSections({ tab }: { tab: MeTab }) {
               /* 百炼只接"说"，不接"听"：它那套转文字是另一个接口，这里不硬凑 */
               .filter((f) => !(voiceProvider === "dashscope" && f.k === "voiceAsrModel"))
               .map((f) => {
-                const cur = miniMaxField(f.k) ?? (settings[f.k] as string | undefined) ?? "";
+                const raw = miniMaxField(f.k) ?? (settings[f.k] as string | undefined) ?? "";
+                const cur = voiceProvider === "elevenlabs" && f.pick === "asr" && (!raw || raw === "scribe_v1")
+                  ? "scribe_v2" : raw;
+                const display = f.pick === "voice" ? voiceOptions.find(v => v.id === cur)?.name || cur : cur;
                 return (
                   <div key={f.k} className="mt-2 block">
                     <span className="mb-1 block text-[11px] text-muted">{f.label}</span>
@@ -761,7 +776,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
                       className="flex h-10 w-full items-center gap-2 rounded-[var(--k-card-radius)] px-3 text-left text-[12px] text-fg"
                     >
                       <span className="flex-1 truncate font-mono text-[11px]">
-                        {cur || "（点这里选）"}
+                        {display || "（点这里选）"}
                       </span>
                       <ChevronRight className="size-3.5 shrink-0 text-subtle" />
                     </button>
@@ -796,7 +811,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
               data-opt=""
               className="k-input mt-2"
               onClick={async () => {
-                setVoiceMsg(voiceProvider === "openai" ? "正在拉取…" : "正在拉取音色…");
+                setVoiceMsg(voiceProvider === "openai" || voiceProvider === "elevenlabs" ? "正在拉取…" : "正在拉取音色…");
                 const active = voiceConfig();
                 const r = await listVoiceModels(active);
                 const current = voiceConfig();
@@ -807,6 +822,8 @@ export function MeSections({ tab }: { tab: MeTab }) {
                 }
                 setVoiceModels(r.models);
                 setElevenVoices(r.voices);
+                setVoiceOptions(r.voiceOptions ?? []);
+                setDiscoveredAsr(r.asrModels ?? []);
                 /**
                  * **百炼**：`models` 是它固定的几个合成模型，
                  * `voices` 是你在控制台 / App 里捏出来的自定义音色（绑在这个模型上的）。
@@ -822,11 +839,11 @@ export function MeSections({ tab }: { tab: MeTab }) {
                   return;
                 }
                 if (voiceProvider === "elevenlabs" || voiceProvider === "minimax") {
-                  setVoiceMsg(
-                    r.voices.length > 0
-                      ? `拉到 ${r.voices.length} 个音色：点上面「音色」那一格挑一个。`
-                      : "一家音色都没拉到：这个 key 可能还没建过声音。",
-                  );
+                  const mine = r.voiceOptions?.filter(v => v.group === "我的音色").length ?? 0;
+                  const official = r.voiceOptions?.filter(v => v.group === "官方音色").length ?? 0;
+                  const summary = `官方 ${official} · 我的 ${mine}`
+                    + (voiceProvider === "elevenlabs" ? ` · 拉到 ${r.models.length} 个合成模型` : "");
+                  setVoiceMsg([summary, ...(r.warnings ?? [])].join("\n"));
                   return;
                 }
                 const pick = (re: RegExp) => r.models.find((m) => re.test(m)) ?? "";
@@ -845,7 +862,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
                 );
               }}
             >
-              {voiceProvider === "openai" ? "拉取可用模型" : "拉取音色"}
+              {voiceProvider === "elevenlabs" ? "拉取模型和音色" : voiceProvider === "openai" ? "拉取可用模型" : "拉取音色"}
             </button>
 
             {voiceMsg && (
@@ -1096,7 +1113,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
               const isDS = voiceProvider === "dashscope";
               const isMM = voiceProvider === "minimax";
               const asrList = isMM ? [MINIMAX_ASR_MODEL] : isEL
-                ? ["scribe_v1"]
+                ? discoveredAsr
                 : voiceModels.filter((m) => /asr|whisper|sensevoice|transcri|paraformer/i.test(m));
               /**
                * 百炼的合成模型是**固定的几个**（不靠 /models 接口发现）；
@@ -1105,7 +1122,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
               const ttsList = isMM ? MINIMAX_TTS_MODELS : isDS
                 ? [...DS_TTS_MODELS]
                 : isEL
-                  ? ["eleven_multilingual_v2", "eleven_turbo_v2_5"]
+                  ? voiceModels
                   : voiceModels.filter((m) => /tts|cosyvoice|voice|speech|moss/i.test(m));
               const voiceList = isMM ? [...new Set([MINIMAX_DEFAULT_VOICE, ...elevenVoices])] : isDS
                 ? [...DS_SYSTEM_VOICES.map((v) => v.id), ...dsVoices]
@@ -1128,7 +1145,17 @@ export function MeSections({ tab }: { tab: MeTab }) {
                     ? "选合成模型"
                     : "选音色";
               const q = voicePickQuery.trim().toLowerCase();
-              const shown = list.filter((m) => !q || m.toLowerCase().includes(q));
+              const grouped = voicePick === "voice" && (isEL || isMM);
+              const optionById = new Map(voiceOptions.map(v => [v.id, v]));
+              const shown = list.filter((m) => !q || m.toLowerCase().includes(q)
+                || !!optionById.get(m)?.name?.toLowerCase().includes(q));
+              const groups: { title: VoiceGroup | ""; items: string[] }[] = grouped
+                ? (["我的音色", "官方音色", "社区与共享", "其他音色"] as const).map(title => ({
+                    title,
+                    items: shown.filter(id => (optionById.get(id)?.group ?? (isMM && id === MINIMAX_DEFAULT_VOICE
+                      ? "官方音色" : "其他音色")) === title),
+                  }))
+                : [{ title: "", items: shown }];
               /**
                * ⚠️ 必须 portal 到 body：这一页的卡片带 backdrop-filter，
                * 祖先一旦有 filter/transform，position: fixed 就退化成"相对祖先"，
@@ -1162,13 +1189,11 @@ export function MeSections({ tab }: { tab: MeTab }) {
                       </button>
                     </div>
                     <p className="mt-0.5 text-[10.5px] leading-4 text-muted">
-                      {voicePick === "voice" && isEL
-                        ? "这些是这家 key 底下建过的音色（voice_id）"
-                        : list.length === 0
-                          ? "还没拉到清单，先点上面那个按钮"
-                          : isEL
-                            ? "这家这两个都是能用的"
-                            : "只列语音相关的，聊天和画图那些已经滤掉"}
+                      {grouped ? "可按名称或音色 ID 搜索"
+                        : isMM ? "MiniMax 未提供语音模型清单接口，这里是本地预设"
+                        : isEL && voicePick === "asr" && asrList.length === 0 ? "清单未返回转写模型；默认使用 Scribe v2"
+                        : list.length === 0 ? "还没拉到清单，先点上面的拉取按钮"
+                        : "只列当前服务返回的语音模型"}
                     </p>
                     <input
                       value={voicePickQuery}
@@ -1183,7 +1208,10 @@ export function MeSections({ tab }: { tab: MeTab }) {
                           {list.length === 0 ? "清单是空的" : "没有匹配的"}
                         </p>
                       )}
-                      {shown.map((m) => (
+                      {groups.filter(g => g.items.length > 0).map(g => (
+                        <div key={g.title}>
+                          {g.title && <p className="mt-2 text-[11px] font-semibold text-muted">{g.title} · {g.items.length}</p>}
+                          {g.items.map((m) => (
                         <button
                           key={m}
                           type="button"
@@ -1199,7 +1227,10 @@ export function MeSections({ tab }: { tab: MeTab }) {
                           className="flex w-full items-center gap-2 border-b border-line/60 py-2.5 text-left last:border-b-0"
                         >
                           <span className="flex-1 truncate font-mono text-[11.5px] text-fg">
-                            {m}
+                            {grouped && optionById.get(m)?.name
+                              ? <><span className="block truncate font-sans">{optionById.get(m)?.name}</span>
+                                  <span className="block truncate text-[10px] text-muted">{m}</span></>
+                              : m}
                           </span>
                           {(() => {
                             if (!isDS || voicePick !== "voice") return null;
@@ -1212,6 +1243,8 @@ export function MeSections({ tab }: { tab: MeTab }) {
                             <span className="text-[13px] font-bold text-accent">✓</span>
                           )}
                         </button>
+                          ))}
+                        </div>
                       ))}
                     </div>
                   </div>

@@ -69,7 +69,14 @@ export async function startRecording(
         ? "audio/mp4"
         : "";
 
-  const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  let rec: MediaRecorder;
+  try {
+    rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    rec.start(250);
+  } catch (error) {
+    for (const track of stream.getTracks()) track.stop();
+    throw error;
+  }
   const startedAt = Date.now();
   let cancelled = false;
   let finalized = false;
@@ -77,7 +84,6 @@ export async function startRecording(
   rec.ondataavailable = (e) => {
     if (e.data && e.data.size > 0) chunks.push(e.data);
   };
-  rec.start(250);
 
   /**
    * ── 这里**原来**还开了一个 webkitSpeechRecognition 想"顺带转写" ──────────
@@ -110,7 +116,7 @@ export async function startRecording(
    */
   let audioCtx: AudioContext | null = null;
   let levelTimer = 0;
-  if (opts.stopOnSilenceMs && opts.stopOnSilenceMs > 0) {
+  if (opts.onLevel || (opts.stopOnSilenceMs && opts.stopOnSilenceMs > 0)) {
     const Ctor =
       window.AudioContext ??
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -125,15 +131,15 @@ export async function startRecording(
         analyser.fftSize = 1024;
         source.connect(analyser);
         const wave = new Uint8Array(analyser.fftSize);
-        const vad = createVad({
+        const vad = opts.stopOnSilenceMs ? createVad({
           silenceMs: opts.stopOnSilenceMs,
           maxMs: opts.maxMs ?? MAX_MS,
-        });
+        }) : null;
         levelTimer = window.setInterval(() => {
           analyser.getByteTimeDomainData(wave);
           const rms = rmsOfWaveform(wave);
           opts.onLevel?.(rms);
-          const decision = vad.push(rms, Date.now());
+          const decision = vad?.push(rms, Date.now());
           // done = 说完了；silent = 一直没说话（界面会提示"没听到"）
           if (decision === "done" || decision === "silent") void finish(false);
         }, 50);

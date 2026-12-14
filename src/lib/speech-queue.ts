@@ -89,26 +89,35 @@ export type SpeechQueue = {
 export function createSpeechQueue(opts: {
   lang?: () => string;
   onIdle?: () => void;
+  onError?: (reason: string) => void;
 }): SpeechQueue {
   const queue: string[] = [];
-  let running = false;
+  let generation = 0;
+  let runningGeneration = -1;
   let stopped = false;
-  let playedAnything = false;
 
   async function pump(): Promise<void> {
-    if (running) return;
-    running = true;
+    const current = generation;
+    if (runningGeneration === current) return;
+    runningGeneration = current;
     try {
-      while (!stopped && queue.length > 0) {
-        const text = queue.shift() as string;
-        // speakTextAsync 是"合成 → 播放 → 播完才 resolve"（内部还有超时兜底），
-        // 所以这里不需要自己管音频对象
-        await speakTextAsync(text, { lang: opts.lang?.() });
+      while (generation === current && !stopped && queue.length > 0) {
+        const text = queue.shift()!;
+        const result = await speakTextAsync(text, { lang: opts.lang?.() })
+          .catch((e: unknown) => ({ ok: false as const, reason: e instanceof Error ? e.message : "播放失败" }));
+        if (generation !== current || stopped) return;
+        if (!result.ok) {
+          stopped = true;
+          queue.length = 0;
+          opts.onError?.(result.reason);
+          return;
+        }
       }
     } finally {
-      running = false;
-      // 被 stop() 打断时**不要再**喊"念完了"，否则会立刻开始听下一轮
-      if (!stopped && playedAnything) opts.onIdle?.();
+      if (generation === current) {
+        runningGeneration = -1;
+        if (!stopped) opts.onIdle?.();
+      }
     }
   }
 
@@ -116,22 +125,22 @@ export function createSpeechQueue(opts: {
     push(text: string) {
       const t = text.trim();
       if (!t || stopped) return;
-      playedAnything = true;
       queue.push(t);
       void pump();
     },
     stop() {
+      ++generation;
       stopped = true;
       queue.length = 0;
       stopSpeaking();
     },
     reset() {
+      ++generation;
       stopped = false;
-      playedAnything = false;
       queue.length = 0;
     },
     speaking() {
-      return running || queue.length > 0;
+      return runningGeneration === generation || queue.length > 0;
     },
   };
 }

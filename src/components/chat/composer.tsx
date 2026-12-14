@@ -1,3 +1,4 @@
+import { voiceHoldCancels, voiceHoldSends } from "@/lib/voice-hold";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
@@ -146,20 +147,11 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
   const [recMs, setRecMs] = useState<number | null>(null);
   /** 录音音量（0~1），画按住说话时的波形 */
   const [recLevel, setRecLevel] = useState(0);
-  /**
-   * 真的在录吗 —— 用 ref 而不是 `recMs`：
-   * `setRecMs(0)` 是异步的，手指抬得比 React 刷新快时（用户 m11719：
-   * "我手已经拿开了…但它不停止"）`micUp` 里还看到 null，于是既不停止也不发送。
-   */
-  const recOn = useRef(false);
-  /** 手指上滑到"取消"那条线了 */
+  const holdRef = useRef<{ id: number; y: number; target: HTMLElement; recorder: Recorder | null } | null>(null);
+  const cancelBand = useRef<HTMLDivElement>(null);
   const [recCancel, setRecCancel] = useState(false);
-  const downAt = useRef(0);
-  const downY = useRef(0);
   const [recErr, setRecErr] = useState("");
-  const recRef = useRef<Recorder | null>(null);
-  /** App 里用原生识别时，这里是它的句柄（跟录音二选一） */
-  const asrRef = useRef<{ stop: () => void } | null>(null);
+  const mountedRef = useRef(false);
   const navigate = useNavigate();
   const model = useApp((s) => s.model);
   const settings = useApp((s) => s.settings);
@@ -318,130 +310,119 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
 
   /* ---------------- 语音消息 ---------------- */
 
-  /**
-   * 按住说话（用户 m11313："直接发语音气泡…跟微信发语音一样"）。
-   *
-   * 真机上的手势约定：
-   *   · **按住**（>250ms）→ 录音，松手发语音气泡；
-   *   · **短按**（<250ms）→ 取消这次录音，改走"转成文字"（原来那个语音输入）；
-   *   · **按住往上滑**（>64px）→ 取消，不发。
-   * 短按保留转文字，是因为很多人习惯"点一下说一句、变成文字"，
-   * 而想发语音的人自然会按住。
-   */
-  async function startVoiceRec(): Promise<boolean> {
-    if (!recordSupported()) {
-      setRecErr(
-        "这个浏览器不给录音。需要 https 或 localhost —— 局域网明文 http 下麦克风是被禁的。",
-      );
-      return false;
-    }
+  async function startVoiceRec(hold: NonNullable<typeof holdRef.current>) {
     try {
-      const rec = await startRecording((ms) => setRecMs(ms), {
-        maxMs: 60_000,
-        onLevel: (r) => setRecLevel(r),
-      });
-      recRef.current = rec;
-      recOn.current = true;
-      setRecMs(0);
-      return true;
-    } catch (err) {
-      const name = (err as { name?: string }).name;
-      setRecErr(
-        name === "NotAllowedError" || name === "SecurityError"
-          ? "麦克风权限被拒了（也可能是 http 页面不给用）。要在浏览器设置里允许麦克风。"
-          : name === "NotFoundError"
-            ? "没找到麦克风设备。"
-            : `录音起不来：${(err as Error).message || name || "未知原因"}`,
+      const rec = await startRecording(
+        (ms) => { if (holdRef.current === hold) setRecMs(ms); },
+        { maxMs: 60_000, onLevel: (r) => { if (holdRef.current === hold) setRecLevel(r); } },
       );
-      setRecMs(null);
-      return false;
+      // The user may release before Android finishes opening the microphone.
+      if (holdRef.current !== hold) {
+        rec.cancel();
+        return;
+      }
+      hold.recorder = rec;
+    } catch (err) {
+      if (holdRef.current !== hold) return;
+      finishVoiceHold(hold.id, true);
+      const name = (err as { name?: string }).name;
+      setRecErr(name === "NotAllowedError" || name === "SecurityError"
+        ? "请在系统设置里允许麦克风权限。"
+        : name === "NotFoundError" ? "没找到麦克风设备。"
+        : `录音起不来：${(err as Error).message || name || "未知原因"}`);
     }
   }
 
-  /**
-   * 按住说话（用户 m11313："直接发语音气泡…跟微信发语音一样"）。
-   *
-   * 用户 m01399：语音和发送原来是**同一枚钮**（空态长按录音、有字点了发送，
-   * 手指落下去到底会发生哪个，全靠猜）。现在拆成两枚：这枚只管录音，
-   * 邮票只管发送——所以这里不再有"有字就提交"的分支。
-   */
-  function micDown(e: React.PointerEvent) {
-    if (disabled || streaming || recMs !== null) return;
-    downAt.current = Date.now();
-    downY.current = e.clientY;
+  function micDown(e: React.PointerEvent<HTMLElement>) {
+    if (disabled || streaming || holdRef.current || !e.isPrimary || e.button !== 0) return;
+    if (!recordSupported()) {
+      setRecErr("当前页面无法使用麦克风。");
+      return;
+    }
+    e.preventDefault();
+    const target = e.currentTarget;
+    // Keep receiving move/up when the finger leaves the tiny microphone button.
+    target.setPointerCapture(e.pointerId);
+    const hold = { id: e.pointerId, y: e.clientY, target, recorder: null };
+    holdRef.current = hold;
+    setRecErr("");
+    setRecLevel(0);
     setRecCancel(false);
-    void startVoiceRec();
+    setRecMs(0);
+    void startVoiceRec(hold);
+  }
+
+  function slideCancels(y: number, origin: number) {
+    return voiceHoldCancels(origin, y, cancelBand.current?.getBoundingClientRect().bottom);
   }
 
   function micMove(e: React.PointerEvent) {
-    if (!recOn.current) return;
-    setRecCancel(e.clientY - downY.current < -64);
+    const hold = holdRef.current;
+    if (hold?.id === e.pointerId) setRecCancel(slideCancels(e.clientY, hold.y));
   }
 
-  /**
-   * 松手 = 立刻停止 + 直接发出去（用户 m11719："长按说，松手直接发送，
-   * 不用再点第二次停止再发"）。
-   *
-   * 原来这里有一条"短按 <250ms 就走旧的点击转文字"的分支，它把"松手"吃掉了：
-   * 轻点一下 → 开始录音后一直录，要再点一次才停。现在整条删掉，
-   * 手势只有一种：按下录、松手发、上滑取消。
-   */
   function micUp(e: React.PointerEvent) {
-    if (!recOn.current) return;
-    const cancel = e.clientY - downY.current < -64;
-    setRecCancel(false);
-    void stopRec(!cancel);
+    const hold = holdRef.current;
+    if (hold?.id === e.pointerId) finishVoiceHold(e.pointerId, slideCancels(e.clientY, hold.y));
   }
 
-  async function stopRec(send: boolean) {
-    // App 里"停止"= 结束识别；文字已经写进输入框了，不用再发音频
-    if (asrRef.current) {
-      asrRef.current.stop();
-      asrRef.current = null;
-      setRecMs(null);
-      return;
-    }
-    const rec = recRef.current;
-    recRef.current = null;
-    recOn.current = false;
+  function finishVoiceHold(id: number, cancel: boolean) {
+    const hold = holdRef.current;
+    if (hold?.id !== id) return;
+    holdRef.current = null;
+    if (hold.target.hasPointerCapture(id)) hold.target.releasePointerCapture(id);
     setRecMs(null);
-    if (!rec) return;
-    if (!send) {
+    setRecLevel(0);
+    setRecCancel(false);
+    const rec = hold.recorder;
+    if (!rec) return; // A recorder still waiting for permission will cancel on arrival.
+    if (!voiceHoldSends(rec.startedAt, Date.now(), cancel, true)) {
       rec.cancel();
       return;
     }
-    const att = await rec.stop();
-    if (!att) {
-      setRecErr("没录到声音，再试一次？");
-      return;
-    }
-    /**
-     * 发语音之前**先把话转成文字**（用户 m11599）。
-     *
-     * 他"听不见"：模型只拿得到文字。以前不知道这一步，于是他收到一条只有
-     * 「3 秒」的语音，只能回"这条在我这儿是空的"——正是用户看到的那一幕。
-     * 转写失败不拦着发：气泡下面会诚实写「没转成文字」。
-     */
-    if (att.dataUrl) {
-      // 转写在后台做，**不显示任何提示**（用户 m11723："转文字放在后台，不要显示"）
-      try {
-        const blob = await (await fetch(att.dataUrl)).blob();
-        const r = await transcribe(blob);
-        if (r.ok) att.text = r.text;
-      } catch {
-        /* 转写不了就发一条纯语音；他要读的时候长按还能再转 */
+    void sendVoiceRec(rec, fileTarget.current);
+  }
+
+  async function sendVoiceRec(rec: Recorder, target: typeof fileTarget.current) {
+    const relevant = () => mountedRef.current && fileTarget.current === target;
+    try {
+      const att = await rec.stop();
+      if (!relevant()) return;
+      if (!att) { setRecErr("没录到声音，再试一次？"); return; }
+      // Transcription failure doesn't block sending the original audio.
+      if (att.dataUrl) {
+        try {
+          const blob = await (await fetch(att.dataUrl)).blob();
+          if (!relevant()) return;
+          const result = await transcribe(blob);
+          if (result.ok) att.text = result.text;
+        } catch { /* keep an audio-only attachment */ }
       }
+      if (relevant()) onSend("", [att]);
+    } catch (e) {
+      if (relevant()) setRecErr(e instanceof Error ? e.message : "录音保存失败");
     }
-    onSend("", [att]);
   }
 
   useEffect(() => {
-    // 卸载时必须停掉，否则麦克风指示灯一直亮着
+    mountedRef.current = true;
+    const onHidden = () => {
+      const hold = holdRef.current;
+      if (document.hidden && hold) finishVoiceHold(hold.id, true);
+    };
+    document.addEventListener("visibilitychange", onHidden);
     return () => {
-      recRef.current?.cancel();
-      recRef.current = null;
+      document.removeEventListener("visibilitychange", onHidden);
+      mountedRef.current = false;
+      const hold = holdRef.current;
+      holdRef.current = null;
+      hold?.recorder?.cancel();
     };
   }, []);
+  useEffect(() => {
+    const hold = holdRef.current;
+    if (hold) finishVoiceHold(hold.id, true);
+  }, [fileConversationId]);
 
   // 点弹层外面就收起（不用等抬手，手机上更顺手）
   const cardRef = useRef<HTMLDivElement>(null);
@@ -554,6 +535,14 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
             >
               详情
             </button>
+          </div>
+        )}
+        {recMs !== null && (
+          <div ref={cancelBand} role="status" className={cn(
+            "pointer-events-none mx-auto mb-2 w-full rounded-2xl border px-4 py-2 text-center text-xs",
+            recCancel ? "border-warn/60 bg-warn/15 font-semibold text-warn" : "border-line bg-chip text-muted",
+          )}>
+            {recCancel ? "松开取消 · 下滑可继续" : "↑ 滑到这里取消"}
           </div>
         )}
         {recMs !== null && (
@@ -1396,14 +1385,17 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
           </button>
           <button
             type="button"
-            aria-label={recOn.current ? "松开发送语音" : "按住说话"}
+            aria-label={recMs !== null ? "松开发送语音" : "按住说话"}
             disabled={disabled}
             onPointerDown={micDown}
             onPointerMove={micMove}
             onPointerUp={micUp}
-            onPointerCancel={() => void stopRec(false)}
+            onPointerCancel={(e) => finishVoiceHold(e.pointerId, true)}
+            onLostPointerCapture={(e) => finishVoiceHold(e.pointerId, true)}
+            onContextMenu={(e) => e.preventDefault()}
             data-active={recMs !== null || undefined}
-            className="k-chat-ctl flex size-8 shrink-0 items-center justify-center rounded-full text-ink"
+            className="k-chat-ctl flex size-8 shrink-0 touch-none select-none items-center justify-center rounded-full text-ink"
+            style={{ WebkitTouchCallout: "none" }}
           >
             {recMs !== null ? (
               <Square className="size-4 fill-current" />

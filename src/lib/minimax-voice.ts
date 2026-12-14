@@ -30,17 +30,18 @@ type MiniMaxReply = {
   trial_audio?: string;
   demo_audio?: string;
   input_sensitive?: boolean;
-  system_voice?: { voice_id?: string }[];
-  voice_cloning?: { voice_id?: string }[];
-  voice_generation?: { voice_id?: string }[];
+  system_voice?: { voice_id?: string; voice_name?: string }[];
+  voice_cloning?: { voice_id?: string; voice_name?: string }[];
+  voice_generation?: { voice_id?: string; voice_name?: string }[];
 };
 
-export async function miniMaxRequest(base: string, path: string, key: string, body: FormData | object | string) {
+export async function miniMaxRequest(base: string, path: string, key: string, body: FormData | object | string, signal?: AbortSignal) {
   const headers: Record<string, string> = { Authorization: `Bearer ${key}` };
   if (!(body instanceof FormData)) headers["Content-Type"] = "application/json";
-  const url = base.replace(/\/+$/, "").replace(/\/v1$/, "");
+  const url = base.trim().replace(/\/+$/, "").replace(/\/v1(?:\/(?:t2a_v2|speech_to_text|get_voice|voice_design|voice_clone|files\/upload))?$/, "");
   const res = await fetch(`${url}/v1/${path}`, {
     method: "POST",
+    ...(signal ? { signal } : {}),
     headers,
     body: body instanceof FormData || typeof body === "string" ? body : JSON.stringify(body),
   });

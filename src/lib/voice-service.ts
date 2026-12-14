@@ -1,3 +1,4 @@
+import { loadElevenLabsCatalog, shouldUseLegacyVoiceAsr, type VoiceOption } from "./voice-catalog";
 import { loadMiniMaxDrafts } from "@/lib/minimax-drafts";
 import {
   MINIMAX_ASR_MODEL, MINIMAX_DEFAULT_VOICE, MINIMAX_TTS_MODELS,
@@ -43,6 +44,14 @@ export function voiceConfig(): VoiceConfig | null {
   const baseUrl = (s.voiceBaseUrl ?? "").trim() || DEFAULT_BASE;
   const provider = voiceProviderOf(baseUrl);
   const ds = provider === "dashscope";
+  if (provider === "elevenlabs") {
+    const savedAsr = (s.voiceAsrModel ?? "").trim();
+    return { baseUrl, apiKey: key,
+      asrModel: /^scribe_v(?:[2-9]|[1-9][0-9]+)(?:_medical)?$/.test(savedAsr) ? savedAsr : "scribe_v2",
+      ttsModel: (s.voiceTtsModel ?? "").trim() || "eleven_multilingual_v2",
+      voice: (s.voiceTtsVoice ?? "").trim(),
+    };
+  }
   if (provider === "minimax") {
     return {
       baseUrl, apiKey: key,
@@ -106,6 +115,9 @@ export async function listVoiceModels(
       provider: VoiceProvider;
       models: string[];
       voices: string[];
+      voiceOptions?: VoiceOption[];
+      asrModels?: string[];
+      warnings?: string[];
       /** 音色 id → 上游状态（`OK` / `DEPLOYING` / `UNDEPLOYED`）；只有百炼会给 */
       voiceStatus?: Record<string, string>;
     }
@@ -116,12 +128,18 @@ export async function listVoiceModels(
   try {
     if (provider === "minimax") {
       const j = await miniMaxRequest(cfg.baseUrl, "get_voice", cfg.apiKey, { voice_type: "all" });
-      const voices = [...new Set([
-        ...(j.system_voice ?? []), ...(j.voice_cloning ?? []), ...(j.voice_generation ?? []),
-      ].map((v) => v.voice_id ?? "").filter(Boolean))];
       const hidden = await loadMiniMaxDrafts(cfg.baseUrl, cfg.apiKey).then((h) => h.pending).catch((): string[] => []);
-      return { ok: true, provider, models: [MINIMAX_ASR_MODEL, ...MINIMAX_TTS_MODELS],
-        voices: voices.filter((id) => !hidden.includes(id)) };
+      const voiceOptions = new Map<string, VoiceOption>();
+      for (const [entries, group] of [
+        [j.system_voice, "官方音色"], [j.voice_cloning, "我的音色"], [j.voice_generation, "我的音色"],
+      ] as const) {
+        for (const v of entries ?? []) {
+          if (v.voice_id && !hidden.includes(v.voice_id)) voiceOptions.set(v.voice_id, {
+            id: v.voice_id, name: v.voice_name, group,
+          });
+        }
+      }
+      return { ok: true, provider, models: [], voices: [...voiceOptions.keys()], voiceOptions: [...voiceOptions.values()] };
     }
     if (provider === "dashscope") {
       const r = await listDashscopeVoices({
@@ -140,16 +158,8 @@ export async function listVoiceModels(
       };
     }
     if (provider === "elevenlabs") {
-      const res = await fetch(join(cfg.baseUrl, "/voices"), { headers: { "xi-api-key": cfg.apiKey } });
-      if (!res.ok) return { ok: false, reason: `ElevenLabs 音色拉取失败：HTTP ${res.status}（密钥对吗？）` };
-      const j = (await res.json()) as { voices?: { voice_id?: string; name?: string }[] };
-      const voices = (j.voices ?? []).map((v) => v.voice_id ?? "").filter(Boolean);
-      return {
-        ok: true,
-        provider,
-        models: ["eleven_multilingual_v2", "eleven_turbo_v2_5", "scribe_v1"],
-        voices,
-      };
+      const catalog = await loadElevenLabsCatalog(cfg.baseUrl, cfg.apiKey);
+      return { ok: true, provider, ...catalog, voices: catalog.voiceOptions.map(v => v.id) };
     }
     const res = await fetch(join(cfg.baseUrl, "/models"), {
       headers: { authorization: `Bearer ${cfg.apiKey}` },
@@ -230,13 +240,14 @@ export function asrConfig(): { baseUrl: string; apiKey: string; model: string } 
 export async function transcribe(
   audio: Blob,
   cfg = voiceConfig(),
+  signal?: AbortSignal,
 ): Promise<{ ok: true; text: string } | { ok: false; reason: string }> {
   /**
    * 单独配了"听"就用它 —— 这样百炼那档（只有说）也能正常语音通话：
    * 说出来的是你捏的嗓子，听你的话靠硅基流动。
    */
   const own = asrConfig();
-  if (own && (!cfg || voiceProviderOf(cfg.baseUrl) !== "minimax")) {
+  if (own && shouldUseLegacyVoiceAsr(voiceProviderOf(cfg?.baseUrl ?? useApp.getState().settings.voiceBaseUrl ?? DEFAULT_BASE))) {
     cfg = {
       baseUrl: own.baseUrl,
       apiKey: own.apiKey,
@@ -263,23 +274,23 @@ export async function transcribe(
   try {
     /**
      * ⚠️ **ElevenLabs 单独一条路**（2026-10 用户要换它）：头是 `xi-api-key`（不是 Bearer）、
-     * 路径 `/speech-to-text`、模型字段叫 `model_id`（默认 `scribe_v1`）。
+     * 路径 `/speech-to-text`、模型字段叫 `model_id`（默认 `scribe_v2`）。
      */
     if (voiceProviderOf(cfg.baseUrl) === "minimax") {
       const form = new FormData();
       form.append("file", await miniMaxRecording(audio), "speech.wav");
       form.append("model", cfg.asrModel || MINIMAX_ASR_MODEL);
       form.append("response_format", "json");
-      const j = await miniMaxRequest(cfg.baseUrl, "speech_to_text", cfg.apiKey, form);
+      const j = await miniMaxRequest(cfg.baseUrl, "speech_to_text", cfg.apiKey, form, signal);
       const text = j.text?.trim();
       return text ? { ok: true, text } : { ok: false, reason: "MiniMax 没识别到文字" };
     }
     if (voiceProviderOf(cfg.baseUrl) === "elevenlabs") {
       const eh = new FormData();
       eh.append("file", audio, audio.type.includes("mp4") ? "speech.mp4" : "speech.webm");
-      eh.append("model_id", cfg.asrModel || "scribe_v1");
+      eh.append("model_id", cfg.asrModel && cfg.asrModel !== "scribe_v1" ? cfg.asrModel : "scribe_v2");
       const er = await fetch(join(cfg.baseUrl, "/speech-to-text"), {
-        method: "POST",
+        method: "POST", signal,
         headers: { "xi-api-key": cfg.apiKey },
         body: eh,
       });
@@ -299,7 +310,7 @@ export async function transcribe(
     form.append("file", audio, audio.type.includes("mp4") ? "speech.mp4" : "speech.webm");
     form.append("model", cfg.asrModel);
     const res = await fetch(join(cfg.baseUrl, "/audio/transcriptions"), {
-      method: "POST",
+      method: "POST", signal,
       headers: { authorization: `Bearer ${cfg.apiKey}` },
       body: form,
     });

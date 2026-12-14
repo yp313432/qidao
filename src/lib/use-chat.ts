@@ -94,6 +94,7 @@ export function stableArgs(input: unknown): string {
 }
 
 export type UseChatOpts = {
+  suppressAutoSpeech?: boolean;
   /**
    * 工具轮里"模型没说话"时念一句过渡（**只有语音页要**）。
    *
@@ -400,6 +401,8 @@ export function useChatStream(opts: UseChatOpts = {}) {
   /** opts 每个渲染都是新对象，用 ref 兜住，免得把 runStream 的依赖表搞脏 */
   const fillerRef = useRef(opts.onFiller);
   fillerRef.current = opts.onFiller;
+  const suppressAutoSpeechRef = useRef(opts.suppressAutoSpeech);
+  suppressAutoSpeechRef.current = opts.suppressAutoSpeech;
   const forceProtocolRef = useRef(opts.forceProtocol);
   forceProtocolRef.current = opts.forceProtocol;
 
@@ -1353,7 +1356,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         const q = useApp.getState().quota;
         if (q.used / QUOTA_LIMIT >= 0.9) notifyQuota(aiName);
       }
-      if (settings.voiceReplies && content) {
+      if (settings.voiceReplies && content && !suppressAutoSpeechRef.current) {
         speak(content, { lang: resolveVoiceLang(settings.voiceLang) });
       }
       setStep(null);

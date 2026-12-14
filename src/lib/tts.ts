@@ -98,6 +98,7 @@ export async function synthesizeVoiceBubble(text: string): Promise<VoiceBubbleAu
  * `stopSpeaking()` 原来只 cancel 浏览器自带 TTS，对这条音频完全无效。
  * 后果很具体：通话里你想打断他、或者按挂断，他还在那儿把话念完。
  */
+let speechGeneration = 0;
 let currentAudio: HTMLAudioElement | null = null;
 /** 让"等这段音频播完"的那个 promise 立刻落地（否则调用方会一直等） */
 let abortCurrent: (() => void) | null = null;
@@ -133,10 +134,17 @@ export async function speakTextAsync(
      * 读不到/关掉了就传空，平着念（宁可平，也不要瞎加）。
      */
     const instruction = voiceInstruction();
+    const generation = speechGeneration;
     const out = await synthesize(clean, undefined, { instruction });
+    if (generation !== speechGeneration) {
+      if (out.ok) URL.revokeObjectURL(out.url);
+      return { ok: false, reason: "朗读已取消" };
+    }
     if (out.ok) {
+      let audio: HTMLAudioElement | null = null;
       try {
-        const audio = new Audio(out.url);
+        const player = new Audio(out.url);
+        audio = player;
         /**
          * 播放失败**不能当成成功**（用户 m11226："还是没有声音"）。
          *
@@ -163,8 +171,8 @@ export async function speakTextAsync(
           const textEstimateSec = Math.max(3, clean.length / 4);
           const budgetMs = Math.max(
             5000,
-            ((Number.isFinite(audio.duration) && audio.duration > 0
-              ? audio.duration
+            ((Number.isFinite(player.duration) && player.duration > 0
+              ? player.duration
               : textEstimateSec) +
               3) *
               1000,
@@ -177,28 +185,26 @@ export async function speakTextAsync(
             resolve();
           };
           const bail = window.setTimeout(finish, budgetMs);
-          audio.onended = finish;
-          audio.onerror = () => {
+          player.onended = finish;
+          player.onerror = () => {
             playbackError = playbackError ?? "播放器报错（音频可能损坏，或被系统拦了）";
             finish();
           };
           // 记下"正在播的这段" —— stopSpeaking() 靠它真的把声音掐掉
           currentAudio = audio;
           abortCurrent = finish;
-          void audio.play().catch(() => {
+          void player.play().catch(() => {
             playbackError = playbackError ?? "播放被系统拦下（可能没给音频权限）";
             finish();
           });
         });
-        currentAudio = null;
-        abortCurrent = null;
+        if (currentAudio === audio) { currentAudio = null; abortCurrent = null; }
         URL.revokeObjectURL(out.url);
         opts.onEnd?.();
         if (playbackError) return { ok: false, reason: playbackError };
         return { ok: true };
       } catch (e) {
-        currentAudio = null;
-        abortCurrent = null;
+        if (currentAudio === audio) { currentAudio = null; abortCurrent = null; }
         URL.revokeObjectURL(out.url);
         opts.onEnd?.();
         return { ok: false, reason: e instanceof Error ? e.message : "播放失败" };
@@ -338,6 +344,7 @@ export function speakText(text: string, opts: SpeakOptions = {}): SpeakResult {
  * "我都按挂断了，他还在念"。
  */
 export function stopSpeaking(): void {
+  ++speechGeneration;
   if (ttsSupported()) window.speechSynthesis.cancel();
   if (currentAudio) {
     try {

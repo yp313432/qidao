@@ -6,7 +6,7 @@
  */
 import { startNativeListening } from "@/lib/asr";
 import { IS_APP } from "@/lib/platform";
-import { startRecording } from "@/lib/record";
+import { recordSupported, startRecording } from "@/lib/record";
 import { speakTextAsync } from "@/lib/tts";
 import { transcribe, voiceConfigured } from "@/lib/voice-service";
 
@@ -36,6 +36,7 @@ function startServiceListening(opts: {
   onLevel?: (rms: number) => void;
 }): ListenHandle | null {
   let aborted = false;
+  const request = new AbortController();
   let harvested = false;
   let rec: { done: Promise<unknown>; stop: () => Promise<unknown>; cancel: () => void } | null = null;
 
@@ -58,7 +59,7 @@ function startServiceListening(opts: {
       const r = (await startRecording(() => undefined, {
         stopOnSilenceMs: SERVICE_SILENCE_MS,
         maxMs: SERVICE_MAX_MS,
-        onLevel: opts.onLevel,
+        onLevel: (rms) => { if (!aborted) opts.onLevel?.(rms); },
       })) as unknown as {
         done: Promise<unknown>;
         stop: () => Promise<unknown>;
@@ -77,6 +78,7 @@ function startServiceListening(opts: {
       opts.onPartial?.("（在听你说…你停一下我就接）");
       await harvest(r);
     } catch (e) {
+      if (aborted) return;
       opts.onError?.(`录不了音：${e instanceof Error ? e.message : "麦克风打不开"}`);
       opts.onEnd?.();
     }
@@ -98,7 +100,9 @@ function startServiceListening(opts: {
         return;
       }
       const blob = await (await fetch(att.dataUrl)).blob();
-      const out = await transcribe(blob);
+      if (aborted) return;
+      const out = await transcribe(blob, undefined, request.signal);
+      if (aborted) return;
       if (out.ok) opts.onFinal(out.text);
       else opts.onError?.(out.reason);
     } catch (e) {
@@ -108,6 +112,7 @@ function startServiceListening(opts: {
   }
 
   return {
+    cancel: () => { aborted = true; request.abort(); rec?.cancel(); },
     stop: () => {
       // 手动停：让录音收尾，harvest 接着往下走
       const r = rec;
@@ -151,14 +156,14 @@ function RecognitionCtor(): (new () => SpeechRec) | null {
 export function sttSupported(): boolean {
   // App 里走**原生**识别（安卓 WebView 没有 SpeechRecognition），所以照样算支持
   if (IS_APP) return true;
-  return Boolean(RecognitionCtor());
+  return (voiceConfigured() && recordSupported()) || Boolean(RecognitionCtor());
 }
 
 export function ttsSupported(): boolean {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
 
-export type ListenHandle = { stop: () => void };
+export type ListenHandle = { stop: () => void; cancel?: () => void };
 
 /** 听一次（说完自动结束）。返回句柄，失败返回 null。 */
 export function startListening(opts: {
@@ -180,7 +185,7 @@ export function startListening(opts: {
    * 这是唯一在荣耀这类手机上真能用的路：安卓 WebView 没有 SpeechRecognition，
    * 系统识别又被 YOYO 接管（它自己接话、不还文字，用户实测）。
    */
-  if (voiceConfigured()) return startServiceListening(opts);
+  if (voiceConfigured() && recordSupported()) return startServiceListening(opts);
 
   // ② App 里退而求其次走原生识别（别的机型可能正常）
   const native = startNativeListening(opts);
@@ -219,6 +224,10 @@ export function startListening(opts: {
     return null;
   }
   return {
+    cancel: () => {
+      rec.onresult = null; rec.onerror = null; rec.onend = null;
+      try { rec.abort(); } catch { /* already stopped */ }
+    },
     stop: () => {
       try {
         rec.stop();

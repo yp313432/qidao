@@ -84,3 +84,15 @@ test("clone uses the upload's exact int64 ID and previews without a paid activat
   await activateMiniMaxVoice(cfg, design.id, "speech-2.8-turbo");
   assert.equal(calls.at(-1), "/v1/t2a_v2");
 });
+
+test("pasting the official MiniMax synthesis endpoint does not break listing or upload", async (t) => {
+  const paths: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    paths.push(new URL(url).pathname);
+    return Response.json({ file: { file_id: "123" } });
+  });
+  const baseUrl = "https://api.minimax.cn/v1/t2a_v2";
+  await miniMaxRequest(baseUrl, "get_voice", "demo", {});
+  await uploadMiniMaxVoice({ baseUrl, apiKey: "demo" }, new File(["test"], "test.wav"));
+  assert.deepEqual(paths, ["/v1/get_voice", "/v1/files/upload"]);
+});
