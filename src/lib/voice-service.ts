@@ -1,3 +1,8 @@
+import { loadMiniMaxDrafts } from "@/lib/minimax-drafts";
+import {
+  MINIMAX_ASR_MODEL, MINIMAX_DEFAULT_VOICE, MINIMAX_TTS_MODELS,
+  miniMaxAudio, miniMaxControls, miniMaxModels, miniMaxRecording, miniMaxRequest,
+} from "@/lib/minimax-voice";
 import { useApp } from "@/lib/store";
 import {
   DS_SYSTEM_VOICES,
@@ -36,7 +41,14 @@ export function voiceConfig(): VoiceConfig | null {
   const key = (s.voiceApiKey ?? "").trim();
   if (!key) return null;
   const baseUrl = (s.voiceBaseUrl ?? "").trim() || DEFAULT_BASE;
-  const ds = voiceProviderOf(baseUrl) === "dashscope";
+  const provider = voiceProviderOf(baseUrl);
+  const ds = provider === "dashscope";
+  if (provider === "minimax") {
+    return {
+      baseUrl, apiKey: key,
+      ...miniMaxModels(s.voiceAsrModel, s.voiceTtsModel, s.voiceTtsVoice),
+    };
+  }
   return {
     baseUrl,
     apiKey: key,
@@ -61,10 +73,16 @@ const join = (base: string, path: string) => `${base.replace(/\/+$/, "")}${path}
  * `/text-to-speech/{voice_id}` 与 `/speech-to-text`，音色要用 `/voices` 拉；合成出来是 mp3。
  * 所以这里先**认服务商**（地址里带 `elevenlabs.io` 就是它），下面每条路分开走。
  */
-export type VoiceProvider = "openai" | "elevenlabs" | "dashscope";
+export type VoiceProvider = "openai" | "elevenlabs" | "dashscope" | "minimax";
 
 export function voiceProviderOf(baseUrl: string): VoiceProvider {
   const s = baseUrl.trim();
+  try {
+    const { hostname } = new URL(s);
+    if (/^api(?:-[a-z]+)?\.(?:minimax\.(?:cn|io)|minimaxi\.com)$/i.test(hostname)) return "minimax";
+  } catch {
+    // Existing custom configurations are handled by the compatibility path below.
+  }
   /**
    * 百炼（阿里）：通用域名 `dashscope.aliyuncs.com`，业务空间专属域名
    * `{workspace}.cn-beijing.maas.aliyuncs.com`。它**不是** OpenAI 形状（见 lib/dashscope.ts）。
@@ -96,6 +114,15 @@ export async function listVoiceModels(
   if (!cfg) return { ok: false, reason: "先在「我的 → 语音服务」填密钥" };
   const provider = voiceProviderOf(cfg.baseUrl);
   try {
+    if (provider === "minimax") {
+      const j = await miniMaxRequest(cfg.baseUrl, "get_voice", cfg.apiKey, { voice_type: "all" });
+      const voices = [...new Set([
+        ...(j.system_voice ?? []), ...(j.voice_cloning ?? []), ...(j.voice_generation ?? []),
+      ].map((v) => v.voice_id ?? "").filter(Boolean))];
+      const hidden = await loadMiniMaxDrafts(cfg.baseUrl, cfg.apiKey).then((h) => h.pending).catch((): string[] => []);
+      return { ok: true, provider, models: [MINIMAX_ASR_MODEL, ...MINIMAX_TTS_MODELS],
+        voices: voices.filter((id) => !hidden.includes(id)) };
+    }
     if (provider === "dashscope") {
       const r = await listDashscopeVoices({
         baseUrl: cfg.baseUrl,
@@ -209,7 +236,7 @@ export async function transcribe(
    * 说出来的是你捏的嗓子，听你的话靠硅基流动。
    */
   const own = asrConfig();
-  if (own) {
+  if (own && (!cfg || voiceProviderOf(cfg.baseUrl) !== "minimax")) {
     cfg = {
       baseUrl: own.baseUrl,
       apiKey: own.apiKey,
@@ -238,6 +265,15 @@ export async function transcribe(
      * ⚠️ **ElevenLabs 单独一条路**（2026-10 用户要换它）：头是 `xi-api-key`（不是 Bearer）、
      * 路径 `/speech-to-text`、模型字段叫 `model_id`（默认 `scribe_v1`）。
      */
+    if (voiceProviderOf(cfg.baseUrl) === "minimax") {
+      const form = new FormData();
+      form.append("file", await miniMaxRecording(audio), "speech.wav");
+      form.append("model", cfg.asrModel || MINIMAX_ASR_MODEL);
+      form.append("response_format", "json");
+      const j = await miniMaxRequest(cfg.baseUrl, "speech_to_text", cfg.apiKey, form);
+      const text = j.text?.trim();
+      return text ? { ok: true, text } : { ok: false, reason: "MiniMax 没识别到文字" };
+    }
     if (voiceProviderOf(cfg.baseUrl) === "elevenlabs") {
       const eh = new FormData();
       eh.append("file", audio, audio.type.includes("mp4") ? "speech.mp4" : "speech.webm");
@@ -292,6 +328,20 @@ export async function synthesize(
 ): Promise<{ ok: true; url: string } | { ok: false; reason: string }> {
   if (!cfg) return { ok: false, reason: "还没配语音服务" };
   try {
+    if (voiceProviderOf(cfg.baseUrl) === "minimax") {
+      const settings = useApp.getState().settings;
+      const j = await miniMaxRequest(cfg.baseUrl, "t2a_v2", cfg.apiKey, {
+        model: cfg.ttsModel || MINIMAX_TTS_MODELS[0],
+        text,
+        stream: false,
+        voice_setting: {
+          voice_id: cfg.voice || MINIMAX_DEFAULT_VOICE,
+          ...miniMaxControls(settings.voiceRate, settings.voicePitch),
+        },
+        audio_setting: { format: "mp3" },
+      });
+      return { ok: true, url: URL.createObjectURL(miniMaxAudio(j.data?.audio ?? "")) };
+    }
     /**
      * **百炼（阿里）**：不是 OpenAI 形状，三条路都在 `lib/dashscope.ts` 里。
      * `instruction` 只在它这里有用（另外两家没有"用一句话描述怎么念"这种参数）。

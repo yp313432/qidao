@@ -1,3 +1,4 @@
+import { MiniMaxVoiceSettings } from "./minimax-voice-settings";
 import { foregroundResponseOn } from "@/lib/foreground-response-settings";
 import { BackgroundAutonomySetting } from "./background-autonomy-setting";
 import { MessageCapsuleSettings } from "./message-capsule-settings";
@@ -6,6 +7,9 @@ import { usesChatGptPlan } from "@/lib/chatgpt-plan";
 import { ChatMessageSettings } from "./chat-message-settings";
 import { ChatDeliverySettings, ChatStickerSettings } from "./chat-delivery-settings";
 import { summarizeUsage } from "@/lib/request-accounting";
+import {
+  MINIMAX_ASR_MODEL, MINIMAX_DEFAULT_VOICE, MINIMAX_TTS_MODELS, MINIMAX_VOICE_BASE, miniMaxModels,
+} from "@/lib/minimax-voice";
 import { listVoiceModels, voiceConfig, voiceProviderOf } from "@/lib/voice-service";
 import { dsVoiceStatusHint, DS_SYSTEM_VOICES, DS_TTS_MODELS, designVoice } from "@/lib/dashscope";
 import { createPortal } from "react-dom";
@@ -54,6 +58,8 @@ export function MeSections({ tab }: { tab: MeTab }) {
    * 改成页内一行提示：不遮挡、可复制、失败时长文案能躺着读完。
    */
   const [voiceMsg, setVoiceMsg] = useState("");
+  const [voicePreviewMsg, setVoicePreviewMsg] = useState("");
+  const [voicePreviewBusy, setVoicePreviewBusy] = useState(false);
   /** 浏览器里能选的音色（App 里由系统引擎决定，所以是空数组） */
   /**
    * 语音服务里"能被选"的模型（拉取后才有）。
@@ -94,6 +100,11 @@ export function MeSections({ tab }: { tab: MeTab }) {
   const solidPaper = isSolid(settings);
   /** 语音服务商（按地址认，和 voice-service 里同一套规则） */
   const voiceProvider = voiceProviderOf(settings.voiceBaseUrl ?? "");
+  const miniMax = voiceProvider === "minimax" ? miniMaxModels(
+    settings.voiceAsrModel, settings.voiceTtsModel, settings.voiceTtsVoice,
+  ) : null;
+  const miniMaxField = (key: "voiceAsrModel" | "voiceTtsModel" | "voiceTtsVoice") =>
+    miniMax?.[({ voiceAsrModel: "asrModel", voiceTtsModel: "ttsModel", voiceTtsVoice: "voice" } as const)[key]];
   /** "听"单独配的那家有没有密钥（没有就跟随主配置） */
   const asrKey = (settings.voiceAsrApiKey ?? "").trim();
   // （定时任务/闹钟的列表入口已经挪到「玩乐 → 小日子」，这一页不再订阅 tasks）
@@ -665,11 +676,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
               {[
                 { k: "openai" as const, label: "1 · OpenAI 兼容" },
                 { k: "elevenlabs" as const, label: "2 · ElevenLabs" },
-                /*
-                百炼（阿里）：不是 OpenAI 形状，但音质和"自己捏嗓子"是这几家里最好的。
-                用户 m10841："这个百炼这个是千问的语音模型对吗，那音色呢，能自己捏吗"。
-              */
-                { k: "dashscope" as const, label: "3 · 百炼" },
+                { k: "minimax" as const, label: "3 · MiniMax" },
               ].map((tab) => (
                 <button
                   key={tab.k}
@@ -677,21 +684,26 @@ export function MeSections({ tab }: { tab: MeTab }) {
                   data-active={tab.k === voiceProvider ? "true" : undefined}
                   onClick={() => {
                     if (tab.k === voiceProvider) return;
+                    const previous = {
+                      voiceBaseUrl: settings.voiceBaseUrl,
+                      voiceApiKey: settings.voiceApiKey,
+                      voiceAsrModel: settings.voiceAsrModel,
+                      voiceTtsModel: settings.voiceTtsModel,
+                      voiceTtsVoice: settings.voiceTtsVoice,
+                    };
+                    const saved = settings.voiceProviderProfiles ?? {};
+                    const next = saved[tab.k];
                     patch({
-                      voiceBaseUrl:
-                        tab.k === "elevenlabs"
-                          ? "https://api.elevenlabs.io/v1"
-                          : tab.k === "dashscope"
-                            ? "https://dashscope.aliyuncs.com"
-                            : "https://api.siliconflow.cn/v1",
-                      /* 换家时把不通用的小格子清掉，免得带着上家的模型名去请求 */
-                      ...(tab.k === "dashscope"
-                        ? {
-                            voiceTtsModel: "qwen-audio-3.1-tts-flash",
-                            voiceTtsVoice: "longanhuan_v3.1",
-                            voiceAsrModel: "",
-                          }
-                        : {}),
+                      voiceProviderProfiles: { ...saved, [voiceProvider]: previous },
+                      voiceBaseUrl: next?.voiceBaseUrl || (tab.k === "elevenlabs"
+                        ? "https://api.elevenlabs.io/v1"
+                        : tab.k === "minimax" ? MINIMAX_VOICE_BASE : "https://api.siliconflow.cn/v1"),
+                      voiceApiKey: next?.voiceApiKey ?? "",
+                      voiceAsrModel: next?.voiceAsrModel ?? (tab.k === "minimax"
+                        ? MINIMAX_ASR_MODEL : tab.k === "elevenlabs" ? "scribe_v1" : ""),
+                      voiceTtsModel: next?.voiceTtsModel ?? (tab.k === "minimax"
+                        ? MINIMAX_TTS_MODELS[0] : tab.k === "elevenlabs" ? "eleven_multilingual_v2" : ""),
+                      voiceTtsVoice: next?.voiceTtsVoice ?? (tab.k === "minimax" ? MINIMAX_DEFAULT_VOICE : ""),
                     });
                     setVoiceModels([]);
                     setElevenVoices([]);
@@ -699,6 +711,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
                     setDsVoiceStatus({});
                     setDesignMsg("");
                     setVoiceMsg("");
+                    setVoicePreviewMsg("");
                   }}
                   className="k-tab"
                 >
@@ -707,6 +720,9 @@ export function MeSections({ tab }: { tab: MeTab }) {
               ))}
             </div>
 
+            {voiceProvider === "dashscope" && (
+              <p className="mt-2 text-[11px] text-muted">正在使用原有百炼配置。切换到 MiniMax 不会删除旧配置，也不会沿用百炼密钥。</p>
+            )}
             {[
               { k: "voiceBaseUrl" as const, label: "地址", ph: "https://api.siliconflow.cn/v1" },
               { k: "voiceApiKey" as const, label: "密钥", ph: "sk-…", secret: true },
@@ -731,7 +747,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
               /* 百炼只接"说"，不接"听"：它那套转文字是另一个接口，这里不硬凑 */
               .filter((f) => !(voiceProvider === "dashscope" && f.k === "voiceAsrModel"))
               .map((f) => {
-                const cur = (settings[f.k] as string | undefined) ?? "";
+                const cur = miniMaxField(f.k) ?? (settings[f.k] as string | undefined) ?? "";
                 return (
                   <div key={f.k} className="mt-2 block">
                     <span className="mb-1 block text-[11px] text-muted">{f.label}</span>
@@ -754,9 +770,14 @@ export function MeSections({ tab }: { tab: MeTab }) {
               })}
 
             <p className="mt-2 flex items-center gap-1.5 text-[11px] leading-4 text-subtle">
-              <span className="size-1.5 rounded-full bg-emerald-500" />
-              正在用 {(settings.voiceTtsModel ?? "").split("/").pop() || "—"} ·{" "}
-              {(settings.voiceTtsVoice ?? "").trim() || "—"}
+              {miniMax ? (
+                <span>{settings.voiceApiKey?.trim() ? "已填密钥 · 点「试听一句」验证朗读" : "填写 MiniMax 密钥后可试听"}</span>
+              ) : (
+                <><span className="size-1.5 rounded-full bg-emerald-500" />
+                  正在用 {(settings.voiceTtsModel ?? "").split("/").pop() || "—"} ·{" "}
+                  {(settings.voiceTtsVoice ?? "").trim() || "—"}
+                </>
+              )}
               {(() => {
                 /**
                  * 音色状态（用户 m11120 的「合成失败」最可能就是它）：
@@ -776,7 +797,10 @@ export function MeSections({ tab }: { tab: MeTab }) {
               className="k-input mt-2"
               onClick={async () => {
                 setVoiceMsg(voiceProvider === "openai" ? "正在拉取…" : "正在拉取音色…");
-                const r = await listVoiceModels();
+                const active = voiceConfig();
+                const r = await listVoiceModels(active);
+                const current = voiceConfig();
+                if (active?.baseUrl !== current?.baseUrl || active?.apiKey !== current?.apiKey) return;
                 if (!r.ok) {
                   setVoiceMsg(r.reason);
                   return;
@@ -797,7 +821,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
                   );
                   return;
                 }
-                if (voiceProvider === "elevenlabs") {
+                if (voiceProvider === "elevenlabs" || voiceProvider === "minimax") {
                   setVoiceMsg(
                     r.voices.length > 0
                       ? `拉到 ${r.voices.length} 个音色：点上面「音色」那一格挑一个。`
@@ -833,6 +857,10 @@ export function MeSections({ tab }: { tab: MeTab }) {
               </p>
             )}
 
+            {miniMax && <MiniMaxVoiceSettings config={voiceConfig()} activeVoice={miniMax.voice}
+              onUse={(voice) => patch({
+                voiceAsrModel: miniMax.asrModel, voiceTtsModel: miniMax.ttsModel, voiceTtsVoice: voice,
+              })} />}
             {voiceProvider === "dashscope" && (
               <div className="mt-3 flex flex-col gap-2">
                 <button
@@ -1039,17 +1067,22 @@ export function MeSections({ tab }: { tab: MeTab }) {
             <div className="mt-3">
               <KButton
                 variant="dashed"
+                disabled={voicePreviewBusy || (miniMax !== null && !settings.voiceApiKey?.trim())}
                 onClick={async () => {
-                  setVoiceMsg("正在合成…");
-                  const r = await speakTextAsync(
-                    "你好，我是" + resolveAiName(settings.aiName) + "。",
-                    {},
-                  );
-                  setVoiceMsg(r.ok ? "" : `没读出来：${r.reason}`);
+                  if (voicePreviewBusy) return;
+                  setVoicePreviewBusy(true);
+                  setVoicePreviewMsg("正在合成…");
+                  try {
+                    const r = await speakTextAsync("你好，我是" + resolveAiName(settings.aiName) + "。", {});
+                    setVoicePreviewMsg(r.ok ? "朗读试听成功" : `没读出来：${r.reason}`);
+                  } finally {
+                    setVoicePreviewBusy(false);
+                  }
                 }}
               >
                 试听一句
               </KButton>
+              {voicePreviewMsg && <p role="status" className="mt-2 text-[11px] text-muted">{voicePreviewMsg}</p>}
             </div>
           </Sub>
 
@@ -1061,19 +1094,20 @@ export function MeSections({ tab }: { tab: MeTab }) {
             (() => {
               const isEL = voiceProvider === "elevenlabs";
               const isDS = voiceProvider === "dashscope";
-              const asrList = isEL
+              const isMM = voiceProvider === "minimax";
+              const asrList = isMM ? [MINIMAX_ASR_MODEL] : isEL
                 ? ["scribe_v1"]
                 : voiceModels.filter((m) => /asr|whisper|sensevoice|transcri|paraformer/i.test(m));
               /**
                * 百炼的合成模型是**固定的几个**（不靠 /models 接口发现）；
                * 音色 = 系统音色 + 你在它那儿建的（复刻/设计）。
                */
-              const ttsList = isDS
+              const ttsList = isMM ? MINIMAX_TTS_MODELS : isDS
                 ? [...DS_TTS_MODELS]
                 : isEL
                   ? ["eleven_multilingual_v2", "eleven_turbo_v2_5"]
                   : voiceModels.filter((m) => /tts|cosyvoice|voice|speech|moss/i.test(m));
-              const voiceList = isDS
+              const voiceList = isMM ? [...new Set([MINIMAX_DEFAULT_VOICE, ...elevenVoices])] : isDS
                 ? [...DS_SYSTEM_VOICES.map((v) => v.id), ...dsVoices]
                 : isEL
                   ? elevenVoices
@@ -1086,7 +1120,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
                   : voicePick === "tts"
                     ? "voiceTtsModel"
                     : "voiceTtsVoice";
-              const cur = ((settings[field] as string | undefined) ?? "").trim();
+              const cur = miniMaxField(field) ?? ((settings[field] as string | undefined) ?? "").trim();
               const title =
                 voicePick === "asr"
                   ? "选转文字模型"
@@ -1154,7 +1188,12 @@ export function MeSections({ tab }: { tab: MeTab }) {
                           key={m}
                           type="button"
                           onClick={() => {
-                            patch({ [field]: m } as Partial<typeof settings>);
+                            patch(isMM ? {
+                              voiceAsrModel: miniMax?.asrModel,
+                              voiceTtsModel: miniMax?.ttsModel,
+                              voiceTtsVoice: miniMax?.voice,
+                              [field]: m,
+                            } : { [field]: m });
                             setVoicePick(null);
                           }}
                           className="flex w-full items-center gap-2 border-b border-line/60 py-2.5 text-left last:border-b-0"

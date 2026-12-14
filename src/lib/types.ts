@@ -785,6 +785,14 @@ export type Settings = {
    */
   voiceBaseUrl?: string;
   voiceApiKey?: string;
+  /** Saved separately so switching voice providers does not submit a key to another provider. */
+  voiceProviderProfiles?: Partial<Record<"openai" | "elevenlabs" | "dashscope" | "minimax", {
+    voiceBaseUrl?: string;
+    voiceApiKey?: string;
+    voiceAsrModel?: string;
+    voiceTtsModel?: string;
+    voiceTtsVoice?: string;
+  }>>;
   /**
    * "听"单独指一家（用户 m11063 选定"混搭"）。
    *
