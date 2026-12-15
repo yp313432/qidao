@@ -1,0 +1,63 @@
+import { estimateTokens, shortHash } from "./tokens.ts";
+
+type CacheMessage = { role: string; content: unknown; tool_calls?: unknown; tool_call_id?: string };
+export type PromptCacheHint = { fixed: string; sessionId: string; rolling?: { index: number; hash: string } };
+const volatile = new WeakSet<object>();
+export const markHistoryVolatile = <T extends object>(message: T) => { volatile.add(message); return message; };
+export const isHistoryVolatile = (message: object) => volatile.has(message);
+const hash = (messages: readonly CacheMessage[], end: number) => shortHash(JSON.stringify(messages.slice(0, end + 1)));
+
+export function usesExplicitClaudeCache(base?: string, model?: string): boolean {
+  try {
+    const url = new URL(base ?? "");
+    return url.origin === "https://openrouter.ai" && url.pathname.replace(/\/$/, "") === "/api/v1" &&
+      !url.search && !url.hash && !url.username && !url.password && /^anthropic\/claude-/i.test(model ?? "");
+  } catch { return false; }
+}
+
+export function planPromptCache(messages: readonly CacheMessage[], history: readonly object[], sessionId: string): PromptCacheHint | undefined {
+  if (!sessionId || messages[0]?.role !== "system") return;
+  const hint: PromptCacheHint = { fixed: hash(messages, 0), sessionId };
+  const first = messages.findIndex((m) => m.role !== "system");
+  const omitted = history.length - (messages.length - first);
+  if (first < 0 || omitted < 0) return hint;
+  let newestUser = messages.length - 1;
+  while (newestUser >= first && messages[newestUser]?.role !== "user") newestUser--;
+  let rolling = -1;
+  for (let i = first; i < newestUser; i++) {
+    const m = messages[i]!, raw = history[omitted + i - first];
+    if (!raw || isHistoryVolatile(raw) || typeof m.content !== "string" ||
+      (m.role !== "user" && m.role !== "assistant") || m.tool_calls || m.tool_call_id) break;
+    if (m.role === "assistant" && m.content.trim()) rolling = i;
+  }
+  if (rolling > 0) hint.rolling = { index: rolling, hash: hash(messages, rolling) };
+  return hint;
+}
+
+function minimumClaudeTokens(model: string): number {
+  if (/claude-(?:fable-5(?:\.1)?|opus-5(?:\.5)?|sonnet-5\.5|haiku-5\.5)(?:$|[:/])/i.test(model)) return 512;
+  if (/claude-(?:opus-4\.7|haiku-3\.5|3\.5-haiku)(?:$|[:/])/i.test(model)) return 2048;
+  if (/claude-(?:sonnet-(?:4(?:\.[56])?|5)|opus-4(?:\.1|\.8)?)(?:$|[:/])/i.test(model)) return 1024;
+  return 4096;
+}
+
+export function wirePromptCache<T extends CacheMessage>(messages: readonly T[], tools: unknown, base: string, model: string, hint?: PromptCacheHint) {
+  if (!hint || !usesExplicitClaudeCache(base, model) || messages[0]?.role !== "system" ||
+    typeof messages[0].content !== "string" || hash(messages, 0) !== hint.fixed) return { messages };
+  const points = new Set<number>();
+  const min = minimumClaudeTokens(model);
+  let tokens = estimateTokens(Array.isArray(tools) ? JSON.stringify(tools) : "") + estimateTokens(messages[0].content);
+  if (tokens >= min) points.add(0);
+  const r = hint.rolling;
+  if (r && Number.isInteger(r.index) && r.index > 0 && r.index < messages.length - 1 &&
+    messages[r.index]?.role === "assistant" && typeof messages[r.index]?.content === "string" && hash(messages, r.index) === r.hash) {
+    for (const m of messages.slice(1, r.index + 1)) tokens += estimateTokens(typeof m.content === "string" ? m.content : "");
+    if (tokens >= min) points.add(r.index);
+  }
+  return {
+    messages: points.size ? messages.map((m, i) => points.has(i)
+      ? { ...m, content: [{ type: "text", text: String(m.content), cache_control: { type: "ephemeral" } }] }
+      : m) : messages,
+    ...(/^yisle-[a-z0-9_-]{1,180}$/i.test(hint.sessionId) ? { session_id: hint.sessionId } : {}),
+  };
+}

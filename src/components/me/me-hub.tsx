@@ -91,7 +91,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
       {
         to: "/chat-settings",
         label: "对话",
-        hint: "思考过程 · 回复长短 · 分段 · 表情包",
+        hint: "引用 · 分句 · 表情包",
         icon: MessageCircle,
       },
       {

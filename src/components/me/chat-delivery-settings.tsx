@@ -35,10 +35,8 @@ export function ChatDeliverySettings() {
   const patch = useApp((s) => s.patchSettings);
   return <Sub title="说话方式">
     <SegmentSettings />
-    <Row label="合并发送" hint="发送前等待片刻，收齐连续消息再回复"
+    <Row label="合并发送" hint="点上箭头先攒一句，点输入框右上的纸飞机再一起发"
       checked={settings.mergeSend !== false} onChange={(v) => patch({ mergeSend: v })} />
-    {settings.mergeSend !== false && <KOpts cols={3}>{[600, 1200, 2000].map((v) => <KOpt key={v}
-      active={(settings.mergeSendDelayMs ?? 1200) === v} onClick={() => patch({ mergeSendDelayMs: v })}>{v / 1000} 秒</KOpt>)}</KOpts>}
     <Row label="回复时允许补充消息" hint="保持输入可用；补充合并排队，当前回复结束后自动处理"
       checked={settings.replyWhileBusy !== false} onChange={(v) => patch({ replyWhileBusy: v })} />
     <Row label="情绪上报" hint="开启时允许 AI 将情绪记入星屿，关闭后保留已有记录"

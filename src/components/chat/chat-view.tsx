@@ -1,3 +1,6 @@
+import { pushToast } from "@/lib/toast";
+import { GeneratedDocumentDownload } from "@/components/shared/chat-tool-delivery";
+import { QueuedReplyRow, StagedChatMessages, useManualDraftRows } from "@/components/chat/manual-send-rows";
 import { ChatCrab } from "@/components/chat/chat-crab";
 import { hasMarkdownSyntax, isMarkdownRule, needsMarkdownLayout, preserveMarkdownLiterals } from "@/lib/markdown-syntax";
 import { chatModeSettings } from "@/lib/chat-mode-settings";
@@ -542,7 +545,9 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
       document.documentElement.style.removeProperty("--q-composer-h");
     };
   }, []);
-  const empty = !conv || conv.messages.length === 0;
+  const { staged, removeDraft, stageDraft, confirmDrafts } = useManualDraftRows(conv?.id);
+  const manualBatch = settings.mergeSend !== false;
+  const empty = (!conv || conv.messages.length === 0) && staged.length === 0;
   const liquid = materialOf(settings) === "liquid";
   /* 长对话只铺最近几十条，往上翻再补（微信式分批渲染，见 use-message-window） */
   const win = useMessageWindow(conv?.messages ?? [], conv?.id ?? "", scroller, liquid && story ? 24 : undefined);
@@ -557,8 +562,10 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
   /** 他现在醒着还是打盹（只由 lib/awake.ts 写）—— 用户 m10324 要能一眼看到 */
   const awakeState = useApp((s) => s.awakeState);
   // 发送逻辑与语音页共用（见 lib/use-chat.ts）
-  const { busy, replying, pendingCount, liveId, step, send, regenerate, stop } = useChatStream();
-  const thinkSheet = conv?.messages.find((m) => m.id === thinkSheetId);
+  const { busy, replying, pendingCount, awaitingReply, liveId, step, send, sendBatch, regenerate, stop } = useChatStream();
+  const thinkSource = conv?.messages.find((m) => m.id === thinkSheetId);
+  const thinkSheet = thinkSource && splitThoughtMsg(thinkSource);
+  const showQueuedReply = Boolean(conv && awaitingReply.includes(conv.id));
   // 感知层：告诉 AI 你此刻在干什么（上一条活动会留在轨迹里）
   useActivity("在和你聊天", conv?.title ?? "新对话");
 
@@ -645,7 +652,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
        最后一条消息就压在输入条底下（用户 m03354："你看这条消息是不是被对话框给遮住了，
        能不能设置一下，就是消息发出来之后有个距离自动就往上弹，然后有个安全范围就是
        不会跟输入框重叠"）。 */
-  }, [padBottom, conv?.messages, liveId]);
+  }, [padBottom, conv?.messages, liveId, staged, showQueuedReply]);
 
   /* 键盘弹起/收起时重新贴底（用户 m03679 第 2 条："气泡的字会被对话框挡住"）。
      上面那个 effect 只跟"消息/留白"走，而键盘变的是**可视区高度**、依赖不变，
@@ -1030,7 +1037,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                 const streaming = liveId === m.id;
                 const requestError = m.requestError;
                 const pendingPlaceholder = noBody && streaming;
-                if (noBody && !pendingPlaceholder) return null;
+                if (noBody && !pendingPlaceholder && !m.thinking?.trim() && !m.steps?.length && !m.rounds?.some((r) => r.calls.length)) return null;
                 return (
                   <Fragment key={m.id}>
                     {/* 摘要线：在"摘要覆盖的最后一条"之后插一条，点开才是摘要 */}
@@ -1279,26 +1286,15 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                               const callCount =
                                 (m.steps ?? []).filter((x) => x.kind === "call").length ||
                                 (m.rounds ?? []).reduce((n, r) => n + r.calls.length, 0);
-                              /*
-                               * 2026-11-01 用户：「动作没有了，比如它设闹钟，我没看到他调用工具，但是定上了」。
-                               * 原来这行整块受「显示思考过程」开关控制 —— 关掉后连「动了 N 次手」也一起没了。
-                               * 改：**只要它真的动过手就显示这一行**，跟思考链开关解耦；
-                               * 只有「想但没动手」的情况才听那个开关。
-                               */
-                              const hasCalls = callCount > 0;
-                              if (pendingPlaceholder && !step && !m.thinking && !hasCalls) return null;
-                              if (
-                                !streaming &&
-                                !((settings.showThinking && Boolean(m.thinking)) || hasCalls)
-                              )
-                                return null;
+                              const hasThinking = Boolean(m.thinking?.trim() || m.steps?.some((item) => item.kind === "think" && item.text.trim()));
+                              if (!hasThinking && callCount === 0) return null;
                               const secs = m.thinkingDurationMs
                                 ? Math.max(1, Math.round(m.thinkingDurationMs / 1000))
                                 : 0;
                               const head =
                                 streaming && step
                                   ? step.label
-                                  : streaming && !m.content
+                                  : !hasThinking ? "工具过程" : streaming && !m.content
                                     ? "正在想…"
                                   : secs
                                     ? `想了 ${secs} 秒`
@@ -1446,6 +1442,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                                 )}
                               </div>
                             ) : null}
+                            {m.attachments?.filter((file) => file.generatedFile).map((file) => <GeneratedDocumentDownload key={file.id} file={file} />)}
                             {m.storyWritings?.map((note, index) => <StoryWritingCard key={index} note={note} />)}
                             {/*
                           他这一轮真的动过手（原生 tools 的记录）—— 如实摆出来，失败不美化。
@@ -1626,6 +1623,8 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                   <SummaryLine conversationId={conv!.id} />
                 </li>
               ) : null)}
+              {showQueuedReply && <QueuedReplyRow name={aiName} profile={storyRole} plain={aiPlain} />}
+              <StagedChatMessages messages={staged} plain={userPlain} onRemove={removeDraft} />
             </ol>
           </div>
 
@@ -1829,12 +1828,19 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
               setQuote(null);
               /* 你自己发消息 = 你要看最新的：先贴回底部，不然上翻着发完会停在半空 */
               stickBottom.current = true;
-              send(full, atts);
+              if (manualBatch && !atts?.some((att) => att.kind === "audio")) stageDraft(full, atts);
+              else void send(full, atts);
               const el = scroller.current;
               if (el) el.scrollTop = el.scrollHeight;
             }}
             disabled={Boolean(editing) ? busy : replying && settings.replyWhileBusy === false}
             queuedCount={pendingCount} onStop={stop}
+            manualBatch={manualBatch}
+            stagedCount={staged.length}
+            onSendBatch={() => {
+              stickBottom.current = true;
+              confirmDrafts(sendBatch);
+            }}
             streaming={busy}
             editingText={editing?.text ?? null}
             onCancelEdit={() => setEditing(null)}
@@ -1868,7 +1874,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
       <ThinkingSheet
         open={Boolean(thinkSheet)}
         text={thinkSheet?.thinking ?? ""}
-        steps={thinkSheet?.steps}
+        steps={thinkSheet?.steps?.length ? thinkSheet.steps : thinkSheet?.rounds?.flatMap((r) => r.calls.map((call) => ({ kind: "call" as const, call })))}
         durationMs={thinkSheet?.thinkingDurationMs}
         live={Boolean(thinkSheet && thinkSheet.id === liveId)}
         activeStep={thinkSheet?.id === liveId ? step?.label : undefined}
@@ -1881,7 +1887,8 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
         onNewChat={() => {
           setDrawerPage(null);
           if (story) setStoryPanel("newWindow");
-          else useApp.getState().newChat();
+          else if (busy) pushToast("等这条回复结束再新建对话。");
+          else useApp.getState().newChat({ daily: true, rollover: true });
         }}
         page={drawerPage ?? "entries"}
         onPage={setDrawerPage}

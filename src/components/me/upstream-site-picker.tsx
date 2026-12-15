@@ -72,8 +72,6 @@ export function UpstreamSitePicker({
         upstreamModels: [],
         toolProbeOk: undefined,
         toolProbeAt: undefined,
-        effortProbeOk: undefined,
-        effortProbeAt: undefined,
       }),
     });
     onRemove(address);

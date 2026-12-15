@@ -106,15 +106,12 @@ function TarotView() {
     const req: ChatRequest = {
       model: st.model,
       messages: [{ role: "user", content: instruction }],
-      style: setting.replyStyle,
       tools: [],
       customBaseUrl: setting.customBaseUrl || undefined,
       customApiKey: setting.customApiKey || undefined,
       upstreamModel: setting.upstreamModel || undefined,
-      maxTokens: setting.maxTokens,
       name: setting.displayName,
       aiName: resolveAiName(setting.aiName),
-      persona: setting.persona || undefined,
       context: {
         activity: `在花园的棋桌边摆塔罗（${spreadOf(current.spread).zh}牌阵）`,
         now: new Date().toLocaleString("zh-CN"),

@@ -19,19 +19,15 @@ import {
 } from "@/lib/chatgpt-plan";
 import { useRef, useState } from "react";
 import { Check, ChevronRight } from "lucide-react";
-import { getModel, MODELS } from "@/lib/models";
 import { probeUpstreamModels } from "@/lib/platform";
-import { probeEffortSupport, type EffortProbeResult } from "@/lib/effort-probe";
 import { UpstreamDiagnostics } from "./upstream-diagnostics";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { ProbeLine, Section } from "./me-widgets";
+import { Section } from "./me-widgets";
 
 export function ModelUpstreamSettings() {
   const settings = useApp((s) => s.settings);
   const patch = useApp((s) => s.patchSettings);
-  const modelNow = useApp((s) => s.model);
-  const setModel = useApp((s) => s.setModel);
   const chatSelection = chatModelSelection(settings);
   const chatGptActive = chatSelection.plan;
   // 拉取上游模型名：省得用户猜（猜错只会得到一句看不懂的英文报错）
@@ -59,19 +55,14 @@ export function ModelUpstreamSettings() {
     | "upstreamModels"
     | "toolProbeOk"
     | "toolProbeAt"
-    | "effortProbeOk"
-    | "effortProbeAt"
   >;
   const [draft, setDraft] = useState<UpstreamFields>();
   const patchDraft = (fields: Partial<UpstreamFields>) =>
     setDraft((current) => current && { ...current, ...fields });
   const planAttempt = useRef(0);
   const [switchingPlan, setSwitchingPlan] = useState(false);
-  /** 「检测强度支持」的进行中 / 结果（跟工具探测一个套路，见 lib/effort-probe） */
-  const [effortBusy, setEffortBusy] = useState(false);
-  const [effortResult, setEffortResult] = useState<EffortProbeResult | null>(null);
   function openCustom() {
-    if (probing || effortBusy) return;
+    if (probing) return;
     ++planAttempt.current;
     setSwitchingPlan(false);
     const {
@@ -81,8 +72,6 @@ export function ModelUpstreamSettings() {
       upstreamModels,
       toolProbeOk,
       toolProbeAt,
-      effortProbeOk,
-      effortProbeAt,
     } = settings;
     const address = upstreamAddressId(customBaseUrl);
     const stored = readLocalUpstreamSites().find((row) => row.address === address);
@@ -100,8 +89,6 @@ export function ModelUpstreamSettings() {
       upstreamModels,
       toolProbeOk,
       toolProbeAt,
-      effortProbeOk,
-      effortProbeAt,
     });
     setSiteError("");
     setSitePicker(false);
@@ -109,7 +96,6 @@ export function ModelUpstreamSettings() {
     setModelPickOpen(false);
     setModelPickQuery("");
     setModelMsg(null);
-    setEffortResult(null);
     setOpenChan("custom");
   }
 
@@ -137,14 +123,11 @@ export function ModelUpstreamSettings() {
       customApiKey: key,
       upstreamModel: model,
       upstreamModels: [],
-      effortProbeOk: undefined,
-      effortProbeAt: undefined,
       toolProbeOk: undefined,
       toolProbeAt: undefined,
     });
     setModels([]);
     setModelMsg(null);
-    setEffortResult(null);
     setSiteError("");
   }
 
@@ -237,41 +220,6 @@ export function ModelUpstreamSettings() {
   }
 
   /**
-   * 检测「三档强度」是不是真的能调（开思考能开、关思考能关）。
-   *
-   * 结论写进设置（`effortProbeOk`）—— 聊天那侧只有测过才敢发 `thinking` /
-   * `reasoning_effort`，不然老网关会因为多出来的字段整轮 400。
-   * 跟上面的工具探测是同一个套路：用户自己点、自己看结论、结论落盘。
-   */
-  async function runEffortProbe() {
-    if (!draft) return;
-    setEffortBusy(true);
-    setEffortResult(null);
-    try {
-      const result = await probeEffortSupport({
-        baseUrl: draft.customBaseUrl,
-        apiKey: draft.customApiKey,
-        model: draft.upstreamModel,
-      });
-      setEffortResult(result);
-      patchDraft({ effortProbeOk: result.ok, effortProbeAt: Date.now() });
-    } catch (err) {
-      // effort-probe 自己吞掉所有失败，这里只兜它真抛出来的意外（别让整页白掉）
-      setEffortResult({
-        ok: false,
-        httpOk: false,
-        reasoningOn: false,
-        reasoningOff: false,
-        latencyMs: 0,
-        error: `检测没跑起来：${(err as Error).message || "未知错误"}`,
-        rawSnippet: "",
-      });
-    } finally {
-      setEffortBusy(false);
-    }
-  }
-
-  /**
    * 这条通道配没配齐（三样都有才算）。
    * 现在一次只用一条通道 —— 用户原话："在设置里配了就哪个，聊天页就显示当前那个"。
    */
@@ -280,18 +228,13 @@ export function ModelUpstreamSettings() {
     (settings.customApiKey ?? "").trim() &&
     (settings.upstreamModel ?? "").trim(),
   );
-  /** 设置页显示的档位 = 聊天页当前用的那档（同一个 `model`） */
-  const curModel = getModel(
-    modelNow ?? "sonnet",
-  ); /** 三档是不是"测过且真能调" —— 决定下面那句提示是"已确认"还是"还没测" */
-  const effortOk = draft?.effortProbeOk === true;
   const draftReady = Boolean(
     draft &&
     normalizeUpstreamAddress(draft.customBaseUrl) &&
     draft.customApiKey.trim() &&
     draft.upstreamModel.trim(),
   );
-  const editingBusy = probing || effortBusy;
+  const editingBusy = probing;
   const draftAddress = upstreamAddressId(draft?.customBaseUrl ?? "");
   const savedKeys = draftAddress
     ? (readLocalUpstreamSites().find((row) => row.address === draftAddress)?.keys ?? [])
@@ -305,7 +248,7 @@ export function ModelUpstreamSettings() {
               id: "custom",
               title: "自定义上游",
               active: !chatGptActive && chanCustom,
-              subtitle: chanCustom ? `${settings.upstreamModel} · ${curModel.label}` : "还没配置",
+              subtitle: chanCustom ? settings.upstreamModel : "还没配置",
               select: () => {
                 if (!chanCustom) return openCustom();
                 ++planAttempt.current;
@@ -406,8 +349,6 @@ export function ModelUpstreamSettings() {
                     onClick={() => {
                       patchDraft({
                         upstreamModel: model,
-                        effortProbeOk: undefined,
-                        effortProbeAt: undefined,
                         toolProbeOk: undefined,
                         toolProbeAt: undefined,
                       });
@@ -491,8 +432,6 @@ export function ModelUpstreamSettings() {
                   onChange={(e) =>
                     patchDraft({
                       upstreamModel: e.target.value,
-                      effortProbeOk: undefined,
-                      effortProbeAt: undefined,
                       toolProbeOk: undefined,
                       toolProbeAt: undefined,
                     })
@@ -540,11 +479,6 @@ export function ModelUpstreamSettings() {
                 </button>
               )}
 
-              {/*
-                    推理强度：**点选**，不是滑杆（用户："要不改成点的，不然不好适配"）。
-                    三个点背后是真参数（thinking 开关 + reasoning_effort），
-                    但只有测过（effortProbeOk）才真发 —— 见 lib/effort-probe.ts。
-                  */}
               <details className="mt-4 border-t border-line pt-3">
                 <summary className="cursor-pointer text-sm">高级设置</summary>
                 <label className="mt-2 block text-xs">
@@ -566,58 +500,6 @@ export function ModelUpstreamSettings() {
                     }}
                   />
                 </label>
-                <p className="mt-3 mb-1.5 text-[12px] text-muted">推理强度</p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {MODELS.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      data-opt={modelNow === m.id ? undefined : ""}
-                      onClick={() => setModel(m.id)}
-                      className={cn(
-                        "rounded-[var(--k-card-radius)] border py-2.5 text-[13px] font-medium transition-colors",
-                        modelNow === m.id ? "choice-on data-pill" : "choice-off",
-                      )}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-                <p
-                  className={cn("mt-1.5 text-[11px] leading-4", effortOk ? "text-ok" : "text-warn")}
-                >
-                  {effortOk
-                    ? "已确认：这台上游支持调强度，三档会真的改变推理深度。"
-                    : draft.effortProbeOk === false
-                      ? "这台上游不支持调强度 —— 只按默认深度回答，所以这里不摆档位。"
-                      : "还没测过：点一下「检测强度支持」，测过三档才真的生效。"}
-                </p>
-
-                {/* 这一页真正要用户点的那一下 —— 主按钮，跟全局一致用黑底白字 */}
-                <button
-                  type="button"
-                  disabled={!draftReady || editingBusy}
-                  onClick={runEffortProbe}
-                  className="k-btn k-btn--primary k-btn--block mt-2 disabled:border-line/70 disabled:bg-transparent disabled:text-subtle"
-                >
-                  {effortBusy ? "正在试着开关思考，稍等…" : "检测强度支持"}
-                </button>
-                {effortResult && !effortBusy && (
-                  <div className="mt-2 flex flex-col gap-2">
-                    <ProbeLine label="能开思考（回了思考内容）" pass={effortResult.reasoningOn} />
-                    <ProbeLine label="能关思考（关了就不思考）" pass={effortResult.reasoningOff} />
-                    <p
-                      className={cn(
-                        "mt-1.5 text-[11px] leading-4",
-                        effortResult.ok ? "text-ok" : "text-warn",
-                      )}
-                    >
-                      {effortResult.ok
-                        ? "三档真能拉开差距，已经按档位发了。"
-                        : (effortResult.error ?? "没测出结果，换个模型再试试。")}
-                    </p>
-                  </div>
-                )}
                 <p className="mt-2 text-[11px] leading-4 text-subtle">
                   密钥只存在这台设备里，不进代码、不进仓库。
                 </p>

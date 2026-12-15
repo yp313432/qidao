@@ -35,7 +35,6 @@ import { freeActivityOn } from "@/lib/wake-schedule";
 import { cn } from "@/lib/utils";
 import { resolveAiName } from "@/lib/branding";
 import type { MeTab } from "./me-types";
-import { STYLES } from "./me-options";
 import { SpacePage } from "./space-page";
 import { relShort } from "./me-format";
 import { KButton, KOpt, KOpts, KSlider } from "@/components/ui-kit";
@@ -249,14 +248,6 @@ export function MeSections({ tab }: { tab: MeTab }) {
         </div>
       </Section>
 
-      {/*
-        「当前模型」那一块**已删除**（用户要求）。
-        原因：对话框里已经加了推理档位选择器（快答/均衡/深思），这里再放一套就是重复的
-        —— 两处都能改，改哪儿都容易漏，而且用户根本不知道以哪个为准。
-        现在**唯一入口在对话框**（输入框右边那个「均衡 ⌄」）。
-        注意：`settings.defaultModel` 这个字段还留着（新会话会读它做默认），
-              只是不再有界面去改它；对话框改变的是当前会话用的 model。
-      */}
 
       <Section title="上下文与内存">
         <Link
@@ -402,56 +393,10 @@ export function MeSections({ tab }: { tab: MeTab }) {
   const sysGroups = {
     chat: {
       title: "聊天",
-      value: "思考链 · 说话方式 · 表情包",
+      value: "引用 · 说话方式 · 表情包",
       order: 4,
       body: (
         <>
-          <Sub title="思考链">
-            {/* 只留「显示」—— 「保存思考链」已去掉：
-            思考过程回复时你当场就能看到，再存一份纯占地方（用户明确要求删）。 */}
-            <Row
-              label="显示思考过程"
-              checked={settings.showThinking}
-              onChange={(v) => patch({ showThinking: v })}
-            />
-            {/*
-          这两项原来在「我的空间 → 个性化」里（最大输出长度 + 回复风格），
-          用户要求挪到思考链这边：
-          "思考链的最大输出长度和模型回复风格放思考链那里，不要放在个性化那里"。
-          它们本来就跟"思考多深 / 回答多长"是一回事，放这儿更贴。
-        */}
-            <p className="k-sect__title mt-4">最大输出长度</p>
-            <KOpts cols={2}>
-              {[
-                { v: 0, label: "跟随档位" },
-                { v: 8192, label: "8192" },
-                { v: 16384, label: "16384" },
-                { v: 32768, label: "32768" },
-              ].map((o) => (
-                <KOpt
-                  key={o.v}
-                  active={settings.maxTokens === o.v}
-                  onClick={() => patch({ maxTokens: o.v })}
-                >
-                  {o.label}
-                </KOpt>
-              ))}
-            </KOpts>
-
-            <p className="k-sect__title mt-4">回复风格</p>
-            <KOpts cols={4}>
-              {STYLES.map((s) => (
-                <KOpt
-                  key={s.id}
-                  active={settings.replyStyle === s.id}
-                  onClick={() => patch({ replyStyle: s.id })}
-                >
-                  {s.label}
-                </KOpt>
-              ))}
-            </KOpts>
-          </Sub>
-
           {/* 引用：她引他 / 他引她，一个总开关（用户 m00490 的补开关） */}
           <Sub title="引用">
             <Row

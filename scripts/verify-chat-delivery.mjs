@@ -1,3 +1,4 @@
+import { ManualSendDrafts } from "../src/lib/manual-send-drafts.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { splitSegments, BubbleDelivery, typingDelay } from "../src/lib/segment.ts";
@@ -87,27 +88,78 @@ test("consecutive messages merge only in model context, including attachments", 
   assert.equal(input[0].content, '第一句');
   assert.ok(out[2].content.some((p) => p.type === 'image_url'));
 });
-test("rapid sends debounce into one job", async () => {
-  const q = new ChatSendQueue(); let calls = 0;
-  const a = q.enqueue('chat', 20, async () => { calls++; });
-  const b = q.enqueue('chat', 20, async () => { calls++; });
-  await Promise.all([a, b]); assert.equal(calls, 1); assert.equal(q.getSnapshot().pending, 0);
+
+test("3 staged messages do nothing until confirmed, then become one model turn", async () => {
+  const drafts = new ManualSendDrafts();
+  const queue = new ChatSendQueue();
+  const recorded = [];
+  let requests = 0;
+  let submitted;
+  for (const [key, text] of ["第一句","第二句","第三句"].entries()) drafts.stage("chat", { id: String(key), text });
+  drafts.stage("other", { id: "x", text: "另一个窗口" });
+  assert.equal(requests, 0);
+  assert.equal(queue.getSnapshot().pending, 0);
+  assert.equal(drafts.submit("chat", () => false), false);
+  assert.equal(drafts.list("chat").length, 3);
+  assert.equal(drafts.submit("chat", (items) => {
+    for (const { text } of items) recorded.push({ role: "user", content: text });
+    submitted = queue.enqueue("chat", async () => {
+      requests++;
+      assert.deepEqual(mergeUserMessages(recorded), [{ role: "user", content: "第一句\n\n第二句\n\n第三句" }]);
+    });
+    return true;
+  }), true);
+  await submitted;
+  assert.equal(requests, 1);
+  assert.equal(recorded.length, 3);
+  assert.equal(drafts.submit("chat", () => { throw Error("sent twice"); }), false);
+  assert.equal(drafts.list("other").length, 1);
 });
-test("supplements wait behind active work and coalesce without restarting it", async () => {
-  const q = new ChatSendQueue(); const events = [];
-  let release; const gate = new Promise((resolve) => { release = resolve; });
-  let started; const began = new Promise((resolve) => { started = resolve; });
-  const a = q.enqueue('chat', 0, async () => { events.push('start'); started(); await gate; events.push('end'); });
-  await began;
-  const b = q.enqueue('chat', 10, async () => { events.push('old'); });
-  const c = q.enqueue('chat', 10, async () => { events.push('supplement'); });
-  assert.deepEqual(events, ['start']); assert.equal(q.getSnapshot().pending, 2);
-  release(); await Promise.all([a, b, c]); assert.deepEqual(events, ['start', 'end', 'supplement']);
+
+test("draft deletion and cleanup never send anything", () => {
+  const drafts = new ManualSendDrafts();
+  drafts.stage("a", { id: "1", text: "别发" });
+  drafts.stage("a", { id: "2", text: "保留" });
+  drafts.stage("b", { id: "3", text: "已关闭窗口" });
+  drafts.remove("a", "1");
+  drafts.prune(new Set(["a"]));
+  assert.deepEqual(drafts.list("a").map((m) => m.text), ["保留"]);
+  assert.equal(drafts.list("b").length, 0);
 });
-test("queued conversations remain separate, stop cancels pending work, errors do not block the queue", async () => {
-  const errors = []; const q = new ChatSendQueue((e) => errors.push(e.message)); const events = [];
-  await Promise.all([q.enqueue('a', 0, async () => { throw Error('test'); }), q.enqueue('b', 0, async () => { events.push('b'); })]);
-  assert.deepEqual(events, ['b']); assert.deepEqual(errors, ['test']);
-  const pending = q.enqueue('c', 1000, async () => { events.push('cancelled'); });
-  q.stop(); await pending; assert.deepEqual(events, ['b']);
+
+test("confirmed work starts immediately, keeps one reply preview, and queues behind active work", async () => {
+  const queue = new ChatSendQueue();
+  const events = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const active = queue.enqueue("chat", async () => {
+    events.push("start");
+    assert.deepEqual(queue.getSnapshot().awaitingReply, ["chat"]);
+    queue.setReplyId("live");
+    await gate;
+  }, { previewReply: true });
+  assert.deepEqual(events, ["start"], "there is no timed hold");
+  assert.deepEqual(queue.getSnapshot().awaitingReply, []);
+  const b = queue.enqueue("chat", async () => { events.push("old"); }, { previewReply: true });
+  const c = queue.enqueue("chat", async () => { events.push("supplement"); }, { previewReply: true });
+  assert.deepEqual(queue.getSnapshot().awaitingReply, []);
+  assert.equal(queue.getSnapshot().pending, 2);
+  const other = queue.enqueue("other", async () => { events.push("other"); }, { previewReply: true });
+  assert.deepEqual(queue.getSnapshot().awaitingReply, ["other"]);
+  release();
+  await Promise.all([active, b, c, other]);
+  assert.deepEqual(events, ["start", "supplement", "other"]);
+});
+
+test("stop cancels queued confirmations, errors do not block the queue", async () => {
+  const errors = [];
+  const queue = new ChatSendQueue((e) => errors.push(e.message));
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const a = queue.enqueue("a", async () => { await gate; throw Error("test"); }, { cancel: release });
+  const b = queue.enqueue("b", async () => { throw Error("should not run"); }, { previewReply: true });
+  queue.stop();
+  await Promise.all([a, b]);
+  assert.deepEqual(queue.getSnapshot().awaitingReply, []);
+  assert.deepEqual(errors, ["test"]);
 });

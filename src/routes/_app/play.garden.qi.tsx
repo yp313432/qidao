@@ -188,15 +188,12 @@ function ChessTable() {
     const req: ChatRequest = {
       model: st.model,
       messages: [...history, { role: "user", content: instruction }],
-      style: setting.replyStyle,
       tools: [],
       customBaseUrl: setting.customBaseUrl || undefined,
       customApiKey: setting.customApiKey || undefined,
       upstreamModel: setting.upstreamModel || undefined,
-      maxTokens: setting.maxTokens,
       name: setting.displayName,
       aiName: aiNameRef.current,
-      persona: setting.persona || undefined,
       context: {
         activity:
           "在花园的棋桌边和我下五子棋（这一局是你执白，我执黑）。当前局面：" +
@@ -335,15 +332,12 @@ function ChessTable() {
     const req: ChatRequest = {
       model: st.model,
       messages: [...history, { role: "user", content: said }],
-      style: setting.replyStyle,
       tools: [],
       customBaseUrl: setting.customBaseUrl || undefined,
       customApiKey: setting.customApiKey || undefined,
       upstreamModel: setting.upstreamModel || undefined,
-      maxTokens: setting.maxTokens,
       name: setting.displayName,
       aiName: aiNameRef.current,
-      persona: setting.persona || undefined,
       context: {
         activity:
           "在花园的棋桌边下五子棋。当前局面：" +

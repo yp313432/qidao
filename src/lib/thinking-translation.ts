@@ -2,7 +2,7 @@ import { makeDirectRound, type ApiMessage, type ChatRequest } from "@/lib/chat-c
 import type { Settings } from "@/lib/types";
 
 type TranslationSettings = Pick<Settings,
-  "customBaseUrl" | "customApiKey" | "upstreamModel" | "effortProbeOk"
+  "customBaseUrl" | "customApiKey" | "upstreamModel"
 >;
 
 export async function translateThinking(
@@ -28,7 +28,6 @@ export async function translateThinking(
     customBaseUrl: settings.customBaseUrl,
     customApiKey: settings.customApiKey,
     upstreamModel: settings.upstreamModel,
-    effortOn: settings.effortProbeOk === true,
     maxTokens: 16384,
   };
 

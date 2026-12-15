@@ -16,7 +16,6 @@ import { dayKey } from "./wake-schedule";
 
 const STORAGE = "qidao:cloud-autonomy";
 const ID = /^[A-Za-z0-9_-]{1,120}$/;
-const STYLE = { default: "自然", concise: "简短", explanatory: "可以适度展开" };
 const honorPush = registerPlugin<{ getToken(): Promise<{ token: string }> }>("YisleHonorPush");
 type Connection = { endpoint: string; key: string; enabled: boolean };
 type CloudMessage = { id: string; text: string; conversationId: string; createdAt: number; taskId?: string };
@@ -88,8 +87,6 @@ function snapshot(enabled: boolean) {
   const aiName = resolveAiName(settings.aiName);
   const identity = [
     `你是${aiName}，正在和${settings.displayName || "用户"}延续同一段对话。`,
-    settings.persona?.trim() && `人设：${settings.persona.trim().slice(0, 2800)}`,
-    `回复风格：${STYLE[settings.replyStyle] ?? STYLE.default}。`,
   ];
   const voice = "只输出一条可以直接发到聊天里的简短消息。不要声称执行了动作，不输出工具指令，不提定时、后台或系统。";
   const system = [...identity, summary && `更早的对话摘要：${summary.slice(0, 2600)}`, voice].filter(Boolean).join("\n\n");

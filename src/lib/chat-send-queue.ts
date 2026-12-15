@@ -1,13 +1,15 @@
-/** Serial, per-conversation debounce queue. Active tool work is never restarted by a supplement. */
-type Job = { key: string; due: number; count: number; run: () => Promise<void>; cancel?: () => void; done: (() => void)[]; replyId?: string };
+import { isHistoryVolatile, markHistoryVolatile } from "./prompt-cache.ts";
+/** Serial queue for already-confirmed sends; there is no timed hold. */
+type JobOptions = { cancel?: () => void; previewReply?: boolean };
+type Job = JobOptions & { key: string; count: number; run: () => Promise<void>; done: (() => void)[]; replyId?: string };
 export class ChatSendQueue {
   private onError: (error: unknown) => void;
   constructor(onError: (error: unknown) => void = () => {}) { this.onError = onError; }
   private pending: Job[] = [];
   private active: Job | null = null;
-  private timer: ReturnType<typeof setTimeout> | undefined;
   private listeners = new Set<() => void>();
-  private snapshot: { running: boolean; pending: number; replyId?: string } = { running: false, pending: 0 };
+  private snapshot: { running: boolean; pending: number; replyId?: string; awaitingReply: readonly string[] } =
+    { running: false, pending: 0, awaitingReply: [] };
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   getSnapshot = () => this.snapshot;
   setReplyId(replyId: string) {
@@ -15,36 +17,49 @@ export class ChatSendQueue {
     this.active.replyId = replyId;
     this.publish();
   }
-  enqueue(key: string, delay: number, run: () => Promise<void>, cancel?: () => void): Promise<void> {
+  enqueue(key: string, run: () => Promise<void>, options: JobOptions = {}): Promise<void> {
     return new Promise((resolve) => {
       const old = this.pending.find((j) => j.key === key);
-      if (old) { old.due = Date.now() + delay; old.count++; old.run = run; old.cancel = cancel; old.done.push(resolve); }
-      else this.pending.push({ key, due: Date.now() + delay, count: 1, run, cancel, done: [resolve] });
-      this.publish(); this.schedule();
+      if (old) {
+        old.count++;
+        old.run = run;
+        old.cancel = options.cancel;
+        old.previewReply = options.previewReply;
+        old.done.push(resolve);
+      } else this.pending.push({ key, count: 1, run, done: [resolve], ...options });
+      this.publish();
+      void this.start();
     });
   }
   stop() {
     this.active?.cancel?.();
     for (const job of this.pending) job.done.forEach((done) => done());
-    this.pending = []; clearTimeout(this.timer); this.publish();
+    this.pending = [];
+    this.publish();
   }
   private publish() {
-    this.snapshot = { running: Boolean(this.active), pending: this.pending.reduce((n, j) => n + j.count, 0), replyId: this.active?.replyId };
+    const active = this.active;
+    const awaitingReply = this.pending
+      .filter((job) => job.previewReply && !(active?.replyId && active.key === job.key))
+      .map((job) => job.key);
+    if (active?.previewReply && !active.replyId && !awaitingReply.includes(active.key)) awaitingReply.push(active.key);
+    this.snapshot = { running: Boolean(active), pending: this.pending.reduce((n, j) => n + j.count, 0),
+      replyId: active?.replyId, awaitingReply };
     this.listeners.forEach((fn) => fn());
-  }
-  private schedule() {
-    clearTimeout(this.timer);
-    if (this.active || !this.pending.length) return;
-    this.timer = setTimeout(() => void this.start(), Math.max(0, this.pending[0].due - Date.now()));
   }
   private async start() {
     if (this.active || !this.pending.length) return;
-    if (this.pending[0].due > Date.now()) { this.schedule(); return; }
     const job = this.pending.shift()!;
-    this.active = job; this.publish();
+    this.active = job;
+    this.publish();
     try { await job.run(); }
     catch (error) { this.onError(error); }
-    finally { job.done.forEach((done) => done()); this.active = null; this.publish(); this.schedule(); }
+    finally {
+      job.done.forEach((done) => done());
+      this.active = null;
+      this.publish();
+      void this.start();
+    }
   }
 }
 
@@ -58,7 +73,8 @@ export function mergeUserMessages(messages: ApiMessage[]): ApiMessage[] {
     if (last?.role === "user" && message.role === "user") {
       last.content = typeof last.content === "string" && typeof message.content === "string"
         ? `${last.content}\n\n${message.content}` : [...parts(last.content), { type: "text", text: "\n\n" }, ...parts(message.content)];
-    } else out.push({ ...message });
+      if (isHistoryVolatile(message)) markHistoryVolatile(last);
+    } else out.push(isHistoryVolatile(message) ? markHistoryVolatile({ ...message }) : { ...message });
   }
   return out;
 }

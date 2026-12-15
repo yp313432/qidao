@@ -1,3 +1,6 @@
+import type { ActionOrigin } from "./types";
+import { RETIRED_CHAT_TOOLS } from "./tool-directory";
+import { makeDailyRollover } from "@/lib/chat-rollover";
 import { DEFAULT_CHAT_BUDGET } from "./summary";
 import { isSystemWake } from "@/lib/wake-schedule";
 import { partsFor } from "@/lib/segment";
@@ -200,7 +203,6 @@ const defaultSettings: Settings = {
   emotionReporting: true,
   segmentCharDelayMs: 60,
   mergeSend: true,
-  mergeSendDelayMs: 1200,
   assistantAutoClean: true,
   /** 表情包入库自动去白底（用户要的是"表情包格式"，不是白底照片） */
   stickerRemoveWhite: true,
@@ -226,7 +228,6 @@ const defaultSettings: Settings = {
   planetColor: "#7fa8b8",
   togetherSince: "",
   aiAvatar: "",
-  persona: "",
   userAvatar: "",
   aiName: "",
   permissions: defaultPermissions(),
@@ -699,7 +700,7 @@ export type AppState = {
   deleteStory: (storyId: string) => void;
   enterDailyChat: () => void;
   addStoryMemory: (storyId: string, content: string, source?: string, windowId?: string) => void;
-  newChat: (opts?: { incognito?: boolean; storyId?: string; daily?: boolean; branch?: { window: StoryWindow; sourceId?: string } }) => string;
+  newChat: (opts?: { incognito?: boolean; storyId?: string; daily?: boolean; rollover?: boolean; branch?: { window: StoryWindow; sourceId?: string } }) => string;
   /** 退出临时对话：丢掉所有临时会话，回到最近一次正常对话 */
   exitIncognito: () => void;
   setActive: (id: string | null) => void;
@@ -736,7 +737,7 @@ export type AppState = {
   removeHttpTool: (id: string) => void;
   setActivity: (a: { label: string; detail?: string; path?: string }) => void;
   setPermission: (id: PermissionId, mode: PermissionMode) => void;
-  requestAction: (action: AppAction, from?: string) => void;
+  requestAction: (action: AppAction, from?: string, origin?: ActionOrigin) => void;
   resolveAction: (id: string, allow: boolean, remember: boolean, message: string) => void;
   clearActionLog: () => void;
   /** 加一个插件（玩乐 → 插件 → 添加）：只填名字 + 地址就够了 */
@@ -933,8 +934,9 @@ export const useApp = create<AppState>()(
         set((s) => ({
           settings: { ...s.settings, permissions: { ...s.settings.permissions, [id]: mode } },
         })),
-      requestAction: (action, from = "AI") =>
+      requestAction: (action, from = "AI", origin) =>
         set((s) => {
+          if (RETIRED_CHAT_TOOLS.has(action.kind)) return {};
           /**
            * ⚠️ `undefined` = 这个动作**不挂权限**（现在只有 `emotion.report` /
            * ）→ 不是"默认 ask"，而是"不需要授权"：
@@ -964,6 +966,7 @@ export const useApp = create<AppState>()(
               {
                 id: uid("req"),
                 action,
+                origin,
                 title: actionTitle(action),
                 permission,
                 from,
@@ -1629,8 +1632,10 @@ export const useApp = create<AppState>()(
               ...memory, id: uid("storymem"), source: undefined, storyWindowId: storyWindow.id,
             })) : [];
         const chapter = storyId ? (previous?.chapter ?? 0) + 1 : undefined;
+        const rollover = opts?.rollover && !storyId && !opts.incognito ? makeDailyRollover(source) : undefined;
         const conv: Conversation = {
           id,
+          rollover,
           title: chapter ? `第 ${chapter} 章` : opts?.incognito ? "临时对话" : "新对话",
           messages: [],
           createdAt: Date.now(),
@@ -1641,7 +1646,7 @@ export const useApp = create<AppState>()(
           chapter,
           storyWindow,
           storyWindowTitle: chapters.length ? storyWindowName(chapters) : undefined,
-          continuation: opts?.incognito ? undefined : makeContinuation(source, chatModeSettings(state.settings, Boolean(storyId)).keepRecent, scope),
+          continuation: opts?.incognito || rollover ? undefined : makeContinuation(source, chatModeSettings(state.settings, Boolean(storyId)).keepRecent, scope),
         };
         set((s) => ({ conversations: [conv, ...s.conversations], activeId: id,
           stories: inheritedMemories.length ? s.stories.map((item) => item.id === storyId

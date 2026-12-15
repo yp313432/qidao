@@ -1,3 +1,7 @@
+import { DAILY_TOOL_CLASSES } from "@/lib/tool-directory";
+import { planPromptCache, usesExplicitClaudeCache } from "@/lib/prompt-cache";
+import { dailyCacheChain, dailyRolloverView } from "@/lib/chat-rollover";
+import type { OutgoingMessage } from "@/lib/manual-send-drafts";
 import { chatRequestUpstream, usesChatGptPlan } from "./chatgpt-plan.ts";
 import { chatError, formatChatError } from "@/lib/chat-errors";
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
@@ -23,7 +27,7 @@ import {
   type ChatDelta,
   type ChatContext,
 } from "@/lib/chat-client";
-import { isOwnApi, QUOTA_LIMIT, getModel } from "@/lib/models";
+import { isOwnApi, QUOTA_LIMIT, DEFAULT_CHAT_OUTPUT_TOKENS } from "@/lib/models";
 import { announceAssistantMessage } from "@/lib/announce";
 import {
   actionFeedback,
@@ -50,7 +54,7 @@ import { partsFor } from "@/lib/segment";
 import { createTurnActionRunner, runActions, runToolLoop, type ToolCallOutcome, type ToolRoundRecord, type ToolRoundSend } from "@/lib/tool-loop";
 import { mergeReplyText, canFinishAfterSideEffects } from "@/lib/reply-text";
 import { shouldRecoverThinking } from "@/lib/generation-policy";
-import { chooseTurnActionTools, MANUAL_TOOL, MANUAL_TOOL_NAME, manualCatalog, readHandbook, resolveManualCall, textTurnActionHints } from "@/lib/tool-manual";
+import { fixedDailyActionTools, MANUAL_TOOL, MANUAL_TOOL_NAME, manualCatalog, readHandbook, resolveManualCall, textTurnActionHints } from "@/lib/tool-manual";
 import { parseToolArgs } from "@/lib/tool-wire";
 import { crumb, setPhase } from "@/lib/breadcrumbs";
 import { shouldUseNativeTools } from "@/lib/tool-protocol";
@@ -412,6 +416,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
       const settings = useApp.getState().settings;
       const model = useApp.getState().model;
       // 整次回复共用，原生、文本兜底和自动重试都不能重置动作名额。
+      let explicitVoice = false;
       const runTurnActions = createTurnActionRunner(async (calls, signal, deadline) => {
         const results: ToolCallOutcome[] = [];
         for (const call of calls) {
@@ -430,7 +435,11 @@ export function useChatStream(opts: UseChatOpts = {}) {
             }, { permissions: current.settings.permissions });
             const ok = JSON.parse(result).ok === true;
             results.push({ ok, category: ok ? "ok" : "badargs", title: "查说明书", notice: ok ? "已查说明书" : "未读到说明", result });
-          } else results.push(...await runActions([call], signal, deadline));
+          } else {
+            const kind = kindOfToolName(call.name);
+            if (kind === "media.speak" || kind === "voice.sendMessage" || kind === "call.start") explicitVoice = true;
+            results.push(...await runActions([call], signal, deadline, { conversationId, replyId: messageId }));
+          }
         }
         return results;
       });
@@ -688,9 +697,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
       const native = !chatGptPlan && (forceProtocolRef.current
         ? forceProtocolRef.current === "native"
         : shouldUseNativeTools(settings));
-      const userText = typeof lastUser?.content === "string" ? lastUser.content
-        : lastUser?.content.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n") ?? "";
-      const turnTools = chooseTurnActionTools(userText, st.settings);
+      const turnTools = fixedDailyActionTools(st.settings);
       const turnActionHints = textTurnActionHints(turnTools);
 
       // 原生与正文兼容协议共用本地说明书。
@@ -698,27 +705,19 @@ export function useChatStream(opts: UseChatOpts = {}) {
         const base = {
           model,
           messages: history,
-          style: settings.replyStyle,
           /** 分段回复：只传开关（分几条、每条几句由模型自己判断） */
           segmentEnabled: settings.segmentReply !== false,
           quoteEnabled: settings.quoteEnabled !== false,
           emotionReporting: settings.emotionReporting,
           tools: [],
           unifiedManual: true,
-          turnActionHints: nativeTools ? undefined : turnActionHints,
+          toolClassIndex: DAILY_TOOL_CLASSES,
+          fixedToolHints: nativeTools ? undefined : turnActionHints,
           aiStickers: settings.aiStickers,
           ...upstream,
-          maxTokens: settings.maxTokens,
-          /**
-           * 三档强度要不要真发出去 —— **只认测出来的结论**。
-           * `effortProbeOk === true` 才发（设置页「检测强度支持」写的）；
-           * 没测过 / 测过不认都是不发 —— 多一个字段换一轮 400 不值得。
-           */
-          effortOn: settings.effortProbeOk === true,
           name: settings.displayName,
           userGender: settings.userGender,
           aiName,
-          persona: settings.persona || undefined,
           context,
           recentSummary: summaryText,
           chatFiles: true,
@@ -730,7 +729,12 @@ export function useChatStream(opts: UseChatOpts = {}) {
           keepRecent: settings.keepRecent,
           historyBudget: settings.autoCompact ? settings.contextBudget : undefined,
         };
-        return { ...base, nativeTools };
+        const req = { ...base, nativeTools };
+        if (!source || source.incognito || !usesExplicitClaudeCache(upstream.customBaseUrl, upstream.upstreamModel)) return req;
+        const tools = nativeTools ? [MANUAL_TOOL, ...turnTools] : null;
+        return { ...req, promptCache: planPromptCache(assembleMessages({
+          ...req, historyToolTokens: tools ? estimateTokens(JSON.stringify(tools)) : undefined,
+        }, history), history, `yisle-${dailyCacheChain(source)}`) };
       };
 
       const onDelta = (d: ChatDelta, replaceContent = false) => {
@@ -1220,7 +1224,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
           { role: "user", content: "接着刚才的思考，直接回答我原来的问题。不要重新展开长篇思考，不复述思考过程；只依据已经得到的信息和工具结果作答，不再调用工具或重做动作。" },
         ];
         const req = { ...original, model: "haiku" as typeof model,
-          maxTokens: settings.maxTokens && settings.maxTokens > 0 ? settings.maxTokens : getModel(model).maxTokens,
+          maxTokens: DEFAULT_CHAT_OUTPUT_TOKENS,
           messages: recoveryMessages,
         };
         const report = recordInput(req, recoveryMessages, null, "recovery");
@@ -1294,7 +1298,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
           spoken.length >= 2 &&
           !requestError &&
           !spoken.includes("（空回复）") &&
-          shouldVoiceReply(convNow.messages)
+          !explicitVoice && shouldVoiceReply(convNow.messages)
         ) {
           // 太长的整段合成会很慢（一句 600 字要十几秒），气泡只装前 600 字
           voiceAtt = await buildVoiceAttachment(spoken.slice(0, 600));
@@ -1303,15 +1307,14 @@ export function useChatStream(opts: UseChatOpts = {}) {
         /* 合成失败就当没这回事，文字消息照旧 */
       }
 
-      const attachments: ChatMessage["attachments"] = voiceAtt
-        ? [...stickerAtts, voiceAtt]
-        : stickerAtts.length
-          ? stickerAtts
-          : undefined;
+      const generated = useApp.getState().conversations.find((c) => c.id === conversationId)?.messages.find((m) => m.id === messageId)?.attachments ?? [];
+      const combined = [...new Map([...generated, ...stickerAtts, ...(voiceAtt ? [voiceAtt] : [])].map((item) => [item.id, item])).values()];
+      const attachments = combined.length ? combined : undefined;
 
       useApp.getState().finalizeAssistant(conversationId, messageId, {
         content: finalText,
         requestError,
+        cacheIncomplete: Boolean(requestError || ac.signal.aborted || finishReason === "length"),
         summarySources: summarySources.length ? summarySources : undefined,
         parts,
         attachments,
@@ -1356,7 +1359,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         const q = useApp.getState().quota;
         if (q.used / QUOTA_LIMIT >= 0.9) notifyQuota(aiName);
       }
-      if (settings.voiceReplies && content && !suppressAutoSpeechRef.current) {
+      if (!explicitVoice && settings.voiceReplies && content && !suppressAutoSpeechRef.current) {
         speak(content, { lang: resolveVoiceLang(settings.voiceLang) });
       }
       setStep(null);
@@ -1365,44 +1368,57 @@ export function useChatStream(opts: UseChatOpts = {}) {
     [model, aiName, settings],
   );
 
-  const send = useCallback(
-    async (text: string, attachments?: Attachment[]) => {
-      if (!text.trim() && !attachments?.length) return;
-      if (sendQueue.getSnapshot().running && useApp.getState().settings.replyWhileBusy === false) {
+  const enqueueOutgoing = useCallback(
+    (outgoing: readonly OutgoingMessage[], targetId?: string) => {
+      const messages = outgoing.filter(({ text, attachments }) => text.trim() || attachments?.length);
+      if (!messages.length) return;
+      const state = useApp.getState();
+      if (targetId && !state.conversations.some((c) => c.id === targetId)) return;
+      if (sendQueue.getSnapshot().running && state.settings.replyWhileBusy === false) {
         pushToast("当前回复完成后再发，或在对话设置开启「回复时允许补充消息」。");
         return;
       }
-      const { conversationId } = useApp.getState().appendUserMessage(text, attachments);
-      const current = useApp.getState().settings;
-      const delay = current.mergeSend === false || attachments?.some((a) => a.kind === "audio")
-        ? 0 : Math.max(0, Math.min(5000, current.mergeSendDelayMs ?? 1200));
-      await sendQueue.enqueue(conversationId, delay, async () => {
-        if (!useApp.getState().conversations.some((c) => c.id === conversationId)) return;
+      let conversationId = targetId ?? state.activeId ?? undefined;
+      for (const { text, attachments } of messages) {
+        conversationId = useApp.getState().appendUserMessage(text, attachments, conversationId).conversationId;
+      }
+      if (!conversationId) return;
+      const chatId = conversationId;
+      return sendQueue.enqueue(chatId, async () => {
+        if (!useApp.getState().conversations.some((c) => c.id === chatId)) return;
         const app = useApp.getState();
         if (!usesChatGptPlan(app.settings) && !app.bumpQuota()) { pushToast("本窗口额度用尽了，请检查模型与用量设置。"); return; }
-        const assistant = useApp.getState().beginAssistantReply(conversationId);
+        const assistant = useApp.getState().beginAssistantReply(chatId);
         if (!assistant) return;
         try {
-          const prior = useApp.getState().conversations.find((c) => c.id === conversationId)!;
-          const all = prior.messages.filter((m) => m.id !== assistant.id);
-          const history = mergeUserMessages(historyForApi(all, { deferFit: true, summary: prior.summary }));
-          await runStream(conversationId, assistant.id, history, prior.summary?.text);
+          const prior = useApp.getState().conversations.find((c) => c.id === chatId)!;
+          const view = dailyRolloverView(prior, useApp.getState().conversations);
+          const all = view.messages.filter((m) => m.id !== assistant.id);
+          const history = mergeUserMessages(historyForApi(all, { deferFit: true, summary: view.summary }));
+          await runStream(chatId, assistant.id, history, view.summary?.text);
         } catch (error) {
-          useApp.getState().patchMessage(conversationId, assistant.id, {
+          useApp.getState().patchMessage(chatId, assistant.id, {
             content: `这次回复没完成：${error instanceof Error ? error.message : "请求失败"}`,
           });
         } finally { setBusy(false); setStep(null); }
-      }, () => abortRef.current?.abort());
+      }, { cancel: () => abortRef.current?.abort(), previewReply: true });
     },
     [runStream],
   );
+
+  const send = useCallback(async (text: string, attachments?: Attachment[]) => {
+    await enqueueOutgoing([{ text, attachments }]);
+  }, [enqueueOutgoing]);
+
+  const sendBatch = useCallback((messages: readonly OutgoingMessage[], conversationId?: string) =>
+    Boolean(enqueueOutgoing(messages, conversationId)), [enqueueOutgoing]);
 
   /** 重新生成某一条助手回复：保留它之前的历史，清空本条再跑一次。 */
   const regenerate = useCallback(
     async (messageId: string) => {
       const conversationId = useApp.getState().activeId;
       if (!conversationId) return;
-      await sendQueue.enqueue(conversationId, 0, async () => {
+      await sendQueue.enqueue(conversationId, async () => {
         const st = useApp.getState();
         const target = st.conversations.find((c) => c.id === conversationId);
         if (!target) return;
@@ -1414,11 +1430,12 @@ export function useChatStream(opts: UseChatOpts = {}) {
         });
         const summary = [target.summary, ...(target.summaryArchive ?? []).slice().reverse()]
           .find((entry) => entry && entry.upToIndex < idx);
-        const history = historyForApi(target.messages.slice(0, idx), { deferFit: true, summary });
+        const view = dailyRolloverView(target, st.conversations, summary ?? null, idx);
+        const history = historyForApi(view.messages, { deferFit: true, summary: view.summary });
         try {
-          await runStream(conversationId, messageId, mergeUserMessages(history), summary?.text);
+          await runStream(conversationId, messageId, mergeUserMessages(history), view.summary?.text);
         } finally { setBusy(false); setStep(null); }
-      }, () => abortRef.current?.abort());
+      }, { cancel: () => abortRef.current?.abort() });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [runStream, settings],
@@ -1428,6 +1445,6 @@ export function useChatStream(opts: UseChatOpts = {}) {
 
   /** `step` 给界面显示"第 N 步 · 正在执行 X"（agent loop 的进度，见 runToolLoop 的 onStep） */
   return { busy: busy || sending.running || sending.pending > 0, replying: busy || sending.running,
-    pendingCount: sending.pending, liveId: sending.replyId ?? null, step, send, regenerate, stop, aiName };
+    pendingCount: sending.pending, awaitingReply: sending.awaitingReply, liveId: sending.replyId ?? null, step, send, sendBatch, regenerate, stop, aiName };
 }
 

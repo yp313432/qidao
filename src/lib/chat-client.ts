@@ -1,10 +1,11 @@
+import { markHistoryVolatile, wirePromptCache, type PromptCacheHint } from "./prompt-cache.ts";
 import { withModelIdleTimeout, readModelChunk, ModelIdleTimeoutError } from "./generation-policy.ts";
 import { StreamTextAccumulator } from "./reply-text.ts";
 import { normalizeUsage, mergeReportedUsage, usageOptionsUnsupported } from "./request-accounting";
 import { upstreamError } from "./chat-errors";
 import { completionTokenLimit } from "./upstream-compat.ts";
 import type { ModelId } from "./models";
-import { getModel } from "./models";
+import { DEFAULT_CHAT_OUTPUT_TOKENS } from "./models";
 import type { ChatMessage, PermissionMode, ReplyStyle } from "./types";
 import { attachmentsToText } from "./attachments";
 import { assembleMessages } from "./prompt";
@@ -91,8 +92,9 @@ export type ChatContext = {
 
 export type ChatRequest = {
   model: ModelId;
+  promptCache?: PromptCacheHint;
   messages: ApiMessage[];
-  style: ReplyStyle;
+  style?: ReplyStyle;
   /**
    * 要不要在系统提示词里加「可以分段说」这条规矩（见 `prompt.ts` 的 `segmentRule`）。
    *
@@ -136,6 +138,8 @@ export type ChatRequest = {
   toolProtocol?: "native" | "text";
   unifiedManual?: boolean;
   turnActionHints?: string;
+  toolClassIndex?: string;
+  fixedToolHints?: string;
   aiStickers?: boolean;
   discoverExternal?: boolean;
   /**
@@ -167,7 +171,6 @@ export type ChatRequest = {
   /** AI 的名字（用户在设置里自填），用于服务端拼系统提示词 */
   aiName?: string;
   /** 他的人设/自述 */
-  persona?: string;
   /** 用户此刻在干什么 —— 感知层 */
   context?: ChatContext;
   /** 世界书 · 常驻条目（进系统提示词） */
@@ -185,14 +188,6 @@ export type ChatRequest = {
    * 所以调大它能缓解；但调太大某些模型会直接报错 —— 所以做成可调，默认跟随档位。
    */
   maxTokens?: number;
-  /**
-   * 要不要把档位的「推理强度」真的发出去（thinking / reasoning_effort）。
-   *
-   * 为什么不总是发：这些是**可选**参数，老网关 / 只认 OpenAI 原始形状的上游
-   * 会因为多出来的字段直接 400，一轮对话就废了。所以只有用户在设置里
-   * 点过「检测强度支持」并通过（`settings.effortProbeOk === true`）才走这条。
-   */
-  effortOn?: boolean;
 };
 
 /** 解析不稳的 JSON；解析不了就当空对象，别把整条链炸掉 */
@@ -298,31 +293,13 @@ async function streamDirect(
   }
 
   const messages = req.assembled ?? assembleMessages(req, req.messages);
-  // 0 / 空 = 跟随档位；用户在设置里调过就用他的
-  const maxTokens = req.maxTokens && req.maxTokens > 0 ? req.maxTokens : getModel(req.model).maxTokens;
-  /**
-   * 三档真正生效的那一段。
-   *
-   * `thinking` 是开关、`reasoning_effort` 是力度，两个都放请求体顶层
-   * （DeepSeek 官方“思考模式”的口径；OpenAI 兼容网关认同一个 reasoning_effort）。
-   * 「快答」= thinking.disabled，不带 effort；「均衡」= high；「深思」= max。
-   */
-  const wire = getModel(req.model).wire;
-  const effortBody =
-    req.effortOn && wire
-      ? {
-          thinking: { type: wire.thinking ? "enabled" : "disabled" },
-          ...(wire.effort ? { reasoning_effort: wire.effort } : {}),
-        }
-      : {};
-
+  const maxTokens = req.maxTokens && req.maxTokens > 0 ? req.maxTokens : DEFAULT_CHAT_OUTPUT_TOKENS;
   const payload = {
     model,
-    messages,
+    ...wirePromptCache(messages, req.actionTools, base, model, req.promptCache),
     stream: true,
     stream_options: { include_usage: true },
     ...completionTokenLimit(base, maxTokens),
-    ...effortBody,
     // 只有真的要走原生工具调用时才带 tools —— 留空就是老协议（正文里的动作块）
     ...(req.actionTools && req.actionTools.length > 0 ? { tools: req.actionTools } : {}),
   };
@@ -861,7 +838,11 @@ export function historyForApi(messages: ChatMessage[], opts: HistoryOpts = {}): 
       // 没有图片就走纯文本（兼容所有上游）；
       // 有图片就发 content parts，模型支持视觉时自然就看得见。
       const reasoning = m.reasoningContent ?? m.thinking;
-      if (images.length === 0) return { role: m.role, content: text, ...(m.role === "assistant" && reasoning ? { reasoning_content: reasoning } : {}) };
+      if (images.length === 0) {
+        const item: ApiMessage = { role: m.role, content: text, ...(m.role === "assistant" && reasoning ? { reasoning_content: reasoning } : {}) };
+        return m.cacheIncomplete || m.requestError || m.attachments?.some((a) => a.kind === "file" || a.kind === "image")
+          ? markHistoryVolatile(item) : item;
+      }
       return {
         role: m.role,
         content: [

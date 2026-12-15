@@ -1,10 +1,11 @@
+import { wirePromptCache, type PromptCacheHint } from "@/lib/prompt-cache";
 import { StreamTextAccumulator } from "@/lib/reply-text";
 import { normalizeUsage, usageOptionsUnsupported } from "@/lib/request-accounting";
 import { upstreamError } from "@/lib/chat-errors";
 import { completionTokenLimit } from "@/lib/upstream-compat";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ActionTool } from "@/lib/action-schema";
-import { getModel, type ModelId, type ReasoningEffort } from "@/lib/models";
+import { DEFAULT_CHAT_OUTPUT_TOKENS, type ModelId } from "@/lib/models";
 import { assembleMessages, systemPrompt, type PromptTool } from "@/lib/prompt";
 import { estimateTokens, shortHash } from "@/lib/tokens";
 import type { PermissionMode, ReplyStyle } from "@/lib/types";
@@ -29,6 +30,8 @@ type Body = {
   emotionReporting?: boolean;
   unifiedManual?: boolean;
   turnActionHints?: string;
+  toolClassIndex?: string;
+  fixedToolHints?: string;
   aiStickers?: boolean;
   discoverExternal?: boolean;
   /**
@@ -39,6 +42,7 @@ type Body = {
    * 不带它（普通一轮）就走下面 `assembleMessages(body, body.messages)` 那条老路。
    * 两条路用的是**同一份** `lib/prompt`，所以人设、感知层、权限那一节不会有两套。
    */
+  promptCache?: PromptCacheHint;
   assembledMessages?: { role: string; content: unknown }[];
 
   customBaseUrl?: string;
@@ -55,7 +59,6 @@ type Body = {
   name: string;
   aiName?: string;
   /** 他的人设/自述 */
-  persona?: string;
   /**
    * 世界书条目（客户端本地存的，所以由客户端算好传上来）。
    * always = 常驻（进系统提示词）；hit = 这轮命中关键词（挂最后一条用户消息尾部）。
@@ -160,7 +163,6 @@ export const Route = createFileRoute("/api/chat")({
           return Response.json({ error: "请先输入内容" }, { status: 400 });
         }
 
-        const model = getModel(body.model ?? "sonnet");
 
         /**
          * 上游怎么定：**不绑定任何厂商**。
@@ -218,10 +220,10 @@ export const Route = createFileRoute("/api/chat")({
         // 自定义上游：模型名听对方的；没填就用服务端配的那个
         const payload: Record<string, unknown> = {
           model: upstreamModel,
-          messages,
+          ...wirePromptCache(messages, body.actionTools, base, upstreamModel, body.promptCache),
           stream: true,
           stream_options: { include_usage: true },
-          ...completionTokenLimit(base, body.maxTokens && body.maxTokens > 0 ? body.maxTokens : model.maxTokens),
+          ...completionTokenLimit(base, body.maxTokens && body.maxTokens > 0 ? body.maxTokens : DEFAULT_CHAT_OUTPUT_TOKENS),
         };
         /**
          * 客户端判过"这把上游支不支持原生 tools"才把 actionTools 传上来 ——
@@ -230,10 +232,6 @@ export const Route = createFileRoute("/api/chat")({
         if (Array.isArray(body.actionTools) && body.actionTools.length > 0) {
           payload.tools = body.actionTools;
         }
-        // reasoning_effort 是 xAI 的参数；别家 OpenAI 兼容接口可能直接报错，
-        // 所以只有走内置时才带它。
-        if (!useCustom) payload.reasoning_effort = model.effort as ReasoningEffort;
-
         let upstream = await fetch(`${base}/chat/completions`, {
           method: "POST",
           headers: {

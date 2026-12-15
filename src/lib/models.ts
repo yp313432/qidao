@@ -1,3 +1,4 @@
+export const DEFAULT_CHAT_OUTPUT_TOKENS = 16384;
 export type ReasoningEffort = "low" | "medium" | "high";
 
 export type ModelId = "haiku" | "sonnet" | "opus";

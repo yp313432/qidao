@@ -1,3 +1,4 @@
+import type { DailyRollover } from "./chat-rollover";
 import type { ModelId } from "./models";
 import type { SummaryBlock } from "./summary";
 import type { BackgroundFraming } from "./background-framing";
@@ -25,6 +26,7 @@ export type Attachment = {
   /** 正文是否因为太长被截断 */
   truncated?: boolean;
   document?: DocumentText;
+  generatedFile?: boolean;
   readError?: string;
   /** 语音消息时长（毫秒） */
   durationMs?: number;
@@ -185,6 +187,7 @@ export type ChatStep =
   | { kind: "call"; call: ToolCallRecord };
 
 export type ChatMessage = {
+  cacheIncomplete?: boolean;
   id: string;
   role: ChatRole;
   content: string;
@@ -377,6 +380,7 @@ export type ScheduledTask = {
 };
 
 export type Conversation = {
+  rollover?: DailyRollover;
   id: string;
   title: string;
   messages: ChatMessage[];
@@ -400,6 +404,7 @@ export type Conversation = {
    */
   summaryArchive?: NonNullable<Conversation["summary"]>[];
   summary?: {
+    rolloverCovered?: number;
     title?: string;
     fromIndex?: number;
     text: string;
@@ -571,7 +576,6 @@ export type Settings = {
   /** AI 的头像（dataURL，空表示用默认标识） */
   aiAvatar: string;
   /** 他的人设/自述（他可以自己改，会进系统提示词） */
-  persona: string;
   /** 我自己的头像（dataURL，空表示用名字首字） */
   userAvatar: string;
   theme: ThemeId;
@@ -842,7 +846,6 @@ export type Settings = {
   segmentPacing?: boolean;
   segmentCharDelayMs?: number;
   mergeSend?: boolean;
-  mergeSendDelayMs?: number;
   replyWhileBusy?: boolean;
   aiStickers?: boolean;
   /** 是否记录 AI 上报的新情绪，旧存档默认开启。 */
@@ -1258,7 +1261,15 @@ export type FeatureId =
       what: "cron" | "diary" | "letter" | "moment" | "reminder" | "todo" | "memory" | "date" | "chat";
     }
   | { kind: "memory.add"; note: string; tags?: string[] }
-  | { kind: "persona.set"; name?: string; persona?: string }
+  | { kind: "persona.set"; name: string }
+  | { kind: "docs.generate"; title: string; content: string; format: "docx" | "pdf" }
+  | { kind: "voice.sendMessage"; text: string }
+  | { kind: "call.start" }
+  | { kind: "schedule.read"; query?: string }
+  | { kind: "date.read"; query?: string }
+  | { kind: "date.update"; id: string; title?: string; at?: string; yearly?: boolean; note?: string }
+  | { kind: "todo.update"; id: string; text: string }
+  | { kind: "moment.update"; id: string; text: string }
   | { kind: "garden.cesta.look"; mood?: string; say?: string }
   | { kind: "garden.walk"; place?: string; mood?: string; say?: string }
   | { kind: "play.truth" }
@@ -1334,29 +1345,29 @@ export type FeatureId =
    */
   | { kind: "moment.comment"; text: string; momentId?: string }
   /** **给某条动态点赞**（不带 id = 最新一条；已经赞过就说一声、不会重复） */
-  | { kind: "moment.like"; momentId?: string }
+  | { kind: "moment.like"; momentId?: string; allowSelf?: boolean }
   | { kind: "letter.write"; title?: string; body: string }
   | { kind: "date.add"; title: string; at: string; yearly?: boolean; note?: string }
   | { kind: "todo.add"; text: string }
   | { kind: "diary.add"; body: string }
   /** 改 / 删日记（2026-10 配套：以前只能"删最近一条"，不能按条改删） */
-  | { kind: "diary.update"; query: string; body: string }
+  | { kind: "diary.update"; id?: string; query: string; body: string }
   /**
    * 读回自己写过的东西（2026-10 用户 m07934 第 7 条）。
    *
    * 他以前只有写入和删除，没有"看"—— 于是改一篇日记只能凭记忆猜 `query` 里该填什么片段，
    * 思考链里原话："没有读日记的工具……只有 diary.add/update/remove/deleteLast"。
    */
-  | { kind: "diary.read"; limit?: number; query?: string }
-  | { kind: "moment.read"; limit?: number; query?: string }
-  | { kind: "letter.read"; query?: string }
+  | { kind: "diary.read"; id?: string; query?: string; from?: string; to?: string; limit?: number }
+  | { kind: "moment.read"; id?: string; query?: string; from?: string; to?: string; limit?: number }
+  | { kind: "letter.read"; id?: string; query?: string; from?: string; to?: string; limit?: number }
   /**
    * 锁住某一句：之后改/删碰到它会直接被拒（同上第 7 条）。
    * 只在"用户明确要求别改这段"时调用 —— 锁是保护，不是摆设。
    */
-  | { kind: "diary.remove"; query: string }
+  | { kind: "diary.remove"; id?: string; query: string }
   /** 改一封信（标题/正文）；删信用 `letter.remove` */
-  | { kind: "letter.update"; query: string; title?: string; body?: string }
+  | { kind: "letter.update"; id?: string; query: string; title?: string; body?: string }
   | { kind: "chat.new" }
   /**
    * ——— 改与删 ———
@@ -1373,10 +1384,10 @@ export type FeatureId =
   | { kind: "reminder.remove"; query: string }
   | { kind: "reminder.done"; query: string }
   | { kind: "todo.done"; query: string }
-  | { kind: "todo.remove"; query: string }
-  | { kind: "date.remove"; query: string }
-  | { kind: "moment.remove"; query?: string }
-  | { kind: "letter.remove"; query?: string }
+  | { kind: "todo.remove"; id?: string; query: string }
+  | { kind: "date.remove"; id?: string; query: string }
+  | { kind: "moment.remove"; id?: string; query?: string }
+  | { kind: "letter.remove"; id?: string; query?: string }
   /**
    * **调用一个外部 MCP 工具**（这是让 MCP "真能用"的那一环）。
    *
@@ -1489,7 +1500,10 @@ export type ActivityEntry = {
 };
 
 /** 等待用户批准的动议。 */
+export type ActionOrigin = { conversationId: string; replyId: string };
+
 export type PendingAction = {
+  origin?: ActionOrigin;
   id: string;
   action: AppAction;
   title: string;

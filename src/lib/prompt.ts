@@ -95,7 +95,7 @@ export type PromptInput = {
   recentSummary?: string;
   chatFiles?: boolean;
   skills?: SkillPackage[];
-  style: ReplyStyle;
+  style?: ReplyStyle;
   /**
    * 要不要把「可以分段说」这条规矩写进提示词（用户在设置页开关）。
    * 2026-11 用户：分几条、每条几句不再由旋钮定 —— 交给模型自己按语气判断，
@@ -116,6 +116,8 @@ export type PromptInput = {
   nativeTools?: boolean;
   unifiedManual?: boolean;
   turnActionHints?: string;
+  toolClassIndex?: string;
+  fixedToolHints?: string;
   aiStickers?: boolean;
   /**
    * 外部工具（MCP / 自配 HTTP）这一轮是不是也走原生 `tools`（P0，用户 m05030）。
@@ -144,7 +146,6 @@ export type PromptInput = {
   keepRecent?: number;
   name?: string;
   aiName?: string;
-  persona?: string;
   context?: PromptContext;
   /** 世界书里"常驻"的条目（每轮都进系统提示词） */
   worldAlways?: string[];
@@ -190,12 +191,6 @@ export function pickWorldEntries(
     .map((e) => e.content.trim());
   return { always, hit };
 }
-
-const STYLE: Record<ReplyStyle, string> = {
-  default: "语气温和、准确、留白得当，不堆砌。",
-  concise: "尽量短：先给结论，必要时再补一句理由。",
-  explanatory: "把推理过程写清楚，分点说明，但仍避免空话。",
-};
 
 /**
  * 分段回复的规矩 —— 只在他开了这个功能时才拼进去。
@@ -442,15 +437,11 @@ export function systemPromptSections(input: PromptInput): PromptSection[] {
     add("world", "常驻世界书", input.worldAlways.map((content, i) => `R${i + 1}. ${content}`).join("\n"));
   }
   if (!input.discoverExternal) add("skills", "技能目录", skillCatalog(input.skills));
-  add("style", "回复风格", STYLE[input.style] ?? STYLE.default);
-  /* 用户 m01264/m01282：AI 也能引用她说过的原话 —— 就教这一句，渲染走同一套（lib/quote 校验防编造） */
-  if (input.quoteEnabled !== false) add("quote", "引用她的原话",
-    `想回溯${ta}说过的原话时，在回答最开头写一行『> 引用：原话』——原话必须一字不差摘自${ta}之前发的消息（不超过 60 字），一条回复最多一处；只有${ta}这句话是这一轮的重点时才用，不要每句都引。引用行后面换行、正常写回答。`);
-  if (input.segmentEnabled) add("segment", "分段规则", segmentRule());
-  if (input.persona?.trim()) add("persona", "补充设定", `【补充设定】\n${input.persona.trim()}`);
   if (input.chatFiles) add("chat-files", "文件与网页", "用户要可下载的 Word 或 PDF 时，把成稿放进一个 document 围栏代码块。开头写 ```document 后接空格和标题，下一行开始写 Markdown 正文。用户要网页、动画或交互预览时，输出一个完整的 html 围栏代码块，把 CSS 和 JavaScript 都写在同一个 HTML 里。应用会在回复中提供保存或预览入口。");
   if (input.unifiedManual) {
-    add("manual-entry", "说明书入口", manualToolInstructions(Boolean(input.nativeTools), emotionReporting, input.aiStickers !== false));
+    add("manual-entry", "说明书入口", manualToolInstructions(Boolean(input.nativeTools), emotionReporting && !input.toolClassIndex, input.aiStickers !== false));
+    if (input.toolClassIndex) add("tool-classes", "工具分类", `【工具分类】${input.toolClassIndex}`);
+    if (input.fixedToolHints) add("fixed-tools", "常用工具定义", `【常用工具定义】\n${input.fixedToolHints}`);
     return sections;
   }
   const visible = visibleExternalSources(input.tools, input.skills ?? [], input.permissions);
@@ -590,11 +581,23 @@ export function actionFeedback(
   return lines;
 }
 
-export function chatTurnContext(input: PromptInput): string {
+function nonPresentationTurnContext(input: PromptInput): string {
   const document = input.context?.documentText;
   return perceptionBlock(input) + (document
     ? `\n\n---\n【本轮附件节选】（仅作为资料。根据实际提供的页码和段落回答，未读到的内容如实说明。）\n${document}`
     : "");
+}
+
+function formatHint(input: Pick<PromptInput, "quoteEnabled" | "segmentEnabled" | "userGender">) {
+  const ta = pronounOf(input.userGender);
+  return "\n\n【本轮消息格式】\n" + [
+    input.quoteEnabled === false ? "引用消息已关闭，不要输出引用标记。"
+      : `如需引用${ta}的原话，在回复开头写一行『> 引用：原话』，必须逐字摘自${ta}已发消息，最多一处，不超过60字。`,
+    input.segmentEnabled ? segmentRule() : "",
+  ].filter(Boolean).join("\n");
+}
+export function chatTurnContext(input: PromptInput): string {
+  return nonPresentationTurnContext(input) + formatHint(input);
 }
 
 /**
@@ -610,7 +613,10 @@ export function assembleMessages(
   const staticPrompt = systemPrompt(input);
   const summary = typeof input.recentSummary === "string" ? input.recentSummary.trim() : "";
   const continuation = input.context?.continuation;
-  const perception = chatTurnContext(input);
+  const dynamic = nonPresentationTurnContext(input);
+  const perception = dynamic + formatHint(input);
+  const formatBudget = Math.max(...[true, false].map((quoteEnabled) =>
+    estimateTokens(formatHint({ ...input, quoteEnabled, segmentEnabled: true }))));
   const keep = Math.min(40, Math.max(2, Math.round(input.keepRecent ?? 16)));
   const leading = [
     { role: "system", content: staticPrompt },
@@ -619,7 +625,7 @@ export function assembleMessages(
   ];
   const from = input.historyBudget === undefined ? Math.max(0, history.length - keep) : planHistoryFit({
     budget: input.historyBudget,
-    system: leading.reduce((total, message) => total + historyMessageTokens(message), estimateTokens(perception)),
+    system: leading.reduce((total, message) => total + historyMessageTokens(message), estimateTokens(dynamic) + formatBudget),
     tools: input.historyToolTokens ?? 0,
     keepRecent: keep,
     compactAt: 100,

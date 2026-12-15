@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getModel } from "@/lib/models";
+import { DEFAULT_CHAT_OUTPUT_TOKENS } from "@/lib/models";
 import { useApp } from "@/lib/store";
 import {
   normalizeUpstreamAddress,
@@ -46,7 +46,6 @@ function timingNote(sample: RelaySample) {
 
 export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
   const settings = useApp((state) => state.settings);
-  const chatMode = useApp((state) => state.model);
   const [base, setBase] = useState(settings.customBaseUrl);
   const [key, setKey] = useState(settings.customApiKey);
   const [model, setModel] = useState(settings.upstreamModel);
@@ -104,21 +103,7 @@ export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
     const controller = new AbortController();
     running.current = controller;
     const selectedModel = model.trim();
-    const preset = getModel(chatMode);
-    const maxTokens =
-      settings.maxTokens && settings.maxTokens > 0 ? settings.maxTokens : preset.maxTokens;
-    const sameUpstream =
-      directoryAddress === upstreamAddressId(settings.customBaseUrl) &&
-      selectedModel === settings.upstreamModel.trim() &&
-      key.trim() === settings.customApiKey.trim();
-    const target = {
-      base: address,
-      key,
-      model: selectedModel,
-      maxTokens,
-      effort: sameUpstream && settings.effortProbeOk === true ? preset.wire : undefined,
-      signal: controller.signal,
-    };
+    const target = { base: address, key, model: selectedModel, maxTokens: DEFAULT_CHAT_OUTPUT_TOKENS, signal: controller.signal };
     setBusy(true);
     setEdit(false);
     setSamples([]);

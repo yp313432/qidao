@@ -354,9 +354,7 @@ export function buildAwarenessItems(): AwarenessItem[] {
     out.push({
       id: "read_settings",
       title: "当前设置",
-      text: `主题 ${s.theme} · 模型 ${model} · 字体 ${s.font} · 回复风格 ${s.replyStyle} · 思考链${
-        s.showThinking ? "显示" : "不显示"
-      }`,
+      text: `主题 ${s.theme} · 模型 ${model} · 字体 ${s.font}`,
     });
   }
 

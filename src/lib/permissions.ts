@@ -176,6 +176,8 @@ export const PERMISSIONS: PermissionDef[] = [
   { id: "media_volume", title: "调音量", hint: "音量大小", risk: "L1", status: "ready", group: "media" },
   { id: "media_seek", title: "跳到某个时间点", hint: "「从 1:20 开始放」", risk: "L1", status: "ready", group: "media" },
   { id: "media_search", title: "搜索 / 筛选音乐", hint: "在他的能力范围内找歌", risk: "L1", status: "ready", group: "media" },
+  { id: "voice_send", title: "发送语音条", hint: "在这段对话发可回放的语音附件", risk: "L2", status: "ready", group: "media" },
+  { id: "call_start", title: "发起应用内来电", hint: "你点接听后才打开语音通话", risk: "L2", status: "ready", group: "media" },
   { id: "tts", title: "朗读文本", hint: "用系统语音念给你听", risk: "L1", status: "ready", group: "media" },
   { id: "ambience", title: "播放氛围音", hint: "白噪音、垫音那类", risk: "L1", status: "ready", group: "media" },
   { id: "media_import", title: "导入音乐到库里", hint: "从 http(s) 直链下载一首歌", risk: "L2", status: "ready", group: "media" },

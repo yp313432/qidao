@@ -1,3 +1,4 @@
+import { chatToolCategory, DAILY_FIXED_KINDS, DAILY_TOOL_CATEGORIES, RETIRED_CHAT_TOOLS } from "./tool-directory.ts";
 import { ACTION_GROUP_OF, ACTION_SCHEMA, actionParameters, actionToolName, actionTools, type ActionDef, type ActionTool } from "./action-schema.ts";
 import { ACTION_PERMISSION } from "./action-meta.ts";
 import { manualSections, type PromptSection } from "./manual.ts";
@@ -104,6 +105,41 @@ export function chooseTurnActionTools(text: string, settings: ManualSettings): A
   return kinds.map((kind) => actionSpecByKind.get(kind)!);
 }
 
+const dailyToolNotes: Partial<Record<AppAction["kind"], string>> = {
+  "sticker.send": "必须按现有分组名精确匹配。分组为空时不换成别组；不指定才全库随机。",
+  "sticker.groups": "返回此刻的实际分组名。不要沿用上一次的旧目录猜名称。",
+  "media.speak": "用当前设备扬声器朗读，不生成附件，不等于发语音条。",
+  "voice.sendMessage": "生成本对话可点击回放的语音附件，不用扬声器冒充。",
+  "call.start": "请求弹出应用内来电；点击接听前不打开麦克风。",
+  "navigate": "只在用户希望打开页面时用；先查页面地图，不猜路径。",
+  "media.playTrack": "在本地音乐库找歌，不打开外链播放器，不把相似歌当准确匹配。",
+  "todo.add": "只记录一件明确待办；写待办不等于设提醒或闹钟。",
+  "todo.done": "先用待办与提醒查准确 ID，再把指定的一条标为完成。",
+  "reminder.add": "区分只提醒和响铃。不要声称已设手机系统闹钟，除非回执明确确认。",
+  "cron.add": "在用户明确要定时执行或主动说话时使用；一次性时间和每日时间二选一。",
+  "schedule.read": "先查准确 ID、日期、时间和状态，再改单条，避免凭标题猜。",
+  "memory.add": "只记明确偏好、事实、约定；不把推测或闲聊当事实。",
+  "diary.add": "写入自己的日记，不在普通聊天里声称已经写好却没执行。",
+  "letter.write": "写一封应用内的信，不发邮件；标题可留空。",
+  "moment.post": "发应用内动态，不是替用户发到外部平台。",
+  "date.read": "查纪念日日期与每年是否重复。查询不会自动设闹钟。",
+  "web.search": "查询外部资料，结论应有来源；不要把搜索摘要冒充原文。",
+  "web.fetch": "用于打开具体网页查内容，与搜索不是同一个动作。",
+};
+export function fixedDailyActionTools(settings: ManualSettings): ActionTool[] {
+  return DAILY_FIXED_KINDS.flatMap((kind) => {
+    const action = kind as AppAction["kind"];
+    const schema = actionSpecByKind.get(action);
+    if (!schema || !actionVisible(action, settings)) return [];
+    const note = dailyToolNotes[action];
+    return [note ? { ...schema, function: { ...schema.function, description: `${schema.function.description} ${note}` } } : schema];
+  });
+}
+export function visibleHandbookSections(story = false): PromptSection[] {
+  return handbookSections(story).filter((entry) => entry.id === "map").concat({
+    id: "directory", title: "工具目录", text: story ? "本分支剧情、剧本文件、剧本说明" : DAILY_TOOL_CATEGORIES.join("、"),
+  });
+}
 export function textTurnActionHints(tools: readonly ActionTool[]): string {
   return tools.map(({ function: action }) =>
     `${action.description} ${JSON.stringify(action.parameters)}`).join("\n");
@@ -113,10 +149,10 @@ export function manualCatalog(settings: ManualSettings, tools: readonly PromptTo
   const sources = visibleExternalSources(tools, skills, settings.permissions);
   const builtins = ACTION_SCHEMA.flatMap((action: ActionDef): DiscoveredTool<{ kind: string }>[] => {
     const { kind, title, summary, detail } = action;
-    if (kind === "tool.search" || !actionVisible(kind, settings) ||
+    if (RETIRED_CHAT_TOOLS.has(kind) || kind === "tool.search" || !actionVisible(kind, settings) ||
         (kind === "http.call" && !sources.tools.some((source) => source.kind === "http")) ||
         (kind === "tool.call" && !sources.skills.length && !sources.tools.some((source) => source.kind === "mcp"))) return [];
-    return [{ id: kind, source: action.group, name: kind, title, description: detail ?? "", searchText: summary,
+    return [{ id: kind, source: chatToolCategory(kind), name: kind, title, description: detail ?? "", searchText: summary,
       aliases: lookupAliases[kind], parameters: actionParameters(action, true), call: { kind } }];
   });
   return [...builtins, ...externalToolCatalog(sources.tools, sources.skills)];
@@ -126,19 +162,20 @@ function browseHandbook(catalog: readonly DiscoveredTool<{ kind: string }>[], re
   if (request.schemaPath !== undefined) return;
   const query = normalizeToolQuery(request.query).replace(/[。！？?]+$/, "");
   const directory = /^(?:工具目录|目录|list)(?: (.+))?$/.exec(query);
+  const directCategory = DAILY_TOOL_CATEGORIES.find((category) => normalizeToolQuery(category) === query);
   const namespaced = /^[a-z][a-z0-9_]*\.?$/.test(query)
     ? catalog.filter((entry) => entry.id === entry.call.kind && entry.id.toLowerCase().startsWith(`${query.replace(/\.$/, "")}.`)) : [];
-  if (!directory && !namespaced.length) return;
+  if (!directory && !directCategory && !namespaced.length) return;
   const offset = Math.max(0, Math.floor(Number.isFinite(request.offset) ? request.offset! : 0));
-  const limit = Math.max(1, Math.min(20, Math.floor(Number.isFinite(request.limit) ? request.limit! : 16)));
-  const group = directory?.[1];
+  const limit = Math.max(1, Math.min(6, Math.floor(Number.isFinite(request.limit) ? request.limit! : 6)));
+  const group = directory?.[1] ?? (directCategory && normalizeToolQuery(directCategory));
   if (group || namespaced.length) {
     const matches = group ? catalog.filter((entry) => normalizeToolQuery(entry.source) === group) : namespaced;
-    const tools = matches.slice(offset, offset + limit).map(({ id, source, name, title, description, call }) =>
-      ({ id, source, name, title, description: description || undefined, call, detailsAvailable: true }));
+    const tools = matches.slice(offset, offset + limit).map(({ id, source, name, title, description, call, parameters }) =>
+      ({ id, source, name, title, description: description || undefined, call, parameters }));
     return JSON.stringify({ ok: true, matches: matches.length, tools,
       nextOffset: offset + tools.length < matches.length ? offset + tools.length : undefined,
-      hint: matches.length ? "用工具的完整 id 查具体参数。" : "这个分类没有可用工具。查「目录」可看分类。" });
+      hint: matches.length ? "可按这里的 call 和 parameters 直接调用。" : "这个分类没有可用工具。查「目录」可看分类。" });
   }
   const counts = new Map<string, number>();
   for (const entry of catalog) counts.set(entry.source, (counts.get(entry.source) ?? 0) + 1);

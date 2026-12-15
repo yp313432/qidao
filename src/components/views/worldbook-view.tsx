@@ -6,7 +6,7 @@ import { PromptDialog } from "@/components/shared/prompt-dialog";
 import { KButton, KEmpty, KFold, KOpt, KOpts, KSwitch } from "@/components/ui-kit";
 import { manualSections } from "@/lib/manual";
 import { promptToolsFor } from "@/lib/prompt";
-import { handbookSections, manualCatalog, readHandbook } from "@/lib/tool-manual";
+import { visibleHandbookSections, manualCatalog, readHandbook } from "@/lib/tool-manual";
 import { useApp } from "@/lib/store";
 import type { WorldEntry } from "@/lib/types";
 import { useActivity } from "@/lib/use-activity";
@@ -283,7 +283,7 @@ export function Handbook({ story = false }: { story?: boolean }) {
             </KFold>;
           })
           : <p className="k-hint">没找到对应条目，可以试试更短的功能名。</p>
-      ) : handbookSections(story).map((section) => (
+      ) : visibleHandbookSections(story).map((section) => (
         <KFold key={section.id} title={section.title}>
           <pre className="k-long">{section.text}</pre>
         </KFold>

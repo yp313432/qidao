@@ -64,7 +64,7 @@ export function ActionGate() {
     const permission = current.permission;
     if (mode === "allow") {
       void (async () => {
-        const r = await runGuarded(() => runAction(action, { navigate: go }));
+        const r = await runGuarded(() => runAction(action, { navigate: go, origin: current.origin }));
         /** 失败/超时那两句自己就是完整的人话，**不加**"按你的授权直接执行"这个前缀（会自相矛盾） */
         const msg = r.ok
           ? permission
@@ -98,7 +98,7 @@ export function ActionGate() {
   async function approve(remember: boolean) {
     if (!current) return;
     const id = current.id;
-    const r = await runGuarded(() => runAction(current.action, { navigate: go }));
+    const r = await runGuarded(() => runAction(current.action, { navigate: go, origin: current.origin }));
     useApp.getState().resolveAction(id, true, remember, r.message);
   }
 

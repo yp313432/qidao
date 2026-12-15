@@ -1,3 +1,4 @@
+import { dailyRolloverView, rolloverSummaryIndices } from "./chat-rollover.ts";
 import { historyMessageTokens } from "./history-fit.ts";
 import {
   historyForApi,
@@ -69,9 +70,8 @@ export async function summarizeBatch(opts: {
   const messages: ApiMessage[] = [{ role: "system", content: system }, { role: "user", content: opts.prompt }];
   const req: ChatRequest = {
     model: "haiku", messages, assembled: messages, assembledMessages: messages,
-    name: plot?.userName ?? settings.displayName, style: settings.replyStyle, tools: [], actionTools: undefined,
+    name: plot?.userName ?? settings.displayName, tools: [], actionTools: undefined,
     ...chatRequestUpstream(settings),
-    effortOn: settings.effortProbeOk === true,
     maxTokens: 4096,
   };
   const replyId = opts.replyId || uid("summaryrun");
@@ -138,11 +138,12 @@ async function runAndStore(
   const sourceTokens = batch.reduce((n, m) => n + estimateTokens(m.content), 0);
   const state = useApp.getState();
   const active = state.conversations.find((conversation) => conversation.id === conversationId);
+  const source = active ? dailyRolloverView(active, state.conversations) : undefined;
   const participants = storySummaryIdentity(state, active);
   const mood = active?.storyId ? undefined : state.emotionEvents[0];
   const recent = active?.messages.filter((message) => message.content.trim()).slice(-4)
     .map((message) => `${summarySpeaker(message.role, participants)}：${message.content.trim().slice(0, 240)}`).join("\n");
-  const output = await summarizeBatch({ conversationId, replyId, prompt: buildSummaryPrompt(batch, undefined, {
+  const output = await summarizeBatch({ conversationId, replyId, prompt: buildSummaryPrompt(batch, active?.rollover ? source?.summary : undefined, {
     now: new Date().toLocaleString("zh-CN", { hour12: false }),
     mood: mood ? `${mood.primaryEmotion}（${new Date(mood.at).toLocaleString("zh-CN", { hour12: false })}记录）` : undefined,
     recent, participants,
@@ -152,18 +153,23 @@ async function runAndStore(
   if (!parsed) return null;
   const { text, blocks } = parsed;
   const title = parsed.title?.match(/\p{Script=Han}{2,9}/u)?.[0] ?? "随手记";
-  const conv = useApp.getState().conversations.find((c) => c.id === conversationId);
-  if (!active || !conv || conv.incognito || conv.summary !== previous || upToIndex > conv.messages.length) return null;
-  const fromIndex = previous?.upToIndex ?? 0;
-  if (active.messages.slice(fromIndex, upToIndex).some((message, i) => conv.messages[fromIndex + i] !== message)) return null;
+  const latest = useApp.getState();
+  const conv = latest.conversations.find((c) => c.id === conversationId);
+  if (!active || !source || !conv || conv.incognito || conv.summary !== previous) return null;
+  const check = dailyRolloverView(conv, latest.conversations);
+  const from = source.summary?.upToIndex ?? 0;
+  if (upToIndex > check.messages.length ||
+      source.messages.slice(from, upToIndex).some((message, i) => check.messages[from + i] !== message)) return null;
+  const boundary = rolloverSummaryIndices(conv, source.carried, upToIndex);
   useApp.getState().patchSummary(conversationId, {
-    fromIndex,
+    fromIndex: previous?.upToIndex ?? 0,
+    rolloverCovered: boundary.rolloverCovered,
     title,
     text,
     blocks,
     /* 仅记录总结次数，不再机械压缩旧内容比例。 */
     passes: (previous?.passes ?? 0) + 1,
-    upToIndex,
+    upToIndex: boundary.upToIndex,
     covered: coveredAdd,
     tokens: estimateTokens(text),
     sourceTokens,
@@ -185,9 +191,10 @@ export async function maybeSummarize(opts: {
   const settings = chatModeSettings(state.settings, Boolean(conv.storyId));
   if (settings.autoCompact === false) return;
   const budget = settings.contextBudget || DEFAULT_CHAT_BUDGET;
+  const view = dailyRolloverView(conv, state.conversations);
   const plan = planSummary({
-    messages: conv.messages.map((message, index) => {
-      if (index < watermark(conv) || message.requestError) return { role: message.role, content: "" };
+    messages: view.messages.map((message, index) => {
+      if (index < (view.summary?.upToIndex ?? 0) || message.requestError) return { role: message.role, content: "" };
       const [wireMessage] = historyForApi([message], { deferFit: true });
       const content = wireMessage?.content;
       return {
@@ -197,7 +204,7 @@ export async function maybeSummarize(opts: {
         historyTokens: wireMessage ? historyMessageTokens(wireMessage) : undefined,
       };
     }),
-    summary: conv.summary,
+    summary: view.summary,
     historyRoom: Math.max(1, budget - opts.systemTokens - opts.toolTokens),
     keepRecent: Math.max(2, settings.keepRecent ?? 16),
     earlyTokens: settings.summaryEarlyTokens,
@@ -211,11 +218,12 @@ export async function summarizeNow(conversationId: string, reportFailure = false
   const st = useApp.getState();
   const conv = st.conversations.find((c) => c.id === conversationId);
   if (!conv || conv.incognito) return null;
-  const lastMessage = conv.messages.at(-1);
+  const view = dailyRolloverView(conv, st.conversations);
+  const lastMessage = view.messages.at(-1);
   const batchEnd = lastMessage?.role === "assistant" && !storyMessageText(lastMessage).trim()
-    ? conv.messages.length - 1
-    : conv.messages.length;
-  const batchSrc = sliceMessages(conv, batchEnd).filter((m) => !m.requestError && storyMessageText(m).trim());
+    ? view.messages.length - 1
+    : view.messages.length;
+  const batchSrc = view.messages.slice(view.summary?.upToIndex ?? 0, batchEnd).filter((m) => !m.requestError && storyMessageText(m).trim());
   if (batchSrc.length === 0) return null;
 
   /**
@@ -242,7 +250,7 @@ export async function summarizeNow(conversationId: string, reportFailure = false
   const last = src[src.length - 1];
   let upTo = batchEnd;
   if (last) {
-    const idx = conv.messages.lastIndexOf(last);
+    const idx = view.messages.lastIndexOf(last);
     if (idx >= 0) upTo = idx + 1;
   }
   const saved = await saveSummaryBatch(conversationId, batch, conv.summary, upTo, src.length);

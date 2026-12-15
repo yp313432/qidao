@@ -1,3 +1,4 @@
+import { IncomingToolCall } from "@/components/shared/chat-tool-delivery";
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { WORLD_TICK_MS, tickWorld } from "@/lib/world-clock";
 import { startAwakeLoop } from "@/lib/awake";
@@ -280,6 +281,7 @@ export function AppShell() {
       <AlarmOverlay />
       {/* AI 请求的任何操作都要从这里过一道（询问 / 允许 / 拒绝） */}
       <ActionGate />
+      <IncomingToolCall />
       {/* App 里 OAuth 授权完的深链回跳（qidao://oauth/callback）由它接收 */}
       <McpOAuthListener />
       {/*

@@ -7,11 +7,11 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
-  ChevronRight,
   Mic,
   Paperclip,
   Plus,
   Search,
+  Send,
   Smile,
   Square,
   X,
@@ -19,7 +19,7 @@ import {
 import { FileButton } from "@/components/shared/file-button";
 import { attachmentStatus, filesToAttachments, stickerFromFile } from "@/lib/attachments";
 import { stripWhiteBackground } from "@/lib/white-removal";
-import { getModel, isOwnApi, MODELS, QUOTA_LIMIT } from "@/lib/models";
+import { isOwnApi, QUOTA_LIMIT } from "@/lib/models";
 import { chatGptPlanCatalogPatch, chatModelSelection, getChatGptPlan } from "@/lib/chatgpt-plan";
 import { CHAT_STYLE_DEFAULTS, chatStyleValue, supportsChatRefraction } from "@/lib/chat-style";
 import { DEFAULT_STICKER_GROUP, guessGroupFromName, stickerGroupList, type Sticker } from "@/lib/stickers";
@@ -38,6 +38,9 @@ type Props = {
   disabled?: boolean;
   streaming?: boolean;
   queuedCount?: number;
+  manualBatch?: boolean;
+  stagedCount?: number;
+  onSendBatch?: () => void;
   onStop?: () => void;
   storyId?: string;
   storyWindowId?: string;
@@ -74,7 +77,7 @@ function StickerGrid({ stickers, renderSticker, children }: {
   );
 }
 
-export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop, editingText, onCancelEdit, storyId, storyWindowId, roleName }: Props) {
+export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualBatch, stagedCount = 0, onSendBatch, onStop, editingText, onCancelEdit, storyId, storyWindowId, roleName }: Props) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const [hasText, setHasText] = useState(false);
   const draftKey = storyWindowId ? `composer:window:${storyWindowId}` : storyId ? `composer:story:${storyId}` : "composer";
@@ -127,14 +130,11 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
     };
   }, [draftKey, replaceText, saveDraft]);
 
-  const [modelOpen, setModelOpen] = useState(false);
   /** 第二层：具体模型列表（第一层点「模型」才展开） */
   const [modelPickOpen, setModelPickOpen] = useState(false);
   useBodyScrollLock(modelPickOpen);
   /** 模型弹层里的搜索词（模型多的时候按名字过滤，不用在长列表里翻） */
   const [modelPickQuery, setModelPickQuery] = useState("");
-  /** 第二层：三档推理力度（第一层点「推理等级」才展开） */
-  const [reasonOpen, setReasonOpen] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
   const [stickerOpen, setStickerOpen] = useState(false);
   const [pending, setPending] = useState<Attachment[]>([]);
@@ -153,7 +153,6 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
   const [recErr, setRecErr] = useState("");
   const mountedRef = useRef(false);
   const navigate = useNavigate();
-  const model = useApp((s) => s.model);
   const settings = useApp((s) => s.settings);
   const selection = chatModelSelection(settings);
   const hasPlanCatalog = Boolean(settings.chatGptPlanModels?.length);
@@ -162,7 +161,6 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
   /** 液态弹层（模型选择）：白膜 + 磨砂，见 glass.css 第 12 条 */
   const liquid = materialOf(settings) === "liquid";
   const patch = useApp((s) => s.patchSettings);
-  const setModel = useApp((s) => s.setModel);
   const aiName = useApp((s) => resolveAiName(s.settings.aiName));
   const customStickers = useApp((s) => s.stickerLib);
   const stickerGroups = useApp((s) => s.stickerGroups);
@@ -428,9 +426,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
   const cardRef = useRef<HTMLDivElement>(null);
   const closeAll = useCallback(() => {
     setPlusOpen(false);
-    setModelOpen(false);
     setModelPickOpen(false);
-    setReasonOpen(false);
     setStickerOpen(false);
   }, []);
   /**
@@ -438,7 +434,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
    * 而是 portal 到 body 的居中模态（遮罩自己负责"点外面关闭"）。
    * 若还把它算进来，点弹层里任何一行都会被当成"点了对话框外面"而先关掉列表。
    */
-  useDismissOutside(cardRef, closeAll, plusOpen || modelOpen || reasonOpen || stickerOpen);
+  useDismissOutside(cardRef, closeAll, plusOpen || stickerOpen);
 
   /*
     键盘一弹起来也收浮层（用户 m04469 第 2 条）。
@@ -1005,7 +1001,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
             ) : (
               <p className="flex items-center justify-between px-1 pt-1 text-[10px] text-subtle">
                 <span>导进来的图会按文件名自动分组</span>
-                <span>点一下直接发 · 长按管理</span>
+                <span>{manualBatch ? "点一下先攒着 · 长按管理" : "点一下直接发 · 长按管理"}</span>
               </p>
             )}
           </div>
@@ -1034,6 +1030,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
           </div>
         )}
 
+        <div className="relative">
         <textarea
           ref={ta}
           /* 用户 m04807 / m04808："就是把输入框拉长，就是让它的长度变长一些，高度还是保持不变，
@@ -1045,7 +1042,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
           enterKeyHint="enter"
           disabled={disabled}
           /*
-            一碰输入框就把上面那些浮层（＋附件面板 / 模型与推理等级卡 / 表情包）收掉。
+            一碰输入框就把上面那些浮层（＋附件面板 / 选择模型卡 / 表情包）收掉。
             用户 m04469 第 2 条："我点开加号选图片，然后又点对话框要打字，
             但这个卡片只能点一下空白处才消失" —— 点输入框的意图是打字，
             浮层留在原地只会把输入框顶出可视区。
@@ -1079,9 +1076,21 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
             }
           }}
           placeholder={roleName ? `对${roleName}说…` : `和${aiName}聊聊…`}
-          className="min-h-9 w-full resize-none bg-transparent px-3 py-2 text-[16px] text-fg outline-none placeholder:text-subtle"
+          className={cn("min-h-9 w-full resize-none bg-transparent px-3 py-2 text-[16px] text-fg outline-none placeholder:text-subtle",
+            stagedCount > 0 && "pe-14")}
         />
-        {queuedCount > 0 && <p className="px-3 text-[11px] text-subtle" role="status">已收下 {queuedCount} 条，合并后自动处理</p>}
+        {stagedCount > 0 && editingText == null && (
+          <button type="button" aria-label={`一起发送 ${stagedCount} 条`} title="一起发送"
+            disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={onSendBatch}
+            className="k-chat-ctl absolute end-1 top-0 flex size-10 items-center justify-center rounded-full text-accent disabled:opacity-50">
+            <Send className="size-4" aria-hidden="true" />
+            <span aria-hidden="true" className="absolute -top-1 end-0 min-w-4 rounded-full bg-ink px-1 text-center text-[9px] leading-4 text-ink-fg">
+              {stagedCount}
+            </span>
+          </button>
+        )}
+        </div>
+        {queuedCount > 0 && <p className="sr-only" role="status">{queuedCount} 批已提交，等当前回复结束后处理</p>}
         <div className="flex items-center gap-1.5 px-1 pb-1">
           <div className="relative">
             <button
@@ -1089,7 +1098,6 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
               aria-label="添加"
               onClick={() => {
                 setPlusOpen((v) => !v);
-                setModelOpen(false);
                 setStickerOpen(false);
               }}
               className="k-add-action k-add-action--composer"
@@ -1129,26 +1137,14 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
             )}
           </div>
           <div className="relative min-w-0 flex-1">
-            {/*
-              用户 m07473（原话）：
-                "对话框高度长度都不变，里面有四个组件，一个加号，一个模型，
-                 强度和他合并，还有一个表情包按键和一个语音，所有的位置都不变"
-
-              所以这里**只占一格**：原来"模型"和"推理"两颗胶囊合成一颗，
-              分成上下两行（上行模型名、下行推理档），空出来的那一格给表情键。
-              点这颗胶囊才弹出第一层菜单（模型 / 推理等级），再点才是具体选项。
-
-              ⚠️ 别把它拆回两颗、也别挪到输入框上方 —— 位置必须还是原来那格。
-            */}
             <button
               type="button"
               onClick={() => {
-                setModelOpen((v) => !v);
-                setReasonOpen(false);
+                setModelPickOpen(true);
                 setPlusOpen(false);
                 setStickerOpen(false);
               }}
-              aria-label={selection.plan ? "ChatGPT 计划模型" : "模型与推理等级"}
+              aria-label={selection.plan ? "ChatGPT 计划模型" : "选择模型"}
               className="k-chat-ctl flex h-8 w-full flex-col items-start justify-center gap-px rounded-2xl px-2.5 text-left"
             >
               <span className="flex w-full items-center gap-1">
@@ -1158,51 +1154,10 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
                 <ChevronDown className="ml-auto size-3 shrink-0 text-muted" />
               </span>
               <span className="truncate text-[9px] leading-none text-muted">
-                {selection.plan ? "ChatGPT 计划" : `推理 · ${getModel(model).label}`}
+                {selection.plan ? "ChatGPT 计划" : "自定义上游"}
               </span>
             </button>
 
-            {/*
-              第一层（用户 m07473 的"三级弹层"）：只列两件事 ——
-              模型 / 推理等级，各自右侧一个 ›。点哪一项才展开第二层。
-            */}
-            {modelOpen && (
-              <div
-                className={cn(
-                  "glass-menu absolute bottom-13 left-0 z-20 w-full overflow-hidden rounded-2xl border border-line py-1",
-                  solidPaper && "paper-card",
-                )}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setModelOpen(false);
-                    setModelPickOpen(true);
-                  }}
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left"
-                >
-                  <span className="w-14 shrink-0 text-[12px] text-muted">模型</span>
-                  <span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">
-                    {selection.label || "未选模型"}
-                  </span>
-                  <ChevronRight className="size-3.5 shrink-0 text-muted" />
-                </button>
-                {!selection.plan && <button
-                  type="button"
-                  onClick={() => {
-                    setModelOpen(false);
-                    setReasonOpen(true);
-                  }}
-                  className="flex w-full items-center gap-2 border-t border-line px-3 py-2.5 text-left"
-                >
-                  <span className="w-14 shrink-0 text-[12px] text-muted">推理等级</span>
-                  <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium">
-                    {getModel(model).label}
-                  </span>
-                  <ChevronRight className="size-3.5 shrink-0 text-muted" />
-                </button>}
-              </div>
-            )}
 
             {/*
               第二层：模型列表 —— **从中间弹出的居中模态弹层**（用户："模型很多时列表铺满
@@ -1334,39 +1289,6 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
                 document.body,
               )}
 
-            {/* 第二层：推理等级 */}
-            {reasonOpen && !selection.plan && (
-              <div
-                className={cn(
-                  "glass-menu absolute bottom-13 left-0 z-20 w-full overflow-hidden rounded-2xl border border-line py-1",
-                  solidPaper && "paper-card",
-                )}
-              >
-                {MODELS.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => {
-                      setModel(m.id);
-                      setReasonOpen(false);
-                    }}
-                    className={cn(
-                      "flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left",
-                      m.id === model ? "data-pill" : "text-fg active:bg-chip",
-                    )}
-                  >
-                    <span className="min-w-0">
-                      <span className="block text-[13px] font-medium">{m.label}</span>
-                      <span className="mt-0.5 block text-[11px] text-subtle">{m.subtitle}</span>
-                    </span>
-                    {m.id === model && <Check className="size-3.5 shrink-0" />}
-                  </button>
-                ))}
-                <p className="border-t border-line px-3 py-2 text-[11px] leading-4 text-muted">
-                  决定想多深、以及单次最大输出。跟上面那个模型名是两件事。
-                </p>
-              </div>
-            )}
           </div>
           {/* 第四格左边这一格：表情（用户 m07473："一个表情包按键"） */}
           <button
@@ -1375,8 +1297,6 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
             onClick={() => {
               setStickerOpen((v) => !v);
               setPlusOpen(false);
-              setModelOpen(false);
-              setReasonOpen(false);
             }}
             data-active={stickerOpen || undefined}
             className="k-chat-ctl flex size-8 shrink-0 items-center justify-center rounded-full text-accent"
@@ -1405,7 +1325,8 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, onStop,
           </button>
           <button
             type="button"
-            aria-label={showStop ? "停止回复" : "发送"}
+            aria-label={showStop ? "停止回复" : manualBatch && editingText == null ? "攒这一句" : "发送"}
+            title={showStop ? "停止回复" : manualBatch && editingText == null ? "攒这一句" : "发送"}
             onMouseDown={(e) => e.preventDefault()}
             disabled={!streaming && (disabled || readingFiles || !hasContent)}
             onClick={() => { if (showStop) onStop?.(); else submit(); }}

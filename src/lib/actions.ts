@@ -1,3 +1,5 @@
+import { queryRecordPreview } from "@/lib/record-query";
+import { RETIRED_CHAT_TOOLS } from "@/lib/tool-directory";
 import { saveToSystemAlarm } from "@/lib/system-alarm";
 import { IS_APP } from "@/lib/platform";
 import { toggleAmbience } from "@/lib/ambience";
@@ -52,7 +54,7 @@ import {
   waterFlower,
 } from "@/lib/garden-flowers";
 import { runWebAction } from "@/lib/web-actions";
-import type { AppAction, FeatureId, McpOAuth, Memory, Moment, ScheduledTask, Settings } from "@/lib/types";
+import type { ActionOrigin, AppAction, FeatureId, McpOAuth, Memory, Moment, ScheduledTask, Settings } from "@/lib/types";
 
 /**
  * 动作执行器 —— 所有 AI 请求的动作最终都在**前端**这里落地。
@@ -67,7 +69,15 @@ import type { AppAction, FeatureId, McpOAuth, Memory, Moment, ScheduledTask, Set
  */
 const MOMENT_AI_COMMENT_LIMIT = 3;
 
-export type ActionContext = { navigate: (path: string) => void; notifyMomentPost?: boolean };
+function parseCalendarDate(raw: string): number | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+  if (!m) return;
+  const year = Number(m[1]), month = Number(m[2]), day = Number(m[3]);
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() === year && date.getMonth() + 1 === month && date.getDate() === day) return +date;
+}
+
+export type ActionContext = { navigate: (path: string) => void; notifyMomentPost?: boolean; origin?: ActionOrigin };
 
 /** 播放器相关动作的公共前置检查。 */
 function player() {
@@ -389,10 +399,9 @@ const stamp = (t: number): string =>
     case "persona.set": {
       const patch: Partial<Settings> = {};
       if (action.name?.trim()) patch.aiName = action.name.trim();
-      if (action.persona !== undefined) patch.persona = action.persona.slice(0, 400);
       if (Object.keys(patch).length === 0) return "没有要改的内容";
       st.patchSettings(patch);
-      return "他自己的设定已更新";
+      return "AI 的名字已更新";
     }
 
     /* ---------------- 花园：他自己下棋 / 他自己钓鱼 ----------------
@@ -586,6 +595,63 @@ const stamp = (t: number): string =>
       if (!r.ok) return `读不出来：${r.reason}`;
       return `开始朗读「${text.slice(0, 12)}」`;
     }
+    case "voice.sendMessage": {
+      const text = str(action.text).trim();
+      if (!text || text.length > 600 || !ctx.origin) return "未执行：语音需来自当前对话，正文最多 600 字。";
+      const { deliverVoiceMessage } = await import("./chat-tool-delivery");
+      return await deliverVoiceMessage(ctx.origin, text) ? "已发送语音条（可在对话播放）。" : "未发送：语音合成失败或原对话已关闭。";
+    }
+    case "docs.generate": {
+      const title = str(action.title).trim();
+      const body = str(action.content).trim();
+      if (!title || !body || body.length > 160000 || !ctx.origin || !["docx", "pdf"].includes(action.format)) return "未生成：请在对话中提供标题、正文和 docx 或 pdf 格式。";
+      const { deliverDocument } = await import("./chat-tool-delivery");
+      const name = await deliverDocument(ctx.origin, title, body, action.format);
+      return name ? `已生成「${name}」并附在本次回复，可点文件保存。` : "未生成附件：原对话已关闭。";
+    }
+    case "call.start": {
+      const { requestInAppCall } = await import("./chat-tool-delivery");
+      return ctx.origin && requestInAppCall(ctx.origin) ? "已发起来电，等待用户接听。"
+        : "未发起来电：当前不在应用前台，或已有通话。";
+    }
+    case "schedule.read": {
+      const q = str(action.query).trim().toLowerCase();
+      const rows = [
+        ...st.todos.map((v) => ({ id: v.id, type: "待办", text: v.text, done: v.done })),
+        ...st.reminders.map((v) => ({ id: v.id, type: v.systemClock ? "系统闹钟" : "提醒", text: v.text, date: v.date, time: v.time, done: v.done })),
+        ...st.tasks.map((v) => ({ id: v.id, type: "定时任务", text: v.prompt, time: v.time, at: v.at, enabled: v.enabled })),
+      ];
+      return JSON.stringify(rows.filter((r) => r.text.toLowerCase().includes(q)).slice(0, 20));
+    }
+    case "date.read": {
+      const q = str(action.query).trim().toLowerCase();
+      return JSON.stringify(st.dates.filter((v) => `${v.title} ${v.note ?? ""}`.toLowerCase().includes(q)).slice(0, 20)
+        .map((v) => ({ id: v.id, title: v.title, at: stamp(v.at), yearly: v.yearly, note: v.note })));
+    }
+    case "date.update": {
+      const hit = st.dates.find((v) => v.id === action.id);
+      if (!hit) return "未修改：先用 date.read 查看准确 ID。";
+      const at = action.at == null ? hit.at : parseCalendarDate(action.at);
+      if (at == null) return "未修改：日期需符合 YYYY-MM-DD，且必须真实存在。";
+      useApp.setState((state) => ({ dates: state.dates.map((v) => v.id !== hit.id ? v : { ...v, at,
+        title: str(action.title).trim() || v.title, yearly: typeof action.yearly === "boolean" ? action.yearly : v.yearly,
+        note: typeof action.note === "string" ? action.note.trim() : v.note }) }));
+      return "已修改重要日子。";
+    }
+    case "todo.update": {
+      const hit = st.todos.find((v) => v.id === action.id);
+      const text = str(action.text).trim();
+      if (!hit || !text) return "未修改：请先查询待办 ID，再给新正文。";
+      useApp.setState((state) => ({ todos: state.todos.map((v) => v.id === hit.id ? { ...v, text } : v) }));
+      return "待办已修改。";
+    }
+    case "moment.update": {
+      const hit = st.moments.find((v) => v.id === action.id && v.by === "ai");
+      const text = str(action.text).trim();
+      if (!hit || !text) return "未修改：只能用准确 ID 修改 AI 自己发的动态。";
+      useApp.setState((state) => ({ moments: state.moments.map((v) => v.id === hit.id ? { ...v, text } : v) }));
+      return "动态已修改。";
+    }
     case "diary.add":
       // 这个动作没有 mood 字段（他写日记时多半只看正文）—— 给个中性的「反思」。
       // by:"ai" = 这条是他写的（界面会挂「他写的」标签，用户要求"我要能看到他写的"）
@@ -677,36 +743,29 @@ const stamp = (t: number): string =>
     }
 
     case "moment.like": {
-      const found = findMoment(str((action as { momentId?: unknown }).momentId).trim());
-      if ("error" in found) return found.error;
-      const { moment } = found;
+      const moment = st.moments.find((entry) => entry.id === action.momentId);
+      if (!moment) return "未点赞：请先查动态 ID。";
       /**
        * ⚠️ **只给用户发的动态点赞**（用户原话里的笑话："否则他会给自己点赞"）。
        * 他自己那条上面点不出意义来 —— 所以直接说清，别默默点。
        */
-      if (moment.by !== "me") return "那是我自己发的动态，点赞没有意义 —— 要不我评论一句？";
+      if (moment.by !== "me" && action.allowSelf !== true) return "那是我自己发的动态，点赞没有意义 —— 要不我评论一句？";
       const liked = (moment.likes ?? []).some((l) => l.by === "ai");
       if (liked) {
         // 已经赞过就**原样保留**（不做"再点一次取消"），免得他隔一轮把赞撤了
         return "这条动态我已经点过赞了（没重复点）。";
       }
       useApp.getState().toggleMomentLike(moment.id, "ai");
-      void notifyMoment("like", "");
-      return `给他那条动态点了赞：「${moment.text.slice(0, 18)}」`;
+      if (moment.by === "me") void notifyMoment("like", "");
+      return `已给这条动态点赞：「${moment.text.slice(0, 18)}」`;
     }
 
     case "date.add": {
-      // 「2026-10-01」这种。不合法就退化成今天，别偷偷记错
-      const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(str(action.at).trim());
-      let at = Date.now();
-      if (m) {
-        const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-        d.setHours(0, 0, 0, 0);
-        if (!Number.isNaN(d.getTime())) at = d.getTime();
-      }
-      const yearly = action.yearly ?? true;
-      useApp.getState().addDate(str(action.title), at, yearly, action.note);
-      return `记住了：${str(action.title)}（${countdown(at, yearly).label}）`;
+      const at = parseCalendarDate(str(action.at));
+      if (at == null || !str(action.title).trim()) return "未添加：需要有效日期（YYYY-MM-DD）和标题。";
+      const yearly = action.yearly === true;
+      st.addDate(str(action.title).trim(), at, yearly, action.note);
+      return `记住了：${action.title}（${countdown(at, yearly).label}）`;
     }
 
     case "todo.add": {
@@ -759,20 +818,14 @@ const stamp = (t: number): string =>
     case "sticker.send": {
       const store = useApp.getState();
       if (store.settings.aiStickers === false) return "发送表情失败：你在对话设置里关闭了 AI 主动发表情。";
-      const feel = str((action as { feel?: unknown }).feel).trim();
-      const usable = store.stickerLib.filter((s) => stickerAttachment(s.url, s.id));
-      const picked = pickStickerByGroup(usable, feel, store.lastStickerUrl);
-      if (!picked) {
-        return "发送表情失败：表情库为空或图片地址已失效，请先导入可用图片。";
-      }
+      const feel = str(action.feel).trim();
+      const usable = store.stickerLib.filter((item) => stickerAttachment(item.url, item.id) &&
+        (!feel || stickerGroupList([item]).includes(feel)));
+      if (feel && usable.length === 0) return "未发送：这组表情不存在或为空，请先查表情分组。";
+      const picked = pickStickerByGroup(usable, undefined, store.lastStickerUrl);
+      if (!picked) return "未发送：表情库没有可用图片。";
       store.setReplySticker(picked.url);
-      const groups = stickerGroupList(store.stickerLib, store.stickerGroups);
-      if (feel && !picked.matched) {
-        return `没有叫「${feel}」的分组，我随便挑了一张（${picked.group}）。现有分组：${groups.join("、")}。`;
-      }
-      return picked.matched
-        ? `好，从「${picked.group}」那组挑了一张，会跟这句话一起发出去。`
-        : "好，挑了一张表情，会跟这句话一起发出去。";
+      return feel ? `从「${feel}」挑了一张表情，会跟这条回复一起发。` : "挑了一张表情，会跟这条回复一起发。";
     }
 
     /**
@@ -795,120 +848,22 @@ const stamp = (t: number): string =>
      * ⚠️ 只读：不写、不改、不删任何数据。
      */
     case "view.list": {
-      const what = str((action as { what?: unknown }).what).trim();
-      const s = useApp.getState();
-      const flat = (v: unknown, n = 36) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
-      const when = (ms?: number) =>
-        ms
-          ? new Date(ms).toLocaleString("zh-CN", {
-              month: "numeric",
-              day: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-            })
-          : "—";
-      const head = (shown: number, total: number, label: string) =>
-        `${label}（共 ${total} 条，下面是最新的 ${shown} 条）：`;
-      const lines: string[] = [];
-      if (what === "cron") {
-        const list = [...s.tasks];
-        if (list.length === 0) return "定时任务现在是空的。";
-        for (const t of list.slice(0, 20)) {
-          const o = t as { time?: string; at?: number; enabled?: boolean; prompt?: unknown };
-          lines.push(`· ${o.time ?? when(o.at)} · ${o.enabled === false ? "（已停用）" : ""}${flat(o.prompt, 44)}`);
-        }
-        return head(lines.length, list.length, "定时任务") + "\n" + lines.join("\n");
-      }
-      if (what === "diary") {
-        const list = [...s.diary].sort((a, b) => b.createdAt - a.createdAt);
-        if (list.length === 0) return "日记还是空的。";
-        for (const d of list.slice(0, 10)) {
-          lines.push(`· ${when(d.createdAt)} · ${d.by === "ai" ? "他写的" : "我写的"}：${flat(d.body, 34)}`);
-        }
-        return head(lines.length, list.length, "日记") + "\n" + lines.join("\n");
-      }
-      if (what === "letter") {
-        const list = [...s.letters].sort((a, b) => b.at - a.at);
-        if (list.length === 0) return "信还是空的。";
-        for (const l of list.slice(0, 10)) {
-          lines.push(`· ${when(l.at)} · 《${flat(l.title, 20)}》${l.seen ? "" : "（还没拆）"}`);
-        }
-        return head(lines.length, list.length, "信") + "\n" + lines.join("\n");
-      }
-      if (what === "moment") {
-        const list = [...s.moments].sort((a, b) => b.at - a.at);
-        if (list.length === 0) return "动态还是空的。";
-        for (const m of list.slice(0, 10)) {
-          lines.push(
-            `· ${when(m.at)} · ${m.by === "ai" ? "他" : "我"}：${flat(m.text, 30)}（${(m.comments ?? []).length} 评论 / ${(m.likes ?? []).length} 赞）`,
-          );
-        }
-        return head(lines.length, list.length, "动态") + "\n" + lines.join("\n");
-      }
-      if (what === "todo") {
-        const list = s.todos ?? [];
-        if (list.length === 0) return "待办是空的。";
-        for (const t of list.slice(0, 20)) lines.push(`· ${t.done ? "✅" : "⬜"} ${flat(t.text, 36)}`);
-        return head(lines.length, list.length, "待办") + "\n" + lines.join("\n");
-      }
-      if (what === "reminder") {
-        const list = s.reminders ?? [];
-        if (list.length === 0) return "提醒是空的。";
-        for (const r of list.slice(0, 20)) {
-          const o = r as { time?: unknown; text?: unknown; note?: unknown };
-          lines.push(`· ${flat(o.time, 6)} ${flat(o.text ?? o.note, 34)}`);
-        }
-        return head(lines.length, list.length, "提醒") + "\n" + lines.join("\n");
-      }
-      if (what === "memory") {
-        const list = s.memories ?? [];
-        if (list.length === 0) return "记忆还是空的。";
-        for (const m of list.slice(0, 10)) {
-          const o = m as { note?: unknown; text?: unknown; content?: unknown };
-          lines.push(`· ${flat(o.note ?? o.text ?? o.content, 36)}`);
-        }
-        return head(lines.length, list.length, "记忆") + "\n" + lines.join("\n");
-      }
-      if (what === "date") {
-        const list = s.dates ?? [];
-        if (list.length === 0) return "重要日子还没记。";
-        for (const d of list.slice(0, 10)) {
-          const o = d as { title?: unknown; label?: unknown; name?: unknown; date?: unknown; at?: unknown };
-          lines.push(`· ${flat(o.title ?? o.label ?? o.name, 18)} · ${flat(o.date ?? o.at, 16)}`);
-        }
-        return head(lines.length, list.length, "重要日子") + "\n" + lines.join("\n");
-      }
-      if (what === "chat") {
-        const list = (s.conversations ?? []).filter((conversation) => !conversation.storyId && !conversation.incognito);
-        if (list.length === 0) return "会话是空的。";
-        for (const c of list.slice(0, 10)) {
-          const o = c as { title?: unknown; name?: unknown; pinned?: unknown };
-          lines.push(`· ${flat(o.title ?? o.name, 24)}${o.pinned ? "（置顶）" : ""}`);
-        }
-        return head(lines.length, list.length, "会话") + "\n" + lines.join("\n");
-      }
-      return `不认识的类别「${what}」。能填：cron / diary / letter / moment / reminder / todo / memory / date / chat。`;
+      if (str(action.what).trim() !== "memory") return "未执行：此动作只查看记忆。其他数据请使用对应分类的查找工具。";
+      return JSON.stringify(st.memories.filter((m) => isLive(m)).slice(0, 15)
+        .map((m) => ({ id: m.id, kind: m.kind, preview: m.content.slice(0, 80) })));
     }
 
     case "cron.add": {
-      const prompt = str((action as { prompt?: unknown }).prompt).trim();
-      if (!prompt) return "定时任务得说清让他做什么";
-      let at: number | undefined;
-      if (action.at) {
-        const t = Date.parse(str(action.at));
-        if (!Number.isNaN(t)) at = t;
-      }
-      useApp.getState().addTask({
-        prompt,
-        time: action.time,
-        at,
-        notify: action.notify ?? true,
-      });
-      return action.time
-        ? `设好了：每天 ${action.time}，他会主动跟你说一句`
-        : at
-          ? `设好了：${new Date(at).toLocaleString("zh-CN", { hour12: false })} 他会主动开口`
-          : "定时任务设好了，去「我的 → 定时任务」能改时间";
+      const prompt = str(action.prompt).trim();
+      const time = str(action.time).trim();
+      const atValue = str(action.at).trim();
+      const at = atValue ? Date.parse(atValue) : undefined;
+      if (!prompt || Boolean(time) === Boolean(atValue) ||
+          (time && !/^(?:[01]?[0-9]|2[0-3]):[0-5][0-9]$/.test(time)) ||
+          (atValue && (!/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(atValue) || !Number.isFinite(at) || at! <= Date.now())))
+        return "未添加：请给任务内容，并只填每天 HH:mm 或未来的一次性完整日期时间。";
+      st.addTask({ prompt, time: time || undefined, at, notify: action.notify ?? true });
+      return time ? `已安排每天 ${time} 执行。` : `已安排于 ${new Date(at!).toLocaleString("zh-CN", { hour12: false })} 执行一次。`;
     }
 
     case "letter.write": {
@@ -925,27 +880,30 @@ const stamp = (t: number): string =>
     }
 
     case "cron.remove": {
-      const q = str((action as { query?: unknown }).query).trim();
-      if (!q) return "得说清删哪一条（给个内容片段）";
-      const hit = findByText(useApp.getState().tasks, q, (t) => `${t.prompt} ${t.time ?? ""}`);
-      if (!hit) return `没找到跟「${q}」对得上的定时任务`;
+      const q = str((action as { id?: unknown }).id).trim();
+      const hit = st.tasks.find((item) => item.id === q);
+      if (!hit) return "未执行：请先用 schedule.read 查到准确的条目 ID。";
       useApp.getState().removeTask(hit.id);
       return `删掉了：${hit.time ? `每天 ${hit.time} · ` : ""}${hit.prompt.slice(0, 20)}`;
     }
 
     case "cron.update": {
-      const q = str((action as { query?: unknown }).query).trim();
-      if (!q) return "得说清改哪一条（给个内容片段）";
-      const hit = findByText(useApp.getState().tasks, q, (t) => `${t.prompt} ${t.time ?? ""}`);
-      if (!hit) return `没找到跟「${q}」对得上的定时任务`;
+      const q = str((action as { id?: unknown }).id).trim();
+      const hit = st.tasks.find((item) => item.id === q);
+      if (!hit) return "未执行：请先用 schedule.read 查到准确的条目 ID。";
       const patch: Partial<ScheduledTask> = {};
       const newPrompt = str((action as { prompt?: unknown }).prompt).trim();
       if (newPrompt) patch.prompt = newPrompt;
       const time = str((action as { time?: unknown }).time).trim();
-      if (/^\d{1,2}:\d{2}$/.test(time)) patch.time = time;
+      if (time && action.at) return "未修改：每天时间和一次性日期只能填一个。";
+      if (time) {
+        if (!/^(?:[01]?[0-9]|2[0-3]):[0-5][0-9]$/.test(time)) return "未修改：请输入有效的每天时间。";
+        patch.time = time; patch.at = undefined;
+      }
       if (action.at) {
         const t = Date.parse(str(action.at));
-        if (!Number.isNaN(t)) patch.at = t;
+        if (!/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(str(action.at)) || !Number.isFinite(t) || t <= Date.now()) return "未修改：请输入未来一次的完整日期时间。";
+        patch.at = t; patch.time = undefined;
       }
       if (typeof action.notify === "boolean") patch.notify = action.notify;
       if (Object.keys(patch).length === 0) return "没给要改的内容";
@@ -962,82 +920,35 @@ const stamp = (t: number): string =>
      * 读回来的内容带**锁标记**，他一看就知道哪一段不能碰。
      */
 
-    case "diary.read": {
-      const rawLimit = Number((action as { limit?: unknown }).limit);
-      const limit = Math.min(30, Math.max(1, Number.isFinite(rawLimit) ? Math.round(rawLimit) : 10));
-      const q = str((action as { query?: unknown }).query).trim();
-      let list = useApp.getState().diary.slice().sort((a, b) => b.createdAt - a.createdAt);
-      if (q) list = list.filter((d) => d.body.toLowerCase().includes(q.toLowerCase()));
-      if (list.length === 0) return q ? `没找到提到「${q}」的日记` : "现在一条日记都没有";
-      const show = list.slice(0, limit);
-      const lines = show.map(
-        (d) =>
-          `· ${stamp(d.createdAt)} ${d.by === "ai" ? "我写的" : "你写的"} · ${d.body.length} 字\n  ${summarize(d.body)}`,
-      );
-      return `共 ${list.length} 篇，这里是每篇的概括（要看某篇全文，就用 query 指那句具体的话再读）：
-${lines.join("\n")}`;
-    }
-
-    case "moment.read": {
-      const rawLimit = Number((action as { limit?: unknown }).limit);
-      const limit = Math.min(30, Math.max(1, Number.isFinite(rawLimit) ? Math.round(rawLimit) : 10));
-      const q = str((action as { query?: unknown }).query).trim();
-      let list = useApp.getState().moments.slice().sort((a, b) => b.at - a.at);
-      if (q) list = list.filter((m) => m.text.toLowerCase().includes(q.toLowerCase()));
-      if (list.length === 0) return q ? `没找到提到「${q}」的动态` : "现在一条动态都没有";
-      const show = list.slice(0, limit);
-      const lines = show.map((m) => {
-        const like = (m.likes ?? []).length;
-        const cm = (m.comments ?? []).length;
-        const extra = [like ? `${like} 赞` : "", cm ? `${cm} 条评论` : ""].filter(Boolean).join(" · ");
-        return `· ${stamp(m.at)} ${m.by === "ai" ? "我发的" : "你发的"}${extra ? ` · ${extra}` : ""}\n  ${summarize(m.text)}`;
-      });
-      return `共 ${list.length} 条，这里是每条的概括（要看哪条的评论，就用 query 指那条再读）：
-${lines.join("\n")}`;
-    }
-
-    case "letter.read": {
-      const q = str((action as { query?: unknown }).query).trim();
-      let list = useApp.getState().letters.slice().sort((a, b) => b.at - a.at);
-      if (q) {
-        const needle = q.toLowerCase();
-        list = list.filter((l) => `${l.title} ${l.body}`.toLowerCase().includes(needle));
-      }
-      if (list.length === 0) return q ? `没找到提到「${q}」的信` : "现在一封信都没有";
-      const show = list.slice(0, 15);
-      const lines = show.map(
-        (l) =>
-          `· ${stamp(l.at)}「${l.title}」· ${l.body.length} 字${l.seen ? "" : "（还没拆开看）"}\n  ${summarize(l.body)}`,
-      );
-      return `共 ${list.length} 封，这里是每封的概括（要看哪封全文，就用 query 指那封的标题或里面那句）：
-${lines.join("\n")}`;
-    }
+    case "diary.read":
+      return queryRecordPreview(st.diary.map((d) => ({ id: d.id, text: d.body, at: d.createdAt, by: d.by })), action);
+    case "moment.read":
+      return queryRecordPreview(st.moments, action);
+    case "letter.read":
+      return queryRecordPreview(st.letters.map((l) => ({ id: l.id, text: l.body, title: l.title, at: l.at })), action);
 
     case "diary.update": {
-      const q = str((action as { query?: unknown }).query).trim();
+      const q = str((action as { id?: unknown }).id).trim();
       const body = str(action.body).trim();
-      if (!q) return "得说清改哪一条（给个内容片段）";
       if (!body) return "得给新的正文";
-      const hit = findByText(useApp.getState().diary, q, (d) => d.body);
-      if (!hit) return `没找到跟「${q}」对得上的日记`;
+      const hit = st.diary.find((item) => item.id === q);
+      if (!hit) return "未执行：请先查找要操作的条目并传入准确 ID。";
       useApp.getState().patchDiary(hit.id, { body });
       return `日记改好了（原：${hit.body.slice(0, 14)}… → 新：${body.slice(0, 14)}…）`;
     }
 
     case "diary.remove": {
-      const q = str((action as { query?: unknown }).query).trim();
-      if (!q) return "得说清删哪一条（给个内容片段）";
-      const hit = findByText(useApp.getState().diary, q, (d) => d.body);
-      if (!hit) return `没找到跟「${q}」对得上的日记`;
+      const q = str((action as { id?: unknown }).id).trim();
+      const hit = st.diary.find((item) => item.id === q);
+      if (!hit) return "未执行：请先查找要操作的条目并传入准确 ID。";
       useApp.getState().deleteDiary(hit.id);
       return `删掉了那条日记：${hit.body.slice(0, 16)}…`;
     }
 
     case "letter.update": {
-      const q = str((action as { query?: unknown }).query).trim();
-      if (!q) return "得说清改哪一封（给个内容片段）";
-      const hit = findByText(useApp.getState().letters, q, (l) => `${l.title} ${l.body}`);
-      if (!hit) return `没找到跟「${q}」对得上的信`;
+      const q = str((action as { id?: unknown }).id).trim();
+      const hit = st.letters.find((item) => item.id === q);
+      if (!hit) return "未执行：请先查找要操作的条目并传入准确 ID。";
       const patch: { title?: string; body?: string } = {};
       const title = str(action.title).trim();
       const body = str(action.body).trim();
@@ -1082,10 +993,10 @@ ${lines.join("\n")}`;
     }
 
     case "reminder.update": {
-      const q = str((action as { query?: unknown }).query).trim();
+      const q = str((action as { id?: unknown }).id).trim();
       const list = useApp.getState().reminders.filter((r) => !r.done);
-      const hit = findByText(list, q, (r) => `${r.text} ${r.time}`);
-      if (!hit) return `没找到跟「${q}」对得上的闹钟`;
+      const hit = list.find((item) => item.id === q);
+      if (!hit) return "未执行：请先用 schedule.read 查到准确的条目 ID。";
       if (hit.systemClock) return "这条闹钟由手机时钟管理，请到手机时钟里修改或关闭。";
       const patch: Partial<{ text: string; time: string; ring: boolean }> = {};
       const text = str((action as { text?: unknown }).text).trim();
@@ -1102,10 +1013,10 @@ ${lines.join("\n")}`;
     }
 
     case "reminder.remove": {
-      const q = str((action as { query?: unknown }).query).trim();
+      const q = str((action as { id?: unknown }).id).trim();
       const list = useApp.getState().reminders;
-      const hit = findByText(list, q, (r) => `${r.text} ${r.time}`);
-      if (!hit) return `没找到跟「${q}」对得上的闹钟`;
+      const hit = list.find((item) => item.id === q);
+      if (!hit) return "未执行：请先用 schedule.read 查到准确的条目 ID。";
       if (hit.systemClock) return "这条闹钟由手机时钟管理，请到手机时钟里修改或关闭。";
       useApp.getState().removeReminder(hit.id);
       // 系统定时里也要撤掉（否则手机时钟还会响）
@@ -1114,56 +1025,56 @@ ${lines.join("\n")}`;
     }
 
     case "reminder.done": {
-      const q = str((action as { query?: unknown }).query).trim();
+      const q = str((action as { id?: unknown }).id).trim();
       const list = useApp.getState().reminders.filter((r) => !r.done);
-      const hit = findByText(list, q, (r) => `${r.text} ${r.time}`);
-      if (!hit) return `没找到跟「${q}」对得上的闹钟`;
+      const hit = list.find((item) => item.id === q);
+      if (!hit) return "未执行：请先用 schedule.read 查到准确的条目 ID。";
       if (hit.systemClock) return "这条闹钟由手机时钟管理，请到手机时钟里修改或关闭。";
       useApp.getState().toggleReminder(hit.id);
       return `标记完成：${hit.text}`;
     }
 
     case "todo.done": {
-      const q = str((action as { query?: unknown }).query).trim();
+      const q = str((action as { id?: unknown }).id).trim();
       const list = useApp.getState().todos.filter((t) => !t.done);
-      const hit = findByText(list, q, (t) => t.text);
-      if (!hit) return `没找到跟「${q}」对得上的未完成待办`;
+      const hit = list.find((item) => item.id === q);
+      if (!hit) return "未执行：请先用 schedule.read 查到准确的条目 ID。";
       useApp.getState().toggleTodo(hit.id);
       return `标记完成：${hit.text}`;
     }
 
     case "todo.remove": {
-      const q = str((action as { query?: unknown }).query).trim();
+      const q = str((action as { id?: unknown }).id).trim();
       const list = useApp.getState().todos;
-      const hit = findByText(list, q, (t) => t.text);
-      if (!hit) return `没找到跟「${q}」对得上的待办`;
+      const hit = list.find((item) => item.id === q);
+      if (!hit) return "未执行：请先查找要操作的条目并传入准确 ID。";
       useApp.getState().deleteTodo(hit.id);
       return `删掉了待办：${hit.text}`;
     }
 
     case "date.remove": {
-      const q = str((action as { query?: unknown }).query).trim();
+      const q = str((action as { id?: unknown }).id).trim();
       const list = useApp.getState().dates;
-      const hit = findByText(list, q, (d) => d.title);
-      if (!hit) return `没找到跟「${q}」对得上的日子`;
+      const hit = list.find((item) => item.id === q);
+      if (!hit) return "未执行：请先查找要操作的条目并传入准确 ID。";
       useApp.getState().deleteDate(hit.id);
       return `删掉了日子：${hit.title}`;
     }
 
     case "moment.remove": {
-      const q = str((action as { query?: unknown }).query).trim();
+      const q = str((action as { id?: unknown }).id).trim();
       const list = useApp.getState().moments;
-      const hit = findByText(list, q, (m) => m.text, true);
-      if (!hit) return q ? `没找到跟「${q}」对得上的动态` : "还没有动态";
+      const hit = list.find((item) => item.id === q);
+      if (!hit) return "未执行：请先查找要操作的条目并传入准确 ID。";
       useApp.getState().deleteMoment(hit.id);
       return `删掉了动态：「${hit.text.slice(0, 22)}」`;
     }
 
     case "letter.remove": {
-      const q = str((action as { query?: unknown }).query).trim();
+      const q = str((action as { id?: unknown }).id).trim();
       const list = useApp.getState().letters;
-      const hit = findByText(list, q, (l) => `${l.title} ${l.body}`, true);
-      if (!hit) return q ? `没找到跟「${q}」对得上的信` : "还没有信";
+      const hit = list.find((item) => item.id === q);
+      if (!hit) return "未执行：请先查找要操作的条目并传入准确 ID。";
       useApp.getState().deleteLetter(hit.id);
       return `删掉了信：「${hit.title}」`;
     }
@@ -1444,6 +1355,7 @@ function traceText(action: AppAction, receipt: string): string {
 }
 
 export async function runAction(action: AppAction, ctx: ActionContext): Promise<string> {
+  if (RETIRED_CHAT_TOOLS.has(action.kind)) return "未执行：这个操作已从聊天工具目录移除。";
   const receipt = await runActionInner(action, ctx);
   if (action.kind.startsWith("garden.") && !VESTIGIA_REFUSAL.test(receipt)) {
     const extra = action as { mood?: unknown; say?: unknown; species?: unknown };

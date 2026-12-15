@@ -1,3 +1,5 @@
+import { RETIRED_CHAT_TOOLS } from "./tool-directory.ts";
+import type { ActionOrigin } from "./types.ts";
 import { ACTION_SCHEMA, kindOfToolName, type ActionTool } from "@/lib/action-schema";
 import { ACTION_PERMISSION, actionTitle } from "@/lib/action-meta";
 import type { ApiMessage, ChatDelta } from "@/lib/chat-client";
@@ -243,11 +245,12 @@ export async function runActions(
   calls: AssembledToolCall[],
   signal?: AbortSignal,
   deadline?: number,
+  origin?: ActionOrigin,
 ): Promise<ToolCallOutcome[]> {
   const { useApp } = await import("@/lib/store");
   const out: ToolCallOutcome[] = [];
   for (const call of calls) {
-    out.push(await runOneAction(call, signal, useApp, deadline));
+    out.push(await runOneAction(call, signal, useApp, deadline, origin));
   }
   return out;
 }
@@ -290,7 +293,7 @@ export function createTurnActionRunner(execute: typeof runActions = runActions):
 export type ActionQueue = {
   getState: () => {
     actionLog: { title: string; result: string; message: string; at: number }[];
-    requestAction: (a: AppAction, from?: string) => void;
+    requestAction: (a: AppAction, from?: string, origin?: ActionOrigin) => void;
     /**
      * ⚠️ 下面两个是**可选**的：真 store 会给（用来分辨"卡片在等你点"还是"权限是允许、
      * 闸门在后台跑"），验收脚本的假闸门可以不给 —— 不给时按"在等你点确认"处理。
@@ -316,6 +319,7 @@ export async function runOneAction(
   signal: AbortSignal | undefined,
   app: ActionQueue,
   deadline?: number,
+  origin?: ActionOrigin,
 ): Promise<ToolCallOutcome> {
   /**
    * 外部工具（MCP / 自配 HTTP）—— P0 之后它们也是原生 tools，名字带 `mcp_` / `http_` 前缀。
@@ -342,7 +346,7 @@ export async function runOneAction(
       external.kind === "mcp"
         ? { kind: "tool.call", server: external.server, tool: external.tool, args: parsedExt.args }
         : { kind: "http.call", tool: external.tool, args: parsedExt.args };
-    return await gateAction(action, app, signal, deadline);
+    return await gateAction(action, app, signal, deadline, origin);
   }
 
   const kind = kindOfToolName(call.name);
@@ -401,7 +405,7 @@ export async function runOneAction(
   }
 
   const action = { ...args, kind } as AppAction;
-  return await gateAction(action, app, signal, deadline);
+  return await gateAction(action, app, signal, deadline, origin);
 }
 
 /**
@@ -417,10 +421,13 @@ async function gateAction(
   app: ActionQueue,
   signal: AbortSignal | undefined,
   deadline: number | undefined,
+  origin?: ActionOrigin,
 ): Promise<ToolCallOutcome> {
   const kind = action.kind as string;
+  if (RETIRED_CHAT_TOOLS.has(kind)) return { ok: false, category: "refused", title: kind,
+    notice: "此工具已退出聊天工具目录", result: "未执行：此工具已退出聊天工具目录。" };
   const logBefore = new Set(app.getState().actionLog.map(stampOf));
-  app.getState().requestAction(action, "AI");
+  app.getState().requestAction(action, "AI", origin);
 
   const resolved = await waitForResolution(app, logBefore, signal, deadline, kind);
   if (!resolved) {

@@ -163,7 +163,6 @@ export const chatReranker: RecallReranker = async (input, signal) => {
     req = {
       model: st.model,
       messages,
-      style: settings.replyStyle,
       tools: [],
       customBaseUrl: settings.customBaseUrl || undefined,
       customApiKey: settings.customApiKey || undefined,

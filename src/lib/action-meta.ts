@@ -9,6 +9,14 @@ import { findFlower } from "@/lib/garden-flowers";
  * 加新动作时忘了在这里挂权限 = 它变成"免确认直接执行"，所以宁可在这里写清楚。
  */
 export const ACTION_PERMISSION: Partial<Record<AppAction["kind"], PermissionId>> = {
+  "voice.sendMessage": "voice_send",
+  "call.start": "call_start",
+  "docs.generate": "docs_write",
+  "date.read": "date_add",
+  "date.update": "date_add",
+  "schedule.read": "reminder",
+  "todo.update": "todo_add",
+  "moment.update": "moment_post",
   navigate: "navigate",
   "media.play": "media",
   "media.pause": "media",
@@ -184,6 +192,14 @@ function speciesZh(id: string): string {
 /** 把一个动作翻译成给人看的一句话（审批弹窗 / 日志都用它）。 */
 export function actionTitle(action: AppAction): string {
   switch (action.kind) {
+    case "docs.generate": return `生成可下载的${action.format === "pdf" ? " PDF " : " Word "}文档`;
+    case "voice.sendMessage": return "发送一条可回放的语音";
+    case "call.start": return "向你发起应用内来电";
+    case "schedule.read": return "查看待办、提醒和定时任务";
+    case "date.read": return "查看重要日子";
+    case "date.update": return "修改指定的重要日子";
+    case "todo.update": return "修改指定的待办";
+    case "moment.update": return "修改自己发的动态";
     case "navigate":
       return `切换到页面 ${action.path}`;
     case "media.play":
