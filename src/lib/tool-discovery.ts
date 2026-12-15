@@ -11,6 +11,7 @@ export type DiscoveredTool<Call = ExternalCall> = {
   searchText?: string;
   aliases?: string;
   call: Call;
+  invoke?: { name: string; params: { action: string; args: Record<string, unknown> } };
 };
 export const DISCOVERY_RESULT_MAX_CHARS = 20_000;
 const SCHEMA_PAGE_CHARS = 4500;
@@ -148,7 +149,7 @@ export function searchExternalTools(catalog: readonly DiscoveredTool<{ kind: str
       nextOffset: start + page.length < ranked.length ? start + page.length : undefined,
       tools: page.map((entry, index) => ({
         id: entry.id, source: entry.source, name: entry.name, title: entry.title,
-        description: text(entry.description) || undefined, call: entry.call,
+        description: text(entry.description) || undefined, call: entry.call, invoke: entry.invoke,
         ...(index < SEARCH_SCHEMA_LIMIT ? schemaPage(entry.parameters, args.schemaPath ?? "", exact.length ? offset : 0)
           : { detailsAvailable: true }),
       })),

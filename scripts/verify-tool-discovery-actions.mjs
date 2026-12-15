@@ -14,7 +14,7 @@ for (const match of code.matchAll(/^import\s+(?!type\s)\{([^}]+)\}\s+from\s+["']
 }
 registerHooks({ resolve(specifier, context, next) {
   if (specifier === "@/lib/store") return { shortCircuit: true, url: "data:text/javascript," + encodeURIComponent("export const useApp={getState:()=>globalThis.__qidaoDiscoveryActionFixture.state};") };
-  if (context.parentURL?.endsWith("/actions.ts") && imports.has(specifier) && !["@/lib/prompt", "@/lib/tool-discovery"].includes(specifier)) {
+  if (context.parentURL?.endsWith("/actions.ts") && imports.has(specifier) && !["@/lib/prompt", "@/lib/tool-discovery", "@/lib/tool-directory"].includes(specifier)) {
     const source = specifier === "@/lib/mcp"
       ? "export const callTool=async(server,tool,args)=>{globalThis.__qidaoDiscoveryActionFixture.calls.push({server:server.name,tool,args});return{ok:true,text:'真实传输边界结果'};};"
       : imports.get(specifier).map((name) => `export const ${name}=()=>{};`).join("\n");

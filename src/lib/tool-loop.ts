@@ -100,6 +100,8 @@ export const UNKNOWN_ACTION_STOP_AFTER = 2;
  * 到第 3 个仍然不存在，就说明他不是在纠错，是在编。
  */
 export const UNKNOWN_ACTION_TOTAL_STOP = 3;
+/** Distinct attempts get room to correct themselves, but not an endless paid loop. */
+export const TOOL_ROUND_NO_PROGRESS_LIMIT = 3;
 
 /** 等"某一笔动作被用户点掉"的单笔上限。用户可能正在犹豫要不要授权，所以给得宽一点。 */
 const RESOLVE_TIMEOUT_MS = 5 * 60_000;
@@ -137,6 +139,8 @@ export type ToolOutcomeCategory =
 export type ToolCallOutcome = {
   /** 本次调用被去重，且本回复先前同类动作已有成功回执。 */
   alreadyCompleted?: boolean;
+  /** A valid read with no matches can still be delivered without resetting retry limits. */
+  madeProgress?: boolean;
   /** 回灌给模型的**人话结果**（成功、被拒绝、参数坏了，都在这儿） */
   result: string;
   /** ⭐ 界面上那一行"永远有回话"的结论：`✅ 动作名 · 结果` / `❌ …` / `⚠️ 没有叫 … 的动作` */
@@ -192,7 +196,8 @@ export type ToolLoopStop =
    *   ② 一轮加起来第 3 个、换名字也算（`UNKNOWN_ACTION_TOTAL_STOP`）。
    * 跟步数上限是两件不同的事：这不是"我没步数了"，是"换个名字再试也不会成"。
    */
-  | "unknownAction";
+  | "unknownAction"
+  | "toolNoProgress";
 
 export type RunToolLoopResult = {
   finishReason?: string;
@@ -387,7 +392,7 @@ export async function runOneAction(
 
   const args = routedToolArgs(kind, parsed.args);
   const missing = (def?.fields ?? [])
-    .filter((f) => f.required && (!(f.name in args) || (kind === "tool.call" && ["server", "tool"].includes(f.name) && (typeof args[f.name] !== "string" || !(args[f.name] as string).trim()))))
+    .filter((f) => f.required && (!Object.hasOwn(args, f.name) || (f.type === "string" && (typeof args[f.name] !== "string" || !(args[f.name] as string).trim()))))
     .map((f) => f.name);
   if (missing.length > 0) {
     return {
@@ -724,7 +729,11 @@ export function limitNoteFor(
    * 同名那条触发时不用它；两条同时够数时**同名优先**（说法更具体）。
    */
   unknownTotal?: number,
+  noProgressReason?: string,
 ): string | undefined {
+  if (stop === "toolNoProgress") {
+    return `\n\n（工具调用没推进，已停止重试。最后结果：${noProgressReason || "没有可继续的工具结果"}）`;
+  }
   if (stop === "maxRounds") {
     return (
       `\n\n（到上限了：一次最多连着动手 ${maxRounds} 步，已经走完 ${steps} 步，` +
@@ -873,6 +882,29 @@ function noteRepeatedFailures(
   });
 }
 
+/** Compare the local action and normalized JSON, not the upstream call ID or key order. */
+function toolFingerprint(call: AssembledToolCall): string {
+  const parsed = parseToolArgs(call.args);
+  try {
+    if (!parsed.error) {
+      const ordered = (value: unknown): unknown => {
+        if (Array.isArray(value)) return value.map(ordered);
+        if (value && typeof value === "object") return Object.fromEntries(
+          Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+            .map(([k, v]) => [k, ordered(v)]),
+        );
+        return value;
+      };
+      return call.name + "\0" + JSON.stringify(ordered(parsed.args));
+    }
+  } catch { /* fall back to literal comparison for malformed or extremely deep data */ }
+  return call.name + "\0" + call.args.trim();
+}
+
+function isUnsuccessfulAttempt(outcome: ToolCallOutcome): boolean {
+  return !outcome.ok && outcome.category !== "pending" && outcome.category !== "skipped";
+}
+
 /**
  * 跑完整个工具循环（agent loop）。
  *
@@ -949,6 +981,10 @@ export async function runToolLoop(input: {
    * **不终止**（跟不存在动作那道硬闸不同）：失败可能是可修复的（少个参数、要授权）。
    */
   const failHits = new Map<string, number>();
+  const failedPayloads = new Map<string, ToolCallOutcome>();
+  const successfulPayloads = new Set<string>();
+  let noProgressRounds = 0;
+  let stopNoProgressReason: string | undefined;
   /** 停手是因为哪个名字（写进 `limitNote` 那句人话）；总量闸门触发时为空 */
   let stopUnknownName: string | undefined;
   /** 总量闸门触发时，一共试了几个（写进 `limitNote`） */
@@ -1018,7 +1054,40 @@ export async function runToolLoop(input: {
     /** 界面在这一步**执行之前**就该看到"正在执行 X"（用户："这一轮里我完全看不见"） */
     const calls = input.resolveCall ? r.toolCalls.map(input.resolveCall) : r.toolCalls;
     input.onStep?.({ round, calls });
-    const outcomes = await exec(calls, input.signal, deadline);
+    const fingerprints = calls.map(toolFingerprint);
+    const earlierFailures = fingerprints.map((key) => failedPayloads.get(key));
+    const freshIndices = calls.map((_, i) => i).filter((i) => !earlierFailures[i]);
+    const freshOutcomes = freshIndices.length
+      ? await exec(freshIndices.map((i) => calls[i]!), input.signal, deadline) : [];
+    let fresh = 0;
+    let progressed = false;
+    let duplicateFailure = false;
+    let undecided = false;
+    const outcomes = calls.map((_, i) => {
+      const key = fingerprints[i]!;
+      const previous = earlierFailures[i];
+      // Check only earlier rounds here. Multiple calls in a single batch have
+      // already been submitted by exec and must retain their individual receipts.
+      if (previous) {
+        duplicateFailure = true;
+        return { ...previous, result: `${previous.result} 相同参数已失败，本次没有再执行。` };
+      }
+      const outcome = freshOutcomes[fresh++] ?? { ok: false, category: "skipped" as const,
+        result: "没有拿到工具执行回执。", title: "工具无回执", notice: "工具无回执" };
+      if (outcome.ok && outcome.madeProgress !== false && !successfulPayloads.has(key)) progressed = true;
+      if (outcome.ok) {
+        successfulPayloads.add(key);
+        failedPayloads.delete(key);
+      } else if (isUnsuccessfulAttempt(outcome)) {
+        failedPayloads.set(key, outcome);
+      } else if (outcome.category === "pending" || outcome.category === "skipped") {
+        undecided = true;
+      }
+      return outcome;
+    });
+    noProgressRounds = progressed ? 0 : undecided ? noProgressRounds : noProgressRounds + 1;
+    const shouldStopNoProgress = !progressed && !undecided &&
+      (duplicateFailure || noProgressRounds >= TOOL_ROUND_NO_PROGRESS_LIMIT);
     /**
      * ⚠️ **硬终止**（这一轮要修的那个 bug）：不存在的动作**同名第二次**，或者
      * **一轮加起来第 3 个**（换名字也算），都抬手停 —— 不再请求模型。
@@ -1072,6 +1141,14 @@ export async function runToolLoop(input: {
       pendingCalls = r.toolCalls;
       break;
     }
+    if (shouldStopNoProgress) {
+      const failure = outcomes.find(isUnsuccessfulAttempt);
+      stopNoProgressReason = failure ? failure.result.split("\n\n")[0]?.slice(0, 180)
+        : "重复查询没有带来新的结果。";
+      stoppedBy = "toolNoProgress";
+      pendingCalls = r.toolCalls;
+      break;
+    }
     if (round === maxRounds) {
       stoppedBy = "maxRounds";
       pendingCalls = r.toolCalls;
@@ -1109,6 +1186,7 @@ export async function runToolLoop(input: {
           maxRounds,
           stopUnknownName,
           stopUnknownTotal,
+          stopNoProgressReason,
         )
       : undefined,
   };

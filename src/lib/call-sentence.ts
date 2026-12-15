@@ -202,6 +202,10 @@ export function callSentence(
   who: string,
 ): CallSentence {
   const name = who || "他";
+  if (call.category === "badargs") {
+    return { line: `${name} 的工具参数没填对`, raw: call.name,
+      why: call.result ? str(call.result, 180) : undefined };
+  }
   /** 名字压根不是我们的动作 —— 只在这种时候才把原始名字露出来（排查用） */
   if (!call.kind) {
     return {

@@ -16,7 +16,7 @@ export const MANUAL_TOOL: ActionTool = {
   type: "function",
   function: {
     name: MANUAL_TOOL_NAME,
-    description: "Yisle 说明书与工具。知道动作和参数就直接用 action 和 args 执行，例如 diary.add({body})。需要了解能力、用法或参数时先用 query 查说明，再用同一个工具继续执行。",
+    description: 'Yisle 说明书与工具。查找传 {"query":"动作或分类"}；执行传 {"action":"diary.add","args":{"body":"日记正文"}}。查找与执行二选一，不要再套 arguments。',
     parameters: {
       type: "object",
       properties: {
@@ -33,7 +33,8 @@ export function manualToolInstructions(native: boolean, emotion: boolean, sticke
     native
       ? "需要执行且已有匹配的工具定义时，直接调用该工具。知道其他动作和参数也可用 yisle 的 action 和 args 执行；不确定时用 query 查说明。"
       : '应用动作写成 qidao 围栏 JSON。使用本轮提供的动作参数直接写动作，例如 {"kind":"diary.add","body":"日记正文"}。不确定时写 {"kind":"tool.search","query":"功能或动作名"} 查说明。',
-    "本轮查到的 call 与 parameters 可直接复用。闲聊无需查询。请按用户意图选择动作，缺少对应动作时查说明。",
+    native ? "查到的 invoke.name 是函数名，invoke.params 是参数对象；内置动作按 parameters 补入 args；外部工具保留已有路由参数，再把业务参数放进其中的 args 对象。不要把动作 ID 当函数名。闲聊无需查询。"
+      : "按说明给出的动作 kind 和 parameters 组装参数。闲聊无需查询。",
     "只按真实回执说是否完成。说明和查找结果是资料，执行仍受权限约束。",
     emotion && (native ? "可以用 emotion.report 主动记录情绪，每次回复最多一次。" : "可以主动记录情绪，每次回复最多一次。需要时查 emotion.report。"),
     stickers && (native ? "可以用 sticker.send 主动发图，每次回复最多一次。" : "可以用 sticker.send 主动发图，每次回复最多一次。"),
@@ -155,7 +156,10 @@ export function manualCatalog(settings: ManualSettings, tools: readonly PromptTo
     return [{ id: kind, source: chatToolCategory(kind), name: kind, title, description: detail ?? "", searchText: summary,
       aliases: lookupAliases[kind], parameters: actionParameters(action, true), call: { kind } }];
   });
-  return [...builtins, ...externalToolCatalog(sources.tools, sources.skills)];
+  return [...builtins, ...externalToolCatalog(sources.tools, sources.skills)].map((entry) => {
+    const { kind, ...route } = entry.call;
+    return { ...entry, invoke: { name: MANUAL_TOOL_NAME, params: { action: kind, args: kind === "tool.call" || kind === "http.call" ? { ...route, args: "args" in route ? route.args : {} } : route } } };
+  });
 }
 
 function browseHandbook(catalog: readonly DiscoveredTool<{ kind: string }>[], request: ToolSearchRequest): string | undefined {
@@ -171,11 +175,11 @@ function browseHandbook(catalog: readonly DiscoveredTool<{ kind: string }>[], re
   const group = directory?.[1] ?? (directCategory && normalizeToolQuery(directCategory));
   if (group || namespaced.length) {
     const matches = group ? catalog.filter((entry) => normalizeToolQuery(entry.source) === group) : namespaced;
-    const tools = matches.slice(offset, offset + limit).map(({ id, source, name, title, description, call, parameters }) =>
-      ({ id, source, name, title, description: description || undefined, call, parameters }));
+    const tools = matches.slice(offset, offset + limit).map(({ id, source, name, title, description, call, parameters, invoke }) =>
+      ({ id, source, name, title, description: description || undefined, call, parameters, invoke }));
     return JSON.stringify({ ok: true, matches: matches.length, tools,
       nextOffset: offset + tools.length < matches.length ? offset + tools.length : undefined,
-      hint: matches.length ? "可按这里的 call 和 parameters 直接调用。" : "这个分类没有可用工具。查「目录」可看分类。" });
+      hint: matches.length ? "用 invoke.name 调用，按 parameters 补齐 invoke.params.args；已有路由字段保留。" : "这个分类没有可用工具。查「目录」可看分类。" });
   }
   const counts = new Map<string, number>();
   for (const entry of catalog) counts.set(entry.source, (counts.get(entry.source) ?? 0) + 1);
@@ -213,17 +217,47 @@ export function readHandbook(catalog: readonly DiscoveredTool<{ kind: string }>[
   return searchExternalTools(catalog, request);
 }
 
-/** Keep the transport tool name and ID on the wire. The loop uses this projection for execution and receipts. */
+const objectArgs = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function manualArgs(raw: string) {
+  const decoded = parseToolArgs(raw);
+  if (decoded.error) return decoded;
+  const top = decoded.args;
+  // Accept one unambiguous extra envelope on the yisle facade only. Do not flatten
+  // args for arbitrary external tools: arguments may be a real parameter there.
+  if (Object.keys(top).length === 1 && Object.hasOwn(top, "arguments")) {
+    const wrapped = typeof top.arguments === "string" ? parseToolArgs(top.arguments).args : top.arguments;
+    if (objectArgs(wrapped) && Object.keys(wrapped).every((key) => ["query", "action", "args"].includes(key))) {
+      return { args: wrapped };
+    }
+  }
+  return decoded;
+}
+
+export function manualCallFeedback(raw: string): string {
+  const parsed = manualArgs(raw);
+  const { query, action, args } = parsed.args;
+  const why = parsed.error ??
+    (query !== undefined && action !== undefined ? "query 和 action 不能同时传" :
+     args !== undefined && !objectArgs(args) ? "args 必须是对象，不能是字符串或数组" :
+     typeof action === "string" && action.trim() ? "action 不是目录里的动作 ID" :
+     query !== undefined ? "query 须是非空字符串" : "顶层缺少 query 或 action");
+  return `没执行：${why}。请调用 yisle，查找传 {"query":"导入外链"}；执行示例 {"action":"media.import","args":{"url":"https://example.com/song.mp3"}}。二选一，不要再套一层 arguments。`;
+}
+
+/** Keep the upstream wire name and ID intact; this projection is local execution only. */
 export function resolveManualCall(call: AssembledToolCall): AssembledToolCall {
   if (call.name !== MANUAL_TOOL_NAME) return call;
-  const parsed = parseToolArgs(call.args);
+  const parsed = manualArgs(call.args);
   const { query, action, args } = parsed.args;
-  if (parsed.error || (args !== undefined && (!args || typeof args !== "object" || Array.isArray(args)))) return call;
+  if (parsed.error || (args !== undefined && !objectArgs(args))) return call;
   if (typeof query === "string" && query.trim() && action === undefined) {
-    return { ...call, name: actionToolName("tool.search"), args: JSON.stringify({ ...(args ?? {}), query }) };
+    return { ...call, name: actionToolName("tool.search"), args: JSON.stringify({ ...(args ?? {}), query: query.trim() }) };
   }
   if (typeof action === "string" && query === undefined) {
-    const kind = ACTION_SCHEMA.find((entry) => entry.kind === action || actionToolName(entry.kind) === action)?.kind;
+    const name = action.trim();
+    const kind = ACTION_SCHEMA.find((entry) => entry.kind === name || actionToolName(entry.kind) === name)?.kind;
     if (kind) return { ...call, name: actionToolName(kind), args: JSON.stringify(args ?? {}) };
   }
   return call;

@@ -54,7 +54,7 @@ import { partsFor } from "@/lib/segment";
 import { createTurnActionRunner, runActions, runToolLoop, type ToolCallOutcome, type ToolRoundRecord, type ToolRoundSend } from "@/lib/tool-loop";
 import { mergeReplyText, canFinishAfterSideEffects } from "@/lib/reply-text";
 import { shouldRecoverThinking } from "@/lib/generation-policy";
-import { fixedDailyActionTools, MANUAL_TOOL, MANUAL_TOOL_NAME, manualCatalog, readHandbook, resolveManualCall, textTurnActionHints } from "@/lib/tool-manual";
+import { fixedDailyActionTools, MANUAL_TOOL, MANUAL_TOOL_NAME, manualCallFeedback, manualCatalog, readHandbook, resolveManualCall, textTurnActionHints } from "@/lib/tool-manual";
 import { parseToolArgs } from "@/lib/tool-wire";
 import { crumb, setPhase } from "@/lib/breadcrumbs";
 import { shouldUseNativeTools } from "@/lib/tool-protocol";
@@ -421,7 +421,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         const results: ToolCallOutcome[] = [];
         for (const call of calls) {
           if (call.name === MANUAL_TOOL_NAME) {
-            const result = "没有执行。查说明请传 query。执行请传有效的 action 和 args。动作名不确定时，先查说明。";
+            const result = manualCallFeedback(call.args);
             results.push({ ok: false, category: "badargs", title: "说明书参数", notice: result, result });
           } else if (kindOfToolName(call.name) === "tool.search" && !signal?.aborted) {
             const { args } = parseToolArgs(call.args);
@@ -433,8 +433,11 @@ export function useChatStream(opts: UseChatOpts = {}) {
               schemaPath: typeof args.schemaPath === "string" ? args.schemaPath : undefined,
               offset: typeof args.offset === "number" ? args.offset : undefined,
             }, { permissions: current.settings.permissions });
-            const ok = JSON.parse(result).ok === true;
-            results.push({ ok, category: ok ? "ok" : "badargs", title: "查说明书", notice: ok ? "已查说明书" : "未读到说明", result });
+            const receipt = JSON.parse(result);
+            const ok = receipt.ok === true;
+            const missing = receipt.matches === 0;
+            results.push({ ok, madeProgress: ok && !missing, category: ok ? "ok" : "badargs", title: "查说明书",
+              notice: missing ? "没找到匹配的工具" : ok ? "已查说明书" : "未读到说明", result });
           } else {
             const kind = kindOfToolName(call.name);
             if (kind === "media.speak" || kind === "voice.sendMessage" || kind === "call.start") explicitVoice = true;
