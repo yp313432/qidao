@@ -1,5 +1,5 @@
 import { dailyConversation } from "@/lib/story";
-import { CapacitorHttp, registerPlugin } from "@capacitor/core";
+import { Capacitor, CapacitorHttp, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { create } from "zustand";
 import { backgroundAutonomy, backgroundAutonomyAvailable } from "./background-autonomy-bridge";
@@ -17,11 +17,18 @@ import { dayKey } from "./wake-schedule";
 const STORAGE = "qidao:cloud-autonomy";
 const ID = /^[A-Za-z0-9_-]{1,120}$/;
 const honorPush = registerPlugin<{ getToken(): Promise<{ token: string }> }>("YisleHonorPush");
+type GooglePushState = { enabled: boolean; notificationAllowed: boolean; fid?: string };
+const googlePush = registerPlugin<{
+  status(): Promise<GooglePushState>;
+  setEnabled(options: { enabled: boolean }): Promise<GooglePushState>;
+  addListener(event: "registrationChanged", callback: () => void): Promise<PluginListenerHandle>;
+}>("YisleFcm");
+export const googlePushAvailable = () => isNativeApp() && Capacitor.isPluginAvailable("YisleFcm");
 type Connection = { endpoint: string; key: string; enabled: boolean };
 type CloudMessage = { id: string; text: string; conversationId: string; createdAt: number; taskId?: string };
 type TimedStatus = { id: string; next: number | null; last: { at: number; result: "saved" | "failed" } | null };
-type CloudStatus = { enabled: boolean; configured: boolean; pushReady: boolean; timedTasks?: boolean };
-type CloudState = { connection: Connection | null; status: CloudStatus | null; pushToken: string; error: string;
+type CloudStatus = { enabled: boolean; configured: boolean; pushReady: boolean; timedTasks?: boolean; fcmReady?: boolean };
+type CloudState = { connection: Connection | null; status: CloudStatus | null; pushToken: string; error: string; googlePushEnabled: boolean; googlePushRegistered: boolean;
   timed: Record<string, TimedStatus & { signature: string }> };
 
 function readConnection(): Connection | null {
@@ -31,7 +38,7 @@ function readConnection(): Connection | null {
 }
 
 export const useCloudAutonomy = create<CloudState>(() => ({
-  connection: readConnection(), status: null, pushToken: "", error: "", timed: {},
+  connection: readConnection(), status: null, pushToken: "", error: "", timed: {}, googlePushEnabled: false, googlePushRegistered: false,
 }));
 
 let syncQueue = Promise.resolve<unknown>(undefined);
@@ -159,6 +166,59 @@ async function refreshPushToken() {
   } catch { /* A build without Honor configuration can still sync cloud messages. */ }
 }
 
+async function syncGooglePush(connection: Connection) {
+  if (!googlePushAvailable()) return "unavailable";
+  const native = await googlePush.status();
+  useCloudAutonomy.setState({ googlePushEnabled: native.enabled });
+  if (!native.enabled || !native.fid) {
+    useCloudAutonomy.setState({ googlePushRegistered: false });
+    return "not_registered";
+  }
+  if (!(await request<CloudStatus>(connection, "/v1/status")).fcmReady) {
+    useCloudAutonomy.setState({ googlePushRegistered: false });
+    return "not_configured";
+  }
+  await request(connection, "/v1/push/device", "PUT", { fcmFid: native.fid });
+  useCloudAutonomy.setState({ googlePushRegistered: true });
+  return "registered";
+}
+
+async function disableGooglePush(connection: Connection | null) {
+  if (!googlePushAvailable()) return;
+  const native = await googlePush.status();
+  await googlePush.setEnabled({ enabled: false });
+  useCloudAutonomy.setState({ googlePushEnabled: false, googlePushRegistered: false });
+  if (connection && native.fid) {
+    // Do not delete a different device's registration.
+    await request(connection, "/v1/push/device", "PUT", { fcmFid: null, expectedFid: native.fid });
+  }
+}
+
+export function setGooglePushEnabled(enabled: boolean) {
+  return enqueue(async () => {
+    if (!googlePushAvailable()) throw new Error("此版本没有 Google 推送配置。");
+    const { connection } = useCloudAutonomy.getState();
+    if (!enabled) return disableGooglePush(connection);
+    if (!connection || !(await request<CloudStatus>(connection, "/v1/status")).fcmReady) {
+      throw new Error("先连接配置了 Google 推送的 Worker。");
+    }
+    if (!(await googlePush.status()).notificationAllowed) throw new Error("先在 Android 设置里允许 Yisle 发送通知。");
+    await googlePush.setEnabled({ enabled: true });
+    await syncGooglePush(connection);
+  });
+}
+
+export function testGooglePush(): Promise<{ result: string }> {
+  return enqueue(async () => {
+    const { connection } = useCloudAutonomy.getState();
+    if (!connection || !googlePushAvailable()) return { result: "not_registered" };
+    if (!(await googlePush.status()).notificationAllowed) return { result: "notifications_disabled" };
+    const result = await syncGooglePush(connection);
+    if (result !== "registered") return { result };
+    return request(connection, "/v1/push/test", "POST");
+  });
+}
+
 export function connectCloudAutonomy(endpoint: string, key: string) {
   return enqueue(async () => {
     let url: URL;
@@ -171,6 +231,8 @@ export function connectCloudAutonomy(endpoint: string, key: string) {
     const connection = { endpoint: url.origin, key: password, enabled: false };
     const status = await request<CloudStatus>(connection, "/v1/status");
     if (typeof status.enabled !== "boolean" || typeof status.pushReady !== "boolean") throw new Error("这个地址没有 Yisle 云端自主活动接口。");
+    const previous = useCloudAutonomy.getState().connection;
+    if (previous && previous.endpoint !== url.origin) await disableGooglePush(previous);
     if (status.enabled) await stopPhoneSchedule();
     saveConnection({ ...connection, enabled: status.enabled });
     useCloudAutonomy.setState({ status });
@@ -192,6 +254,7 @@ export function setCloudAutonomyEnabled(enabled: boolean, disconnect = false) {
     }
     await updateProfile(connection, enabled, true);
     if (disconnect) {
+      await disableGooglePush(connection).catch(() => {});
       saveConnection(null);
       useCloudAutonomy.setState({ status: null, pushToken: "" });
     } else if (!enabled) saveConnection({ ...connection, enabled: false });
@@ -285,6 +348,9 @@ export function registerCloudAutonomy(openChat: () => void) {
       const { connection } = useCloudAutonomy.getState();
       if (!connection || disposed || !useApp.getState().hydrated) return;
       if (refreshDevice && connection.enabled) await refreshPushToken();
+      if (refreshDevice) await syncGooglePush(connection).catch(() => {
+        useCloudAutonomy.setState({ googlePushRegistered: false });
+      });
       const messageId = pendingMessage;
       if (pull) {
         const opened = await importInbox(connection, messageId);
@@ -314,6 +380,13 @@ export function registerCloudAutonomy(openChat: () => void) {
   };
   const stateListener = App.addListener("appStateChange", ({ isActive }) => sync(isActive, isActive));
   const urlListener = App.addListener("appUrlOpen", ({ url }) => onLink(url));
+  const googleListener = googlePushAvailable()
+    ? googlePush.addListener("registrationChanged", () => {
+      void enqueue(async () => {
+        const { connection } = useCloudAutonomy.getState();
+        if (!disposed && connection) await syncGooglePush(connection);
+      }).catch(() => { if (!disposed) useCloudAutonomy.setState({ googlePushRegistered: false }); });
+    }) : undefined;
   void App.getLaunchUrl().then((launch) => onLink(launch?.url)).catch(() => {});
   sync(true, true);
   // Import after hydration or a new connection; publish changed inputs promptly, with a debounce for streaming.
@@ -340,6 +413,6 @@ export function registerCloudAutonomy(openChat: () => void) {
     clearTimeout(timer);
     unsubscribe();
     unsubscribeConnection();
-    for (const subscription of [stateListener, urlListener]) void subscription.then((handle) => handle.remove()).catch(() => {});
+    for (const subscription of [stateListener, urlListener, googleListener]) void subscription?.then((handle) => handle.remove()).catch(() => {});
   };
 }

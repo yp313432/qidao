@@ -62,6 +62,7 @@ import { toolProgressLabel } from "@/lib/tool-title";
 import type { AppAction, Attachment, ChatMessage, ChatStep } from "@/lib/types";
 import { uid } from "@/lib/utils";
 import { resolveVoiceLang, speak } from "@/lib/voice";
+import { earlierUserSpeechQuotes, replySpeechText } from "@/lib/reply-speech";
 const sendQueue = new ChatSendQueue(() => pushToast("发送没能完成，消息已保留在会话中。"));
 
 export const subscribeChatQueue = sendQueue.subscribe;
@@ -788,6 +789,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         steps: ChatStep[];
         splitAt: number;
         usedNative: boolean;
+        toolsClosed: boolean;
         reqError?: string;
         stalled: boolean;
         /** 撞上步数/时间上限时那句**如实说明**（由 tool-loop 算好，这里只负责拼进正文） */
@@ -900,6 +902,8 @@ export function useChatStream(opts: UseChatOpts = {}) {
             crumb("action", `第 ${round} 步：${calls.map((c) => c.name).join("、")}`);
             setPhase(`执行动作（${calls.map((c) => c.name).join("、")}）`);
           },
+          onClosing: () => setPhase("正在整理工具结果"),
+          filterClosingText: (text) => looksLikeAction(text) ? "" : shownText(text),
           onRound: (r) => {
             attachStickers();
             setStep(null);
@@ -927,6 +931,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         });
         state.pendingCalls = result.pendingCalls;
         state.usedNative = result.usedNative;
+        state.toolsClosed = result.toolsClosed === true;
         state.limitNote = result.limitNote;
         if (result.toolsRejected) {
           // 上游明确不要 tools → 交给外层按文本协议再来一遍
@@ -959,6 +964,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         steps: [],
         splitAt: 0,
         usedNative: false,
+        toolsClosed: false,
         stalled: false,
         limitNote: undefined,
       };
@@ -973,6 +979,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         state.steps = [];
         state.splitAt = 0;
         state.usedNative = false;
+        state.toolsClosed = false;
         state.reqError = undefined;
         state.stalled = false;
         state.limitNote = undefined;
@@ -1098,7 +1105,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
           alreadyDone.add(`${c.kind}|${stableArgs(c.args)}`);
         }
       }
-      const pendingTextActions = () => takeActions(content).filter((a) => {
+      const pendingTextActions = () => state.toolsClosed ? [] : takeActions(content).filter((a) => {
         const obj = a as unknown as Record<string, unknown>;
         const kind = String(obj.kind ?? "");
         const rest: Record<string, unknown> = { ...obj };
@@ -1292,10 +1299,11 @@ export function useChatStream(opts: UseChatOpts = {}) {
        * 时机由 `settings.voiceBubbleReply` 决定（默认"你先发语音他才语音回"）。
        * 合成失败**不打断这一轮** —— 文字照发，只是没有语音气泡。
        */
+      const convNow = useApp.getState().conversations.find((c) => c.id === conversationId);
+      const spoken = replySpeechText(finalText, earlierUserSpeechQuotes(convNow?.messages ?? [], messageId))
+        .replace(/\s+/g, " ").trim();
       let voiceAtt: Attachment | null = null;
       try {
-        const convNow = useApp.getState().conversations.find((c) => c.id === conversationId);
-        const spoken = finalText.replace(/\s+/g, " ").trim();
         if (
           convNow &&
           spoken.length >= 2 &&
@@ -1362,8 +1370,8 @@ export function useChatStream(opts: UseChatOpts = {}) {
         const q = useApp.getState().quota;
         if (q.used / QUOTA_LIMIT >= 0.9) notifyQuota(aiName);
       }
-      if (!explicitVoice && settings.voiceReplies && content && !suppressAutoSpeechRef.current) {
-        speak(content, { lang: resolveVoiceLang(settings.voiceLang) });
+      if (!explicitVoice && settings.voiceReplies && spoken && !suppressAutoSpeechRef.current) {
+        speak(spoken, { lang: resolveVoiceLang(settings.voiceLang) });
       }
       setStep(null);
       setBusy(false);

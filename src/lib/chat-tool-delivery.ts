@@ -3,6 +3,7 @@ import { useApp } from "./store";
 import { buildVoiceAttachment } from "./voice-bubble";
 import { exportDocument, exportFilename } from "./document-export";
 import { uid } from "./utils";
+import { earlierUserSpeechQuotes, replySpeechText } from "./reply-speech";
 
 export function deliverToOrigin(origin: ActionOrigin, attachment: Attachment): boolean {
   const state = useApp.getState();
@@ -22,7 +23,10 @@ function fileDataUrl(file: Blob): Promise<string> {
 }
 
 export async function deliverVoiceMessage(origin: ActionOrigin, text: string): Promise<boolean> {
-  const attachment = await buildVoiceAttachment(text);
+  const messages = useApp.getState().conversations.find((c) => c.id === origin.conversationId)?.messages ?? [];
+  const spoken = replySpeechText(text, earlierUserSpeechQuotes(messages, origin.replyId)).trim();
+  if (!spoken) return false;
+  const attachment = await buildVoiceAttachment(spoken);
   return Boolean(attachment && deliverToOrigin(origin, attachment));
 }
 export async function deliverDocument(origin: ActionOrigin, title: string, body: string, format: "docx" | "pdf"): Promise<string | null> {

@@ -98,20 +98,19 @@ function argsText(fn: WireFunctionCall | undefined): string {
 }
 
 /**
- * 累加参数文本 —— 跟 `name` 同一个坑（用户 m02731：调工具老报「参数不是合法的 JSON」）。
- *
- * OpenAI 规范里 `arguments` 是**逐片增量**给的（`{"a":` + `1}`），所以要拼；
- * 但有些中转站**每帧重发整段 JSON**，无脑 `+=` 就拼成 `{"a":1}{"a":1}` → 解析失败。
- *
- * 判据：新片段是"重复的同名内容 / 已经结尾的一部分"就忽略；
- * 是"更长的完整版"（以已拼内容开头）就替换；否则才当作真分片拼接。
+ * Preserve true deltas (notably two consecutive closing braces for nested JSON).
+ * Only collapse a replay when the next frame itself is a complete object snapshot.
  */
 function mergeArgsText(cur: string, next: string): string {
   if (!next) return cur;
   if (!cur) return next;
-  if (next === cur) return cur;
-  if (cur.endsWith(next)) return cur;
-  if (next.startsWith(cur)) return next;
+  if (next.trimStart().startsWith("{") &&
+      (next.startsWith(cur) || cur.trim() === next.trim())) {
+    try {
+      const snapshot: unknown = JSON.parse(next);
+      if (snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)) return next;
+    } catch { /* A fragment still needs to be appended. */ }
+  }
   return cur + next;
 }
 

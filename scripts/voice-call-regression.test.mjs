@@ -94,3 +94,32 @@ test("call speech queue continues through all streamed sentences and surfaces pl
   assert.equal(await fail.promise, "测试错误");
   assert.deepEqual(spoken, ["好呀，我在听。", "今天想聊点什么？", "我随时都在。", "出错。"]);
 });
+
+test("a streamed call never passes the quote or label to synthesis across frame boundaries", async () => {
+  const { replySpeechText } = await import("../src/lib/reply-speech.ts");
+  for (const frames of [
+    ["> 引", "用：好吧！", "\n\n我知道。", "然后呢"],
+    ["> 好", "吧！", "\n\n我知道。", "然后呢"],
+    ["引", "用：好吧！", "\n\n我知道。", "然后呢"],
+  ]) {
+    const heard = [];
+    const m = await load("speech-queue", { tts: { stopSpeaking() {}, speakTextAsync: async (text) => {
+      heard.push(text);
+      return { ok: true };
+    } } });
+    const stream = m.createSentenceStreamer();
+    const queue = m.createSpeechQueue({ onError: assert.fail });
+    let raw = "", offset = 0;
+    for (const [i, fragment] of frames.entries()) {
+      raw += fragment;
+      const spoken = replySpeechText(raw, ["好吧！"], i !== frames.length - 1);
+      for (const sentence of stream.push(spoken.slice(offset))) queue.push(sentence);
+      offset = spoken.length;
+      await delay();
+      if (i < 2) assert.deepEqual(heard, [], "header must not reach synthesis before text arrives");
+    }
+    queue.push(stream.flush());
+    await delay();
+    assert.deepEqual(heard, ["我知道。", "然后呢"]);
+  }
+});

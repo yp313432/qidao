@@ -31,3 +31,27 @@ export function isVerbatimQuote(quote: string, priorUserText: string): boolean {
   const q = normalizeQuote(quote);
   return q.length >= 2 && normalizeQuote(priorUserText).includes(q);
 }
+
+/** Recover an unlabelled reply quote only when it matches an earlier user message. */
+export function splitAssistantReplyQuote(
+  content: string,
+  matchesEarlierUser: (quote: string) => boolean,
+  streaming = false,
+): { quote: string | null; body: string } {
+  const tagged = splitQuote(content);
+  if (tagged.quote) {
+    return { quote: matchesEarlierUser(tagged.quote) ? tagged.quote : null, body: tagged.body };
+  }
+  // Wait for a possible quote line to finish before exposing it inside a bubble.
+  if (streaming && !/[\r\n]/.test(content) && /^[ ]{0,3}>/.test(content)) {
+    return { quote: null, body: "" };
+  }
+  const bare = /^[ ]{0,3}>[ \t]*([^>\r\n][^\r\n]*)(?:\r?\n)+([\s\S]+)$/.exec(content);
+  const quote = bare?.[1]?.trim();
+  const body = bare?.[2];
+  // Preserve intentional Markdown quotes, including multi-line quotations,
+  // and never treat text the user hasn't said as a reply reference.
+  if (!quote || !body?.trim() || /^[ \t]*>/m.test(body.split(/\r?\n/).find((line) => line.trim()) ?? "") ||
+      !matchesEarlierUser(quote)) return tagged;
+  return { quote, body };
+}

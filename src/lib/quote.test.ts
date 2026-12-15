@@ -9,7 +9,9 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isVerbatimQuote, splitQuote } from "./quote.ts";
+import { isVerbatimQuote, splitAssistantReplyQuote, splitQuote } from "./quote.ts";
+import { needsMarkdownLayout } from "./markdown-syntax.ts";
+import { splitSegments } from "./segment.ts";
 
 describe("splitQuote", () => {
   it("摘掉引用头，正文原样保留", () => {
@@ -64,5 +66,31 @@ describe("isVerbatimQuote", () => {
 
   it("她一个字都没说过时一律不算", () => {
     assert.equal(isVerbatimQuote("随便一句", ""), false);
+  });
+});
+
+describe("unlabelled reply quotes", () => {
+  const matchesEarlier = (quote: string) => isVerbatimQuote(quote, "好吧");
+  it("uses a verified bare quote as one reference and segments only the reply body", () => {
+    for (const raw of ["> 好吧\n第一句。第二句。", "> 引用：好吧\n\n第一句。第二句。"]) {
+      const result = splitAssistantReplyQuote(raw, matchesEarlier);
+      assert.equal(result.quote, "好吧");
+      assert.equal(needsMarkdownLayout(result.body), false);
+      assert.deepEqual(splitSegments(result.body), ["第一句。", "第二句。"]);
+    }
+  });
+
+  it("does not steal a literary quote, consecutive blockquotes or a quote-only reply", () => {
+    for (const raw of ["> 没说过\n\n第一句。", "> 好吧\n> 还要一句\n\n第一句。", "> 好吧"]) {
+      assert.deepEqual(splitAssistantReplyQuote(raw, matchesEarlier), { quote: null, body: raw });
+      assert.equal(needsMarkdownLayout(raw), true);
+    }
+  });
+
+  it("hides a single unfinished quote while streaming, and keeps genuine Markdown in the remaining reply", () => {
+    assert.deepEqual(splitAssistantReplyQuote("> 好", matchesEarlier, true), { quote: null, body: "" });
+    const body = "这里有清单。\n\n- 第一项\n- 第二项";
+    assert.deepEqual(splitAssistantReplyQuote("> 好吧\n\n" + body, matchesEarlier), { quote: "好吧", body });
+    assert.equal(needsMarkdownLayout(body), true);
   });
 });

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { KButton } from "@/components/ui-kit";
-import { connectCloudAutonomy, setCloudAutonomyEnabled, testCloudAutonomy, useCloudAutonomy, type CloudTestResult } from "@/lib/cloud-autonomy";
+import { connectCloudAutonomy, googlePushAvailable, setCloudAutonomyEnabled, setGooglePushEnabled, testCloudAutonomy, testGooglePush, useCloudAutonomy, type CloudTestResult } from "@/lib/cloud-autonomy";
 import { IS_APP } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { Row } from "./me-widgets";
@@ -8,7 +8,7 @@ import { Row } from "./me-widgets";
 const TEST_RESULTS: Record<string, string> = {
   pushed: "消息已保存，推送服务已接收。查看锁屏通知。",
   saved: "消息已保存。推送还没连上，下次打开会同步到对话。",
-  push_failed: "消息已保存，荣耀推送发送失败。检查推送配置。",
+  push_failed: "消息已保存，系统推送发送失败。检查推送配置。",
   model_failed: "上游没有返回可用回复，请检查中转站、密钥和模型。",
   configuration_changed: "配置刚变了，用新配置再试一次。",
   idle: "这轮没有生成消息。",
@@ -38,7 +38,7 @@ function testMessage({ result, detail }: CloudTestResult): string {
 }
 
 export function CloudAutonomySetting() {
-  const { connection, status, pushToken, error } = useCloudAutonomy();
+  const { connection, status, pushToken, error, googlePushEnabled, googlePushRegistered } = useCloudAutonomy();
   const notifications = useApp((s) => s.settings.notifications);
   const [expanded, setExpanded] = useState(false);
   const [endpoint, setEndpoint] = useState("");
@@ -84,6 +84,19 @@ export function CloudAutonomySetting() {
         <>
           <Row label="云端自主活动" hint="开启后同步当前普通会话的近期文字、人设、摘要和自定义 API 密钥到你的 Worker。"
             checked={connection.enabled} disabled={pending} onChange={(value) => void act(() => setCloudAutonomyEnabled(value))} />
+          {googlePushAvailable() && <>
+            <Row label="Google 云端通知" hint="只登记此设备，不开启云端自主活动，也不上传聊天。"
+              checked={googlePushEnabled} disabled={pending} onChange={(value) => void act(() => setGooglePushEnabled(value))} />
+            {googlePushEnabled && <p className="k-hint">{googlePushRegistered ? "设备已登记。" : "等待 Google 登记设备。"}</p>}
+            {googlePushEnabled && <KButton disabled={pending} onClick={() => void act(async () => {
+              const { result } = await testGooglePush();
+              setNote(result === "pushed" ? "Google 已接收发送请求，是否送达以手机通知为准。" :
+                result === "not_registered" ? "设备还没登记，稍后再试。" :
+                  result === "not_configured" ? "这个 Worker 没配置 Google 推送。" :
+                    result === "notifications_disabled" ? "先在 Android 设置里允许 Yisle 发送通知。" :
+                      "Google 推送未发出，请检查 Worker 权限和配置。");
+            })}>测推送（不耗模型额度）</KButton>}
+          </>}
           {connection.enabled && <p className="k-hint">
             {status?.configured ? "云端已收到上游设置。" : "等待普通会话和自定义 API 上游。"}
             {notifications && (status?.pushReady && pushToken ? " 荣耀推送设备已登记。" : " 荣耀推送等待配置。")}

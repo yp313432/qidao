@@ -42,6 +42,7 @@ import {
   shareText,
 } from "@/lib/native-device";
 import { speakTextAsync } from "@/lib/tts";
+import { earlierUserSpeechQuotes, replySpeechText } from "@/lib/reply-speech";
 import {
   feedFlower,
   filterFlowerByHint,
@@ -587,7 +588,11 @@ const stamp = (t: number): string =>
     }
     case "learn.speak":
     case "media.speak": {
-      const text = action.text.trim();
+      const origin = ctx.origin;
+      const messages = origin && st.conversations.find((c) => c.id === origin.conversationId)?.messages;
+      const text = (action.kind === "media.speak" && origin
+        ? replySpeechText(action.text, earlierUserSpeechQuotes(messages || [], origin.replyId))
+        : action.text).trim();
       if (!text) return "没内容可读";
       // 统一走 lib/tts：它处理了「语音包没加载 / cancel 抢跑 / 卡在 paused」这些坑，
       // 并且失败时给得出原因（而不是让用户对着一个不响的按钮反复点）

@@ -17,6 +17,7 @@ const { runToolLoop, runOneAction } = await import("../src/lib/tool-loop.ts");
 const { MANUAL_TOOL, manualCallFeedback, manualCatalog, readHandbook, resolveManualCall } = await import("../src/lib/tool-manual.ts");
 const { callSentence } = await import("../src/lib/call-sentence.ts");
 const { makeDirectRound } = await import("../src/lib/chat-client.ts");
+const { createDeltaAccumulator } = await import("../src/lib/tool-calls.ts");
 
 const url = "https://example.invalid/demo.mp3";
 const good = { action: "media.import", args: { url } };
@@ -58,7 +59,7 @@ test("mistyped required URLs produce actionable feedback before permission or ne
   }
 });
 
-async function simulate(rounds, execute) {
+async function simulate(rounds, execute, final = "我先停了，这轮没能导入。") {
   let sent = 0;
   const wire = [];
   // Exercise the Android direct-upstream streaming parser and the real tool loop,
@@ -67,10 +68,14 @@ async function simulate(rounds, execute) {
     model: "deepseek-flash", upstreamModel: "deepseek-flash",
     customBaseUrl: "https://example.invalid/v1", customApiKey: "offline",
   }, async (_url, init) => {
-    wire.push(JSON.parse(init.body));
-    const call = rounds[sent++];
-    const delta = call ? { tool_calls: [{ index: 0, id: "call_" + sent, type: "function",
-      function: { name: call.name, arguments: call.args } }] } : { content: "收到结果了。" };
+    const req = JSON.parse(init.body);
+    wire.push(req);
+    const requested = rounds[sent++];
+    const closing = !req.tools;
+    const calls = closing ? (Array.isArray(final) ? final : []) : Array.isArray(requested) ? requested : requested ? [requested] : [];
+    const call = calls.length > 0;
+    const delta = call ? { tool_calls: calls.map((entry, index) => ({ index, id: `call_${sent}_${index}`, type: "function",
+      function: { name: entry.name, arguments: entry.args } })) } : { content: closing ? final : requested === false ? "" : "收到结果了。" };
     const data = { choices: [{ delta, finish_reason: call ? "tool_calls" : "stop" }], usage: { prompt_tokens: 8000 } };
     return new Response("data: " + JSON.stringify(data) + "\n\ndata: [DONE]\n\n",
       { headers: { "content-type": "text/event-stream" } });
@@ -103,12 +108,18 @@ test("same bad request gets feedback once and never runs again", async () => {
     exec++;
     return failure(manualCallFeedback(call.args));
   });
-  assert.equal(sent, 2);
+  assert.equal(sent, 3);
   assert.equal(exec, 1);
   assert.equal(result.stoppedBy, "toolNoProgress");
-  assert.equal(result.usage.prompt, 16000);
+  assert.equal(result.usage.prompt, 24000);
   assert.match(wire[1].messages.at(-1).content, /args 必须是对象/);
-  assert.match(result.limitNote, /已停止重试/);
+  assert.equal(wire[2].tools, undefined);
+  assert.equal(wire[2].max_tokens ?? wire[2].max_completion_tokens, 384);
+  assert.match(wire[2].messages.at(-1).content, /真实|实际工具回执/);
+  assert.match(result.content, /没能导入/);
+  assert.equal(result.toolsClosed, true);
+  assert.equal(result.pendingCalls.length, 0);
+  assert.equal(result.limitNote, undefined);
 });
 
 test("one corrected parameter is allowed, while distinct endless failures stop after three requests", async () => {
@@ -118,7 +129,7 @@ test("one corrected parameter is allowed, while distinct endless failures stop a
   assert.equal(corrected.sent, 3);
   assert.equal(corrected.result.stoppedBy, "done");
   const loop = await simulate([malformed("bad"), malformed("bad again"), malformed([]), malformed(null)], run);
-  assert.equal(loop.sent, 3);
+  assert.equal(loop.sent, 4);
   assert.equal(loop.result.stoppedBy, "toolNoProgress");
 });
 
@@ -127,4 +138,74 @@ test("valid, distinct actions can still finish a long chain", async () => {
   const { sent, result } = await simulate(calls, () => ok);
   assert.equal(sent, 9);
   assert.equal(result.stoppedBy, "done");
+});
+
+test("same failure in one batch does not execute twice", async () => {
+  const broken = facade({ action: "media.import", args: "broken" });
+  let executed = 0;
+  const { sent, result } = await simulate([[broken, broken]], async () => {
+    executed++;
+    return failure("args 必须是对象");
+  });
+  assert.equal(executed, 1);
+  assert.equal(sent, 2);
+  assert.equal(result.rounds[0].calls.length, 2);
+  assert.match(result.rounds[0].calls[1].result, /没有再执行/);
+});
+
+test("a tool call returned despite closing mode is ignored, and a local reply still appears", async () => {
+  const broken = facade({ action: "media.import", args: "broken" });
+  let executed = 0;
+  const { sent, result } = await simulate([broken, broken], async () => {
+    executed++;
+    return failure("args 必须是对象");
+  }, [facade(good)]);
+  assert.equal(executed, 1);
+  assert.equal(sent, 3);
+  assert.match(result.content, /没有执行/);
+  assert.equal(result.toolsClosed, true);
+});
+
+test("cancel does not trigger another model request", async () => {
+  const control = new AbortController();
+  let sent = 0;
+  const result = await runToolLoop({
+    send: async () => {
+      sent++;
+      return { content: "", thinking: "", toolCalls: [facade(good)] };
+    },
+    tools: [MANUAL_TOOL], baseMessages: [], signal: control.signal,
+    runActions: async () => { control.abort(); return [failure("stopped")]; },
+  });
+  assert.equal(result.stoppedBy, "aborted");
+  assert.equal(sent, 1);
+});
+
+test("two genuine closing-brace deltas survive, while an exact full-object replay is deduped", () => {
+  const acc = createDeltaAccumulator();
+  const fragments = ['{"action":"media.import","args":{"url":"https://example.invalid/demo.mp3"', '}', '}'];
+  fragments.forEach((args) => acc.push({ tool_calls: [{ index: 0, function: { name: "yisle", arguments: args } }] }));
+  const full = fragments.join("");
+  assert.equal(acc.calls()[0].args, full);
+  assert.deepEqual(JSON.parse(full), good);
+  acc.push({ tool_calls: [{ index: 0, function: { name: "yisle", arguments: full } }] });
+  assert.equal(acc.calls()[0].args, full);
+});
+
+test("a malformed JSON request never reaches the gate and strict history gets a valid placeholder", async () => {
+  const malformed = { ...facade(good), args: '{"action":"media.import","args":{' };
+  const { sent, wire, result } = await simulate([malformed, facade(good)], async (call) =>
+    call.name === "yisle" ? failure(manualCallFeedback(call.args)) : ok);
+  assert.equal(sent, 3);
+  assert.equal(wire[1].messages.findLast((m) => m.tool_calls).tool_calls[0].function.arguments, "{}");
+  assert.match(wire[1].messages.at(-1).content, /不是合法的 JSON/);
+  assert.equal(result.stoppedBy, "done");
+});
+
+test("empty repair response still receives one text-only closing request", async () => {
+  const broken = facade({ action: "media.import", args: "broken" });
+  const { sent, wire, result } = await simulate([broken, false], async () => failure("args 必须是对象"));
+  assert.equal(sent, 3);
+  assert.equal(wire[2].tools, undefined);
+  assert.match(result.content, /没能导入/);
 });

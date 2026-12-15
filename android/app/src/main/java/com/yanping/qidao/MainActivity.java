@@ -31,6 +31,11 @@ public class MainActivity extends BridgeActivity {
     } catch (ClassNotFoundException ignored) {
       // The push SDK is included only in builds configured with mcs-services.json.
     }
+    try {
+      registerPlugin(Class.forName("com.yanping.qidao.YisleFcmPlugin").asSubclass(Plugin.class));
+    } catch (ClassNotFoundException ignored) {
+      // Builds without the Android Firebase client configuration do not include FCM.
+    }
     // 注册自定义插件：把闹钟交给系统时钟（见 SystemAlarmPlugin）
     registerPlugin(SystemAlarmPlugin.class);
     // 注册自定义插件：**主动感知的原生入口**（见 SenseBridgePlugin）

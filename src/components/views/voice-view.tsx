@@ -7,6 +7,7 @@ import { Avatar } from "@/components/shared/avatar";
 import { VoiceWave } from "@/components/shared/voice-wave";
 import { resolveAiName } from "@/lib/branding";
 import { createSentenceStreamer, createSpeechQueue, type SpeechQueue } from "@/lib/speech-queue";
+import { earlierUserSpeechQuotes, replySpeechText } from "@/lib/reply-speech";
 import { keepScreenAwake, type WakeLockHandle } from "@/lib/wake-lock";
 import { useApp } from "@/lib/store";
 import { useChatStream } from "@/lib/use-chat";
@@ -111,7 +112,7 @@ export function VoiceView() {
   const queueRef = useRef<SpeechQueue | null>(null);
   const streamerRef = useRef<ReturnType<typeof createSentenceStreamer> | null>(null);
   /** 流式文本已经念到第几个字（按消息 id 分开记，换一轮就重置） */
-  const streamRef = useRef<{ id: string; chars: number }>({ id: "", chars: 0 });
+  const streamRef = useRef<{ id: string; chars: number; quotes: string[] }>({ id: "", chars: 0, quotes: [] });
   /**
    * 这一轮"文本流完了"没有。
    *
@@ -173,9 +174,10 @@ export function VoiceView() {
         if (!current()) return;
         got = true;
         setHeard(t);
+        setSaid("");
         baselineRef.current = lastAssistantRef.current;
         turnDoneRef.current = false;
-        streamRef.current = { id: "", chars: 0 };
+        streamRef.current = { id: "", chars: 0, quotes: [] };
         streamerRef.current?.reset();
         queueRef.current?.reset();
         phaseRef.current = "thinking";
@@ -260,12 +262,12 @@ export function VoiceView() {
   useEffect(() => {
     if (phaseRef.current !== "thinking" && phaseRef.current !== "speaking") return;
     if (!lastAssistantId || lastAssistantId === baselineRef.current) return;
-    const text = lastAssistantText;
-
     if (streamRef.current.id !== lastAssistantId) {
-      // 新的一轮：清空上轮的缓冲和"停用"状态
-      streamRef.current = { id: lastAssistantId, chars: 0 };
+      const state = useApp.getState();
+      const messages = state.conversations.find((c) => c.id === state.activeId)?.messages ?? [];
+      streamRef.current = { id: lastAssistantId, chars: 0, quotes: earlierUserSpeechQuotes(messages, lastAssistantId) };
     }
+    const text = replySpeechText(lastAssistantText, streamRef.current.quotes, busy);
 
     const fresh = text.slice(streamRef.current.chars);
     if (!fresh) return;
@@ -277,7 +279,7 @@ export function VoiceView() {
       if (phaseRef.current === "thinking") setPhase("speaking");
       for (const s of sentences) queueRef.current?.push(s);
     }
-  }, [lastAssistantId, lastAssistantText]);
+  }, [lastAssistantId, lastAssistantText, busy]);
 
   // 文本流结束 → 把最后一句（常常没有标点）也念掉，念完再回去听
   useEffect(() => {
