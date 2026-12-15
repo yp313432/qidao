@@ -56,3 +56,13 @@ export class ManualSendDrafts {
 }
 
 export const manualSendDrafts = new ManualSendDrafts();
+
+
+/** Metadata controls header/spacing only. Never infer a batch from timestamps. */
+export function continuesSendBatch(
+  message: { role: string; sendBatchId?: string },
+  previous?: { role: string; sendBatchId?: string },
+): boolean {
+  return message.role === "user" && previous?.role === "user" &&
+    Boolean(message.sendBatchId && message.sendBatchId === previous.sendBatchId);
+}

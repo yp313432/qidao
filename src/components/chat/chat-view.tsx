@@ -1,3 +1,4 @@
+import { continuesSendBatch } from "@/lib/manual-send-drafts";
 import { pushToast } from "@/lib/toast";
 import { GeneratedDocumentDownload } from "@/components/shared/chat-tool-delivery";
 import { QueuedReplyRow, StagedChatMessages, useManualDraftRows } from "@/components/chat/manual-send-rows";
@@ -1022,7 +1023,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
               窄屏 14px 由 px-3.5 提供，别改回 px-2（两边会差 8px）。
             */}
             <ol
-              className="space-y-5 px-3.5 pt-4"
+              className="k-chat-message-list px-3.5 pt-4"
               style={{
                 fontSize: `${chatFontPx(settings.chatFontSize)}px`,
                 /* paddingBottom 由悬浮对话框的实测高度决定（见 composerWrap）：
@@ -1034,6 +1035,10 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
               {win.list((raw, i) => {
                 const { m, visibleParts, noBody, quoted, pages, markdownLayout } = prepareMessage(raw);
                 const mine = m.role === "user";
+                // Keep a header if the viewport or the summary divider splits a batch.
+                const batchContinuation = i > win.start && i !== summaryAt &&
+                  continuesSendBatch(m, conv?.messages[i - 1]);
+                const validQuote = quoted && (mine || isVerbatimQuote(quoted, userWords)) ? quoted : undefined;
                 const streaming = liveId === m.id;
                 const requestError = m.requestError;
                 const pendingPlaceholder = noBody && streaming;
@@ -1050,6 +1055,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                       id={`msg-${m.id}`}
                       className={cn(
                         "flex flex-col rounded-3xl",
+                        batchContinuation && "k-chat-message-continuation",
                         // 搜索跳过来的那条闪一圈，不然不知道跳到哪了
                         flashId === m.id && "aster-highlight",
                       )}
@@ -1071,7 +1077,8 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                          justify-end 于是又变回"靠左"，两者互相抵消（我踩过）。
                       头像用 26px（用户 m02816 选的）：名字行里够看，整条消息又不显臃肿。
                     */}
-                        <div
+                        {!batchContinuation && <div
+                          data-testid="chat-message-header"
                           className={cn(
                             "mb-1 flex items-center gap-2",
                             mine ? "justify-end" : "justify-start",
@@ -1151,9 +1158,9 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                               </span>
                             </>
                           )}
-                        </div>
+                        </div>}
 
-                        {quoted && (mine || isVerbatimQuote(quoted, userWords)) && <QuoteBar text={quoted} />}
+                        {mine && validQuote && <QuoteBar text={validQuote} />}
                         {mine ? (
                           (() => {
                             const body = m.content;
@@ -1256,25 +1263,6 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                         ) : (
                           /* ⚠️ 同上：`w-full` 必须留（否则长回复会把这一列撑成"一行不换行"） */
                           <MessageSourceScope message={raw}>
-                            {/*
-                          他发的**语音气泡**（用户 m11313："他发给我也是语音气泡"）。
-                          放在正文上方：语音是这条消息本身，正文只是气泡下的转写。
-                         */}
-                            {(m.attachments ?? []).some((a) => a.kind === "audio") && (
-                              <div className="mb-1.5 flex flex-col items-start gap-1">
-                                {(m.attachments ?? [])
-                                  .filter((a) => a.kind === "audio")
-                                  .map((a) => (
-                                    <VoiceBubble
-                                      key={a.id}
-                                      att={a}
-                                      plain={aiPlain}
-                                      convId={conv!.id}
-                                      msgId={m.id}
-                                    />
-                                  ))}
-                              </div>
-                            )}
                             {/* 思考链不再占正文的地方 —— 点开从**底部弹一层**（Claude 那种）
                             （用户："改成 Claude 那种思考链，点开是从下面弹出来的那种，单独一层"） */}
                             {(() => {
@@ -1325,6 +1313,26 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                                 </button>
                               );
                             })()}
+                            {validQuote && <QuoteBar text={validQuote} />}
+                            {/*
+                          他发的**语音气泡**（用户 m11313："他发给我也是语音气泡"）。
+                          放在正文上方：语音是这条消息本身，正文只是气泡下的转写。
+                         */}
+                            {(m.attachments ?? []).some((a) => a.kind === "audio") && (
+                              <div className="mb-1.5 flex flex-col items-start gap-1">
+                                {(m.attachments ?? [])
+                                  .filter((a) => a.kind === "audio")
+                                  .map((a) => (
+                                    <VoiceBubble
+                                      key={a.id}
+                                      att={a}
+                                      plain={aiPlain}
+                                      convId={conv!.id}
+                                      msgId={m.id}
+                                    />
+                                  ))}
+                              </div>
+                            )}
                             {/* 弹层本身挂在页面根节点（见文件下方 <ThinkingSheet>）——
                             原来写在 messages.map 里面，每条消息挂一个全屏浮层，
                             既冗余又容易被消息区的滚动/重渲染带歪。 */}

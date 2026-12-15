@@ -1372,7 +1372,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
   );
 
   const enqueueOutgoing = useCallback(
-    (outgoing: readonly OutgoingMessage[], targetId?: string) => {
+    (outgoing: readonly OutgoingMessage[], targetId?: string, batch = false) => {
       const messages = outgoing.filter(({ text, attachments }) => text.trim() || attachments?.length);
       if (!messages.length) return;
       const state = useApp.getState();
@@ -1382,8 +1382,9 @@ export function useChatStream(opts: UseChatOpts = {}) {
         return;
       }
       let conversationId = targetId ?? state.activeId ?? undefined;
+      const batchId = batch && messages.length > 1 ? uid("sendgroup") : undefined;
       for (const { text, attachments } of messages) {
-        conversationId = useApp.getState().appendUserMessage(text, attachments, conversationId).conversationId;
+        conversationId = useApp.getState().appendUserMessage(text, attachments, conversationId, batchId).conversationId;
       }
       if (!conversationId) return;
       const chatId = conversationId;
@@ -1414,7 +1415,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
   }, [enqueueOutgoing]);
 
   const sendBatch = useCallback((messages: readonly OutgoingMessage[], conversationId?: string) =>
-    Boolean(enqueueOutgoing(messages, conversationId)), [enqueueOutgoing]);
+    Boolean(enqueueOutgoing(messages, conversationId, true)), [enqueueOutgoing]);
 
   /** 重新生成某一条助手回复：保留它之前的历史，清空本条再跑一次。 */
   const regenerate = useCallback(

@@ -710,7 +710,7 @@ export type AppState = {
     text: string,
     attachments?: Attachment[],
   ) => { conversationId: string; user: ChatMessage; assistant: ChatMessage };
-  appendUserMessage: (text: string, attachments?: Attachment[], conversationId?: string) => { conversationId: string; user: ChatMessage };
+  appendUserMessage: (text: string, attachments?: Attachment[], conversationId?: string, sendBatchId?: string) => { conversationId: string; user: ChatMessage };
   beginAssistantReply: (conversationId: string) => ChatMessage | null;
   patchMessage: (conversationId: string, messageId: string, patch: Partial<ChatMessage>) => void;
   finalizeAssistant: (conversationId: string, messageId: string, patch: Partial<ChatMessage>) => void;
@@ -1760,12 +1760,13 @@ export const useApp = create<AppState>()(
         set((s) => ({
           conversations: s.conversations.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)),
         })),
-      appendUserMessage: (text, attachments, targetId) => {
+      appendUserMessage: (text, attachments, targetId, sendBatchId) => {
         let conversationId = targetId ?? get().activeId;
         if (!conversationId || !get().conversations.some((c) => c.id === conversationId)) {
           conversationId = get().newChat();
         }
         const user: ChatMessage = { id: uid("m"), role: "user", content: text,
+          ...(sendBatchId ? { sendBatchId } : {}),
           attachments: attachments?.length ? attachments : undefined,
           thinking: "", thinkingDurationMs: 0, createdAt: Date.now() };
         set((s) => {

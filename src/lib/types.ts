@@ -187,6 +187,8 @@ export type ChatStep =
   | { kind: "call"; call: ToolCallRecord };
 
 export type ChatMessage = {
+  /** Local display group for user messages confirmed with one press of the paper plane. */
+  sendBatchId?: string;
   cacheIncomplete?: boolean;
   id: string;
   role: ChatRole;
