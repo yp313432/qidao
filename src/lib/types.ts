@@ -202,6 +202,7 @@ export type ChatMessage = {
   createdAt: number;
   model?: ModelId;
   savedToDocs?: boolean;
+  /** Summary source IDs stored by older versions. */
   summarySources?: string[];
   recallIds?: string[];
   recallTrace?: { id:string; route:string; tokens:number; hash:string; length:number }[];

@@ -548,7 +548,6 @@ export function useChatStream(opts: UseChatOpts = {}) {
       context.userMessageTiming = describeUserMessageTiming(current?.messages ?? [], messageId);
       const { last, recent } = historyText(history);
       const query = recallQuery(last, recent);
-      const summarySources: string[] = [];
       const recallIds: string[] = [];
       const recallTrace: NonNullable<ChatMessage["recallTrace"]> = [];
       /**
@@ -612,10 +611,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
           const route = ["远程重排","本地向量","接口向量"].includes(why) ? why : matchedBy === "semantic" ? "模型精排" : why.startsWith("标签") ? "标签匹配"
             : ["近义表达","专名","关键词","多个关键词"].includes(why) ? why : "正文匹配";
           recallTrace.push({id:memory.id,route:hop ? "二次检索 · "+route : route,tokens:cost,hash:shortHash(text),length:excerpt.length});
-          if (fromSummary) {
-            summarySources.push(memory.id);
-            summaryPositions.set(memory.id, awareness.length);
-          }
+          if (fromSummary) summaryPositions.set(memory.id, awareness.length);
           awareness.push(line);
           return true;
         };
@@ -1363,7 +1359,6 @@ export function useChatStream(opts: UseChatOpts = {}) {
         recallIds: delivered && recallIds.length ? recallIds : undefined,
         requestError,
         cacheIncomplete: Boolean(requestError || ac.signal.aborted || finishReason === "length"),
-        summarySources: summarySources.length ? summarySources : undefined,
         parts,
         attachments,
         thinking,

@@ -4,12 +4,17 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useDismissable } from "@/lib/dismiss-stack";
 import { useApp } from "@/lib/store";
 import { inStoryWindow, storyWindowName } from "@/lib/story";
-import { summaryBlockRefs, verifiedSummaryQuote } from "@/lib/summary-blocks";
+import { isLive } from "@/lib/memory";
+import { checkOrigin } from "@/lib/memory-turn";
+import { blockToRecallable, summaryBlockRefs, verifiedSummaryQuote } from "@/lib/summary-blocks";
 import { summaryEntries } from "@/lib/summary-library";
+import { shortHash } from "@/lib/tokens";
+import type { ChatMessage } from "@/lib/types";
 
 type SourceCard = {
   id: string;
   title: string;
+  detail?: string;
   text?: string;
   quote?: string;
   window?: string;
@@ -18,12 +23,14 @@ type SourceCard = {
 
 const sourceDate = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" });
 
-export function SummarySourceDeck({
+export function RecallSourceDeck({
   ids,
+  trace,
   trigger,
   onClose,
 }: {
   ids: string[];
+  trace?: ChatMessage["recallTrace"];
   trigger: HTMLButtonElement;
   onClose: () => void;
 }) {
@@ -38,27 +45,40 @@ export function SummarySourceDeck({
     const refs = new Map(summaryBlockRefs(conversations).map((ref) => [ref.id, ref]));
     const entries = new Map(summaryEntries(conversations).map((entry) => [entry.id, entry]));
     const chats = new Map(conversations.map((chat) => [chat.id, chat]));
+    const traced = new Map(trace?.map((item) => [item.id, item]));
     return ids.map((id): SourceCard => {
+      const item = traced.get(id);
       const ref = refs.get(id);
       const entry = entries.get(ref?.summaryId ?? id);
-      const memory = ref || entry ? undefined : memories.find((item) => item.id === id && item.status === "active");
-      const source = entry ? chats.get(entry.conversationId) : undefined;
+      const isSummary = !item || id.startsWith("block:") || id.startsWith("summary:");
+      const memory = ref || entry ? undefined : memories.find((record) => record.id === id && isLive(record));
+      const sourceId = ref?.conversationId ?? entry?.conversationId;
+      const source = sourceId ? chats.get(sourceId) : undefined;
+      const quote = ref && verifiedSummaryQuote(ref, source);
+      const memoryText = memory && checkOrigin(conversations, memory.origin) ? memory.content.trim() : undefined;
+      let text = entry?.summary.text.trim() ?? memoryText;
+      if (ref) {
+        text = item ? blockToRecallable(ref).content.trim() : ref.text;
+        if (ref.source && !quote) text = undefined;
+      }
+      if (item && text && shortHash(text) !== item.hash) text = undefined;
       const storyId = source?.storyId;
       const window = storyId
         ? storyWindowName(conversations.filter((chat) => inStoryWindow(chat, storyId, source.storyWindow?.id)))
         : source?.title.trim();
-      const updatedAt = entry?.summary.updatedAt ?? memory?.updatedAt;
+      const updatedAt = ref?.updatedAt ?? entry?.summary.updatedAt ?? memory?.updatedAt;
       const date = typeof updatedAt === "number" ? new Date(updatedAt) : undefined;
       return {
         id,
-        title: entry?.summary.title?.trim() || "旧摘要",
-        text: ref?.text ?? entry?.summary.text ?? memory?.content.trim().slice(0, 180),
-        quote: ref ? verifiedSummaryQuote(ref, source)?.quote : undefined,
+        title: isSummary ? entry?.summary.title?.trim() || "旧摘要" : "记忆库",
+        detail: item ? `${isSummary ? "摘要" : "记忆"} · ${item.route}` : undefined,
+        text: item ? text?.slice(0, item.length) : memory ? text?.slice(0, 180) : text,
+        quote: text && quote ? quote.quote : undefined,
         window,
         date: date && Number.isFinite(date.getTime()) ? date : undefined,
       };
     });
-  }, [conversations, ids, memories]);
+  }, [conversations, ids, memories, trace]);
 
   const fitTrack = useCallback((card: HTMLElement | null) => {
     const rail = card?.parentElement;
@@ -115,9 +135,9 @@ export function SummarySourceDeck({
         >
           <header className="k-source-deck__head">
             <Dialog.Title ref={title} tabIndex={-1} className="k-source-deck__title">
-              摘要来源
+              记忆召回
             </Dialog.Title>
-            <Dialog.Close className="k-btn k-btn--icon k-source-deck__close" aria-label="关闭摘要来源">
+            <Dialog.Close className="k-btn k-btn--icon k-source-deck__close" aria-label="关闭记忆召回">
               <X />
             </Dialog.Close>
           </header>
@@ -138,7 +158,8 @@ export function SummarySourceDeck({
                 data-stub={card.window || card.date ? "" : undefined}>
                 <h3 className="k-source-deck__label">{card.title}</h3>
                 <div className="k-source-deck__excerpt" tabIndex={index === active ? 0 : -1}>
-                  <p>{card.text ?? "这条来源的相关片段已不可用。"}</p>
+                  {card.detail && <p className="opacity-70">{card.detail}</p>}
+                  <p>{card.text ?? "原记录已变化或不可用。"}</p>
                   {card.quote && card.quote !== card.text && (
                     <blockquote>「{card.quote}」</blockquote>
                   )}

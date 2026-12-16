@@ -433,8 +433,7 @@ import { MessageSourceScope } from "@/components/chat/message-source-scope";
 import { messageWebSources } from "@/lib/web-sources";
 import { ThinkingSheet } from "@/components/chat/thinking-sheet";
 import { SummaryLine } from "@/components/chat/summary-line";
-import { RecallDetails } from "./recall-details";
-import { SummarySourceDeck } from "@/components/chat/summary-source-deck";
+import { RecallSourceDeck } from "@/components/chat/summary-source-deck";
 import { Ticker } from "@/components/chat/ticker";
 import { ChatDrawer } from "@/components/chat/chat-drawer";
 import type { DrawerPage } from "@/components/chat/solid-chat-drawer";
@@ -493,8 +492,13 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
   const [renameFor, setRenameFor] = useState<{ id: string; text: string } | null>(null);
   /** 底部弹出的思考链（Claude 那种一层）—— null 表示没打开 */
   const [thinkSheetId, setThinkSheetId] = useState<string | null>(null);
-  const [summarySources, setSummarySources] = useState<{ conversationId: string; ids: string[]; trigger: HTMLButtonElement } | null>(null);
-  useEffect(() => setSummarySources(null), [activeId]);
+  const [recallSources, setRecallSources] = useState<{
+    conversationId: string;
+    ids: string[];
+    trace: ChatMessage["recallTrace"];
+    trigger: HTMLButtonElement;
+  } | null>(null);
+  useEffect(() => setRecallSources(null), [activeId]);
   const navigate = useNavigate();
   const scroller = useRef<HTMLDivElement>(null);
   /**
@@ -1455,8 +1459,21 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                             而这里只有"他的"消息才会渲染 —— 于是长按自己的消息点了"修改"、
                             状态设了却什么都不出来（跟长按菜单同一个坑）。
                             现在它们在 mine/他 分支**之外**（本函数靠后那一段），一处渲染、两种消息都对。 */}
-                            {conv && !conv.incognito && !conv.storyId && m.recallTrace?.length ? <RecallDetails trace={m.recallTrace} /> : null}
-                            {conv && m.summarySources?.length ? <button type="button" aria-haspopup="dialog" className="k-source-deck-trigger" onClick={(event) => setSummarySources({ conversationId: conv.id, ids: [...new Set(m.summarySources)], trigger: event.currentTarget })}>摘要来源 · {new Set(m.summarySources).size}</button> : null}
+                            {conv && !conv.incognito && (m.recallTrace?.length || m.summarySources?.length) ? (() => {
+                              const trace = conv.storyId ? undefined : m.recallTrace;
+                              const ids = [...new Set([...(trace?.map((item) => item.id) ?? []), ...(m.summarySources ?? [])])];
+                              if (!ids.length) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  aria-haspopup="dialog"
+                                  className="k-source-deck-trigger"
+                                  onClick={(event) => setRecallSources({ conversationId: conv.id, ids, trace, trigger: event.currentTarget })}
+                                >
+                                  记忆召回 · {ids.length} 条
+                                </button>
+                              );
+                            })() : null}
                             {m.usage && (m.usage.prompt || m.usage.completion || m.usage.tools) && (
                               <p className="chat-meta mt-1 px-1 text-[10px]">
                                 {m.usage.prompt
@@ -1760,7 +1777,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
 
       {copyMessage && <CopyMessageSheet message={copyMessage} onClose={() => setCopyMessage(null)} />}
       {storyPanel && <StoryPanel initial={storyPanel} onClose={() => setStoryPanel(null)} />}
-      {summarySources && summarySources.conversationId === conv?.id && <SummarySourceDeck ids={summarySources.ids} trigger={summarySources.trigger} onClose={() => setSummarySources(null)} />}
+      {recallSources && recallSources.conversationId === conv?.id && <RecallSourceDeck ids={recallSources.ids} trace={recallSources.trace} trigger={recallSources.trigger} onClose={() => setRecallSources(null)} />}
 
       {/*
         **悬浮对话框**（用户 m02002："对话框独立，改成悬浮聊天浮层，然后消息是可滚动消息流，
