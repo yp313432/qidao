@@ -1,5 +1,4 @@
-import { KButton } from "@/components/ui-kit";
-import { KOpt } from "@/components/ui-kit";
+import { KButton, KCard, KOpt } from "@/components/ui-kit";
 import { UpstreamSitePicker } from "./upstream-site-picker";
 import { UpstreamKeySwitch } from "./upstream-key-switch";
 import { UpstreamSettingsSheet } from "./upstream-settings-sheet";
@@ -240,7 +239,7 @@ export function ModelUpstreamSettings() {
     : [];
   return (
     <>
-      <div role="group" aria-label="聊天线路">
+      <div className="flex flex-col gap-3" role="group" aria-label="聊天线路">
         {[
           {
             id: "custom",
@@ -268,7 +267,7 @@ export function ModelUpstreamSettings() {
             configure: () => setOpenChan("gpt"),
           },
         ].map(({ id, title, active, subtitle, select, configure }) => (
-          <div key={id} className="flex items-center gap-2 border-b border-line py-2 last:border-0">
+          <KCard key={id} className="flex items-center gap-2">
             <KOpt active={active} className="k-opt--list min-w-0 flex-1"
               type="button"
               aria-pressed={active}
@@ -298,7 +297,7 @@ export function ModelUpstreamSettings() {
             >
               <ChevronRight className="size-4" />
             </KButton>
-          </div>
+          </KCard>
         ))}
       </div>
 
@@ -474,32 +473,6 @@ export function ModelUpstreamSettings() {
                   <ChevronRight className="size-4 shrink-0 text-muted" />
                 </button>
               )}
-
-              <details className="mt-4 border-t border-line pt-3">
-                <summary className="cursor-pointer text-sm">高级设置</summary>
-                <label className="mt-2 block text-xs">
-                  API 地址
-                  <input
-                    value={draft.customBaseUrl}
-                    disabled={editingBusy}
-                    autoCapitalize="none"
-                    className="k-input w-full"
-                    onChange={(e) => {
-                      const address = e.target.value;
-                      if (upstreamAddressId(address) === upstreamAddressId(draft.customBaseUrl)) {
-                        patchDraft({ customBaseUrl: address });
-                        return;
-                      }
-                      setSite(undefined);
-                      setRememberKey(false);
-                      changeAddress(address);
-                    }}
-                  />
-                </label>
-                <p className="mt-2 text-[11px] leading-4 text-subtle">
-                  密钥只存在这台设备里，不进代码、不进仓库。
-                </p>
-              </details>
             </div>
           )}
         </UpstreamSettingsSheet>
