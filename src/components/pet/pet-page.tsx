@@ -1,4 +1,5 @@
 import { KSwitch } from '@/components/ui-kit/k-switch';
+import { LockedRange } from '@/components/ui-kit/locked-range';
 import { PetChoice } from './pet-choice';
 import { LEXICON } from '@/plugins/emotion-lifeform/lib/emotion/lexicon';
 import { useRef, useState } from 'react';
@@ -67,7 +68,12 @@ export function PetPage() {
             {a.title}
           </button>)}
         </div> : showingEmotion ? <section role="tabpanel" aria-label="情绪预览">
-          <label className="pet-intensity">情绪强度 <input aria-label="情绪强度" type="range" min="0" max="100" value={intensity} onChange={e => setIntensity(Number(e.target.value))} /><output>{intensity}</output></label>
+          <div className="pet-intensity">
+            <span>情绪强度</span>
+            <LockedRange label="情绪强度" min={0} max={100} value={intensity}
+              onChange={event => setIntensity(event.currentTarget.valueAsNumber)} />
+            <output>{intensity}</output>
+          </div>
           <div className="pet-action-grid">
             {LEXICON.map(g => <button type="button" key={g.id} className="k-tab k-tab--raised" aria-label={g.title.replace(/^[A-Z]\.\s*/, '')} aria-pressed={emotion === g.id}
               onClick={() => { setEmotion(g.id); setKey(k => k + 1); }}>{g.title.replace(/^[A-Z]\.\s*/, '')}</button>)}

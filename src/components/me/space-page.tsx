@@ -215,7 +215,7 @@ export function SpacePage() {
             max={60}
             step={1}
             unit="px"
-            disabled={!bgUnlocked}
+            lockedByGroup={!bgUnlocked}
             onChange={(v) => patch({ background: { ...background, blur: v } })}
           />
           <KSlider
@@ -224,7 +224,7 @@ export function SpacePage() {
             min={0}
             max={0.8}
             step={0.05}
-            disabled={!bgUnlocked}
+            lockedByGroup={!bgUnlocked}
             onChange={(v) => patch({ background: { ...background, dim: v } })}
           />
           <KSlider
@@ -233,7 +233,7 @@ export function SpacePage() {
             min={0.2}
             max={1}
             step={0.05}
-            disabled={!bgUnlocked}
+            lockedByGroup={!bgUnlocked}
             onChange={(v) => patch({ background: { ...background, opacity: v } })}
           />
         </KFold>

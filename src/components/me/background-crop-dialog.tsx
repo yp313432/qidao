@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { KButton } from "@/components/ui-kit";
+import { LockedRange } from "@/components/ui-kit/locked-range";
 import {
   backgroundFramingStyle,
   CENTERED_BACKGROUND,
@@ -142,11 +143,11 @@ export function BackgroundCropDialog({ image, label, initial, onCancel, onSave }
             {unreadable && <p role="status" className="absolute inset-x-3 top-3 text-sm">无法读取这张图片。</p>}
           </div>
           {framing.fit === "cover" && (
-            <label className="my-3 flex items-center gap-3 text-sm">
-              缩放
-              <input className="k-range min-w-0 flex-1" type="range" min={1} max={MAX_BACKGROUND_ZOOM} step={.01}
+            <div className="my-3 flex items-center gap-3 text-sm">
+              <span>缩放</span>
+              <LockedRange label="背景缩放" className="k-range" min={1} max={MAX_BACKGROUND_ZOOM} step={.01}
                 value={framing.zoom} disabled={!natural} onChange={(event) => changeZoom(event.currentTarget.valueAsNumber)} />
-            </label>
+            </div>
           )}
           <div className="mt-3 flex flex-wrap justify-end gap-2">
             {framing.fit === "cover" && <KButton className="mr-auto" onClick={() => setFraming(CENTERED_BACKGROUND)}>重置</KButton>}

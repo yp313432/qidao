@@ -13,6 +13,7 @@ import {
 import { FileButton } from "@/components/shared/file-button";
 import { SceneBackdrop } from "@/components/shell/background-layer";
 import { SongStage } from "@/components/play/song-stage";
+import { LockedRange } from "@/components/ui-kit/locked-range";
 import { activeLineIndex, parseLrc, readEmbeddedLyrics } from "@/lib/lyrics";
 import { isSolid } from "@/lib/material";
 import { embedHeight, kindLabel } from "@/lib/music-embed";
@@ -405,14 +406,13 @@ export function PlayerView() {
             {/* 进度 */}
             <div className="mt-4 flex items-center gap-3">
               <span className="w-10 shrink-0 text-[11px] tabular-nums text-muted">{mmss(time)}</span>
-              <input
-                type="range"
+              <LockedRange
+                label="播放进度"
                 min={0}
                 max={Math.max(1, duration)}
                 step={0.1}
                 value={Math.min(time, duration || 1)}
                 onChange={(e) => seek(Number(e.target.value))}
-                aria-label="播放进度"
                 className="w-full"
                 style={{
                   accentColor: "var(--aster-accent)",
@@ -466,20 +466,19 @@ export function PlayerView() {
                 <Repeat className="size-3.5" />
                 {loop ? "循环中" : "循环"}
               </button>
-              <label className="flex items-center gap-1.5">
+              <div className="flex min-w-0 items-center gap-1.5">
                 <Volume2 className="size-3.5" />
-                <input
-                  type="range"
+                <LockedRange
+                  label="音量"
                   min={0}
                   max={1}
                   step={0.05}
                   value={volume}
-                  aria-label="音量"
                   onChange={(e) => usePlayer.getState().setVolume(Number(e.target.value))}
                   className="w-24"
                   style={{ accentColor: "var(--aster-accent)" }}
                 />
-              </label>
+              </div>
             </div>
 
             {/* 歌词：平时只显示此刻这一句，点开看全部 */}

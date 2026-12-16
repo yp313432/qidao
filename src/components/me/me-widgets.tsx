@@ -247,47 +247,6 @@ export function Row({
   );
 }
 
-/** 一条滑杆：左标题 + 右当前值，下面滑杆 */
-export function SliderRow({
-  label,
-  value,
-  min,
-  max,
-  step,
-  unit,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  unit: string;
-  onChange: (v: number) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <label className={cn("k-field", disabled && "opacity-45")} data-off={disabled}>
-      <span className="k-field__head">
-        <span>{label}</span>
-        <span className="k-field__val">
-          {Math.round(value * 100) / 100}
-          {unit}
-        </span>
-      </span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="k-range"
-      />
-    </label>
-  );
-}
+export { KSlider as SliderRow } from "@/components/ui-kit/k-slider";
 
 /** ⚠️ 「把相册里选的图读成 dataURL」已经搬去 `@/lib/image-file` 了（全 App 一处实现） */
