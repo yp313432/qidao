@@ -28,6 +28,7 @@ export type SummaryBlockRef = {
   /** 摘要生成时间（块的"新鲜度"跟它走） */
   updatedAt: number;
   index: number;
+  experience?: string | null;
   source?: SummaryBlock["source"];
   fromIndex?: number;
   upToIndex?: number;
@@ -66,6 +67,7 @@ export function summaryBlockRefs(conversations: readonly Conversation[]): Summar
           at: block.at,
           updatedAt: summary.updatedAt,
           index,
+          ...(block.experience !== undefined ? { experience: block.experience } : {}),
           source: block.source,
           fromIndex: summary.fromIndex,
           upToIndex: summary.upToIndex,
@@ -76,6 +78,18 @@ export function summaryBlockRefs(conversations: readonly Conversation[]): Summar
   return out.sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
+// Conversation updates replace the messages array. Keep one lazy lookup
+// per immutable array so checking every saved quote stays linear.
+const messageIndex = new WeakMap<Conversation["messages"], Map<string,Conversation["messages"][number]>>();
+export function sourceMessage(chat:Conversation,id:string) {
+  let index = messageIndex.get(chat.messages);
+  if (!index) {
+    index = new Map(chat.messages.map(m=>[m.id,m]));
+    messageIndex.set(chat.messages,index);
+  }
+  return index.get(id);
+}
+
 /** Recheck the live message so editing or removing it also revokes its quote. */
 export function verifiedSummaryQuote(
   ref: SummaryBlockRef,
@@ -84,7 +98,7 @@ export function verifiedSummaryQuote(
   if (!conversation || conversation.id !== ref.conversationId || conversation.incognito) return;
   const { source, fromIndex, upToIndex } = ref;
   if (source) {
-    const message = conversation.messages.find((item) => item.id === source.messageId);
+    const message = sourceMessage(conversation,source.messageId);
     if (message && (message.role === "user" || message.role === "assistant")
         && typeof source.quote === "string" && source.quote.length >= 4 && source.quote.length <= 80
         && message.content.includes(source.quote)) {

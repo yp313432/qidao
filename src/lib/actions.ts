@@ -28,7 +28,8 @@ import { stickerAttachment } from "@/lib/assistant-cleanup";
 import { useApp } from "@/lib/store";
 import { dailyConversation } from "@/lib/story";
 import { countdown } from "@/lib/days";
-import { closeFact, conflictOf, guessKind, isLive } from "@/lib/memory";
+import { actionTurns, sourceForTurn } from "./memory-turn.ts";
+import { closeFact, planMemoryWrite, guessKind, isLive } from "@/lib/memory";
 import { cancelNative } from "@/lib/notify";
 import { appendVestigium } from "@/lib/garden-trace";
 import { runSenseAction } from "@/lib/sense";
@@ -186,6 +187,10 @@ const stamp = (t: number): string =>
   };
 
   const st = useApp.getState();
+  const turn = actionTurns.get(action);
+  const sourceChat = turn ? st.conversations.find(c => c.id === turn.conversationId) : undefined;
+  if (turn && (action.kind.startsWith("memory.") || action.kind === "emotion.report") &&
+      (!sourceChat || sourceChat.storyId || sourceChat.incognito)) return "当前窗口不写入日常记忆或情绪";
   switch (action.kind) {
     case "navigate": {
       /**
@@ -374,28 +379,18 @@ const stamp = (t: number): string =>
         ? action.tags.map((t) => String(t).replace(/^#/, "").trim()).filter(Boolean).slice(0, 8)
         : undefined;
       const kind = guessKind(note);
-      /* 写入前先跟旧记忆比一次（Mem0 那套 ADD / UPDATE / NOOP）——
-       * 用户 m15129 的抱怨是"同一句『写论文』记了四条"。
-       *   · 几乎一样（≥0.85）→ 只更新旧那条，不新增
-       *   · 相关但说法变了（0.5~0.85）→ 旧那条关掉留历史，写新的（改口不擦除过去）
-       */
-      const live = st.memories.filter((m) => isLive(m));
-      const found = conflictOf(live, note, kind);
-      if (found && found.overlap >= 0.85) {
-        st.updateMemory(found.candidate.id, {
-          content: note,
-          ...(tags?.length ? { tags } : {}),
-          updatedAt: Date.now(),
-        });
-        return `记住了（这条本来就在，我更新了原来的那条，没重复记）`;
+      const perspective = action.scene === true ? "scene" : "fact";
+      const arc = str(action.arc).trim().slice(0, 32) || undefined;
+      const origin = sourceForTurn(sourceChat, turn, str(action.quote))?.origin;
+      const { duplicate, previous } = planMemoryWrite(st.memories, { content: note, perspective, arc, origin });
+      if (duplicate) {
+        st.updateMemory(duplicate.id, { tags: [...new Set([...duplicate.tags, ...(tags ?? [])])],
+          origin: duplicate.origin ?? origin });
+        return "这条已经记过，保留原记录。";
       }
-      if (found) {
-        st.updateMemory(found.candidate.id, closeFact(found.candidate));
-        st.addMemoryItem(kind, note, { source: "对话", tags });
-        return `记住了（旧说法留下当历史，以后算新的这条）`;
-      }
-      st.addMemoryItem(kind, note, { source: "对话", tags });
-      return tags?.length ? `记住了（标签：${tags.slice(0, 4).join(" ")}）` : "记住了";
+      if (previous) st.updateMemory(previous.id, closeFact(previous));
+      st.addMemoryItem(kind, note, { source: "对话", tags, perspective, arc, origin, pinned: previous?.pinned });
+      return previous ? "记住了，旧说法已经保留为历史。" : perspective === "scene" ? "已留下这段主观感受。" : "记住了。";
     }
     case "persona.set": {
       const patch: Partial<Settings> = {};
@@ -807,7 +802,7 @@ const stamp = (t: number): string =>
         memoryQuery: action.memoryQuery,
       });
       if (!result.ok) return result.message;
-      useApp.getState().addEmotionEvent(result.record);
+      useApp.getState().addEmotionEvent({ ...result.record, turn: sourceForTurn(sourceChat, turn)?.turn });
       return result.message;
     }
 
@@ -971,12 +966,20 @@ const stamp = (t: number): string =>
 
     case "memory.update": {
       const q = str((action as { query?: unknown }).query).trim();
-      const list = useApp.getState().memories.filter((m) => m.status === "active");
-      const hit = findByText(list, q, (m) => `${m.content} ${m.tags.join(" ")}`);
+      const list = useApp.getState().memories.filter((m) => isLive(m));
+      const exact = list.filter(m => m.content === q);
+      const matches = exact.length ? exact : list.filter(m => q && (m.content + " " + m.tags.join(" ")).toLowerCase().includes(q.toLowerCase()));
+      if (matches.length > 1) return "有多条相似记忆，请使用完整原文。";
+      const hit = matches[0];
       if (!hit) return `没找到跟「${q}」对得上的记忆`;
       const patch: Partial<Memory> = {};
       const note = str((action as { note?: unknown }).note).trim();
-      if (note) patch.content = note;
+      if (note && note !== hit.content) {
+        st.updateMemory(hit.id, closeFact(hit));
+        st.addMemoryItem(hit.kind, note, { source: "对话", perspective: hit.perspective,
+          arc: hit.arc, pinned: hit.pinned, tags: Array.isArray(action.tags) ? action.tags.map(String) : undefined });
+        return "已记录新的说法，原文仍在历史中。";
+      }
       if (Array.isArray((action as { tags?: unknown }).tags)) {
         patch.tags = ((action as { tags: unknown[] }).tags)
           .map((t) => String(t).replace(/^#/, "").trim())
@@ -990,8 +993,11 @@ const stamp = (t: number): string =>
 
     case "memory.remove": {
       const q = str((action as { query?: unknown }).query).trim();
-      const list = useApp.getState().memories.filter((m) => m.status === "active");
-      const hit = findByText(list, q, (m) => `${m.content} ${m.tags.join(" ")}`);
+      const list = useApp.getState().memories.filter((m) => isLive(m));
+      const exact = list.filter(m => m.content === q);
+      const matches = exact.length ? exact : list.filter(m => q && (m.content + " " + m.tags.join(" ")).toLowerCase().includes(q.toLowerCase()));
+      if (matches.length > 1) return "有多条相似记忆，请使用完整原文。";
+      const hit = matches[0];
       if (!hit) return `没找到跟「${q}」对得上的记忆`;
       useApp.getState().deleteMemory(hit.id);
       return `删掉了那条记忆：「${hit.content.slice(0, 22)}」`;

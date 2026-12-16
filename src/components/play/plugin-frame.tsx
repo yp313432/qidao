@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ExternalLink } from "lucide-react";
-import { useNavigate } from "@tanstack/react-router";
+import { ExternalLink } from "lucide-react";
 import { openPluginWeb } from "@/lib/plugin-open";
 import { PageHeader } from "@/components/shared/page-header";
 import { pushToast } from "@/lib/toast";
@@ -123,64 +122,26 @@ export function PluginFrame({
   url,
   title,
   local,
+  darkHeader = false,
   hint,
 }: {
   url: string;
   title: string;
   /** 这个地址是不是"打进包里的本地副本"（本地的不可能被 X-Frame-Options 拦） */
   local: boolean;
+  darkHeader?: boolean;
   /** 打不开时给用户的一句解释（不同插件不一样） */
   hint?: string;
 }) {
-  const navigate = useNavigate();
+
   const [state, setState] = useState<"loading" | "ok" | "stuck">("loading");
   const [dismissed, setDismissed] = useState(false);
   /** 用户点过"用浏览器打开"（那种情况就不是"没打开"，是主动跳出去） */
   const [opened, setOpened] = useState(false);
 
   const loadedRef = useRef(false);
-  /**
-   * 顶部那条**安全区缝**（2026-10 用户报的"时感那块直接顶到最上面了，
-   * 把它往下挪挪"）。
-   *
-   * 别的页面都由各自 header 吃 `--q-inset-top`（原生推的状态栏高度）；
-   * **插件页是例外**：iframe 从 y=0 开始，插件自己的内容就贴着屏幕最上面
-   * （时感那个大头钟实测就在 y=0，跟状态栏挤在一起）。
-   *
-   * 修法**故意放在宿主这一侧**（不给 iframe 内部加 padding）：
-   *   · 不依赖插件内部结构（它是打包产物，内部 class 一改就失效 —— 上一轮那个
-   *     "内容居中"的注入就是靠 `main > section > div.overflow-y-auto` 认路，
-   *     还好这次量下来它仍然对得上，但"认内部结构"这件事本身就脆）；
-   *   · iframe 矮一条 inset → 插件自己那套 `h-dvh` 布局**自动适应**，不会被切掉。
-   *
-   * 缝的颜色取插件自己的背景色（同源才读得到）—— 这样"背景铺到最上面"这条
-   * 全局规矩没破，只是内容往下让了一条。
-   */
-  const [topInset, setTopInset] = useState(0);
   const [frameBg, setFrameBg] = useState("");
-
-  /**
-   * 读宿主的 `--q-inset-top`（原生推的状态栏高度）。
-   *
-   * 为什么不 `useState(0)` 之后就不管了：那个变量是**原生异步推上来的**
-   * （`lib/shell.ts` 的 `initShell()`），插件页可能比它先挂载 ——
-   * 所以用 MutationObserver 盯住 `<html style>` 的变化，推一次读一次。
-   */
-  useEffect(() => {
-    const read = () => {
-      const raw = getComputedStyle(document.documentElement).getPropertyValue("--q-inset-top").trim();
-      const n = Number.parseFloat(raw);
-      setTopInset(Number.isFinite(n) && n > 0 ? Math.round(n) : 0);
-    };
-    read();
-    const mo = new MutationObserver(read);
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
-    window.addEventListener("resize", read);
-    return () => {
-      mo.disconnect();
-      window.removeEventListener("resize", read);
-    };
-  }, []);
+  const backgroundColor = frameBg || (darkHeader ? "#090909" : "#fff");
 
   /**
    * 读插件自己的背景色，用来把上面那条缝**涂成同一个色** ——
@@ -357,14 +318,14 @@ export function PluginFrame({
   return (
     <div
       className="relative flex min-h-0 flex-1 flex-col"
-      /**
-       * 顶部那条安全区缝：`paddingTop` = 状态栏高度，颜色 = 插件自己的背景色。
-       * iframe 因此从"状态栏下面"开始 —— 跟全 App 其它页面同一个口径
-       * （其它页面是各自 header 吃 `--q-inset-top`）。
-       */
-      style={{ paddingTop: topInset, backgroundColor: frameBg || "#fff" }}
+      style={{ backgroundColor }}
     >
-      <div className="shrink-0 px-4 py-2" style={{ background: "var(--k-bg)" }}><PageHeader title={title} to="/play/plugins" /></div>
+      <div className={darkHeader ? "text-white [&_.lq-back]:text-white" : "bg-[var(--k-bg)]"}>
+        <PageHeader title={title} to="/play/plugins" right={!local && (
+          <button type="button" className="k-btn" onClick={() =>
+            void openPluginWeb(url).catch((error: unknown) => pushToast((error as Error).message))}>独立打开</button>
+        )} />
+      </div>
       {/* 对方自己的页面。不加 sandbox：这是我们/用户自己的页面，脚本要能正常工作。 */}
       <iframe
         id="plugin-frame"
@@ -378,11 +339,8 @@ export function PluginFrame({
           patchFrameMotion(sameOriginFrameWindow());
         }}
         className="min-h-0 w-full flex-1 border-0"
-        style={{ backgroundColor: frameBg || "#fff" }}
+        style={{ backgroundColor }}
       />
-      {!local && <button type="button" className="k-btn absolute right-3 top-3 z-10" onClick={() =>
-        void openPluginWeb(url).catch((error: unknown) => pushToast((error as Error).message))}>独立打开</button>}
-
       {/* 提示一律做成**细条贴在顶上**，绝不盖住画面中间 */}
       {state === "loading" && (
         <p className="pointer-events-none absolute inset-x-3 top-3 rounded-full bg-black/55 px-3.5 py-2 text-center text-[11px] text-white backdrop-blur-sm">

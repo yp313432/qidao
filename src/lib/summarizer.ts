@@ -1,4 +1,5 @@
 import { dailyRolloverView, rolloverSummaryIndices } from "./chat-rollover.ts";
+import { experienceHint, experienceInstructions, experienceOptions } from "./experience";
 import { historyMessageTokens } from "./history-fit.ts";
 import {
   historyForApi,
@@ -66,7 +67,7 @@ export async function summarizeBatch(opts: {
   if (conversation?.storyId && !plot) return null;
   const system = plot
     ? `${summarySystemPrompt(plot.aiName, plot.userName)}\n本次回顾的是虚构剧本《${plot.title}》。每个场景要点写清实际参与者的角色名，包括玩家和单个角色的私下对话、角色自己的经历及多人共同经历。同一场景的关键经过放在一起。保留人物知道的事、关系变化、未解线索和信件日记里的关键内容。`
-    : summarySystemPrompt();
+    : summarySystemPrompt() + experienceInstructions;
   const messages: ApiMessage[] = [{ role: "system", content: system }, { role: "user", content: opts.prompt }];
   const req: ChatRequest = {
     model: "haiku", messages, assembled: messages, assembledMessages: messages,
@@ -143,13 +144,14 @@ async function runAndStore(
   const mood = active?.storyId ? undefined : state.emotionEvents[0];
   const recent = active?.messages.filter((message) => message.content.trim()).slice(-4)
     .map((message) => `${summarySpeaker(message.role, participants)}：${message.content.trim().slice(0, 240)}`).join("\n");
-  const output = await summarizeBatch({ conversationId, replyId, prompt: buildSummaryPrompt(batch, active?.rollover ? source?.summary : undefined, {
+  const choices = experienceOptions(active);
+  const output = await summarizeBatch({ conversationId, replyId, prompt: experienceHint(choices) + buildSummaryPrompt(batch, active?.rollover ? source?.summary : undefined, {
     now: new Date().toLocaleString("zh-CN", { hour12: false }),
     mood: mood ? `${mood.primaryEmotion}（${new Date(mood.at).toLocaleString("zh-CN", { hour12: false })}记录）` : undefined,
     recent, participants,
   }) });
   if (!output) return null;
-  const parsed = parseSummaryOutput(output, true, batch);
+  const parsed = parseSummaryOutput(output, true, batch, active?.storyId ? undefined : choices);
   if (!parsed) return null;
   const { text, blocks } = parsed;
   const title = parsed.title?.match(/\p{Script=Han}{2,9}/u)?.[0] ?? "随手记";

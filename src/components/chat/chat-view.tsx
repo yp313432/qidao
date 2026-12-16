@@ -432,6 +432,7 @@ import { MessageSourceScope } from "@/components/chat/message-source-scope";
 import { messageWebSources } from "@/lib/web-sources";
 import { ThinkingSheet } from "@/components/chat/thinking-sheet";
 import { SummaryLine } from "@/components/chat/summary-line";
+import { RecallDetails } from "./recall-details";
 import { SummarySourceDeck } from "@/components/chat/summary-source-deck";
 import { Ticker } from "@/components/chat/ticker";
 import { ChatDrawer } from "@/components/chat/chat-drawer";
@@ -1451,8 +1452,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                             ) : null}
                             {m.attachments?.filter((file) => file.generatedFile).map((file) => <GeneratedDocumentDownload key={file.id} file={file} />)}
                             {m.storyWritings?.map((note, index) => <StoryWritingCard key={index} note={note} />)}
-                            {/*
-                          他这一轮真的动过手（原生 tools 的记录）—— 如实摆出来，失败不美化。
+                            {/* 他这一轮真的动过手（原生 tools 的记录）—— 如实摆出来，失败不美化。
                           ⚠️ 不再要求 `!streaming`：每一步的结果**当场**就写进消息了
                           （见 use-chat 的 onRound），流式期间当然也要看得见 ——
                           这正是"执行结果那一栏永远有回话"。
@@ -1461,6 +1461,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                             而这里只有"他的"消息才会渲染 —— 于是长按自己的消息点了"修改"、
                             状态设了却什么都不出来（跟长按菜单同一个坑）。
                             现在它们在 mine/他 分支**之外**（本函数靠后那一段），一处渲染、两种消息都对。 */}
+                            {conv && !conv.incognito && !conv.storyId && (m.recallHitCount != null || m.recallTrace?.length) ? <RecallDetails trace={m.recallTrace ?? []} hits={m.recallHitCount}/> : null}
                             {conv && m.summarySources?.length ? <button type="button" aria-haspopup="dialog" className="k-source-deck-trigger" onClick={(event) => setSummarySources({ conversationId: conv.id, ids: [...new Set(m.summarySources)], trigger: event.currentTarget })}>摘要来源 · {new Set(m.summarySources).size}</button> : null}
                             {m.usage && (m.usage.prompt || m.usage.completion || m.usage.tools) && (
                               <p className="chat-meta mt-1 px-1 text-[10px]">

@@ -77,21 +77,16 @@ export function MemoryLibrary() {
           kinds: kind === "all" ? undefined : [kind],
           sort,
           includeArchived: false,
-          /*
-           * 列表要把「已经不算数」的也显示出来（但召回不用它们）——
-           * 数据层的 searchMemories 默认过滤失效事实，那是给 AI 召回用的口径；
-           * 界面上必须看得见，否则「改口后旧的留着当证据」这句承诺就落空了。
-           */
-          includeExpired: true,
+          includeExpired: false,
         },
         Date.now(),
       ),
     [memories, query, kind, sort],
   );
 
-  /** 「还在用」= 活跃且事实仍成立（改过口的那条不算，但它仍留在列表里当证据） */
+  /** 「还在用」= 活跃且事实仍成立（改过口的那条不算，旧说法在归档中查看） */
   const active = memories.filter((m) => m.status === "active" && isLive(m));
-  const archived = memories.filter((m) => m.status === "archived");
+  const archived = memories.filter((m) => !isLive(m));
   const avg =
     active.length > 0
       ? Math.round((active.reduce((n, m) => n + retention(m), 0) / active.length) * 100)
@@ -401,7 +396,7 @@ export function MemoryLibrary() {
               </button>
             </div>
             <p className="mb-3 text-[11.5px] leading-5 text-subtle">
-              淡到看不见、又 90 天没被想起来的记忆会收进这里。
+              这里保留旧说法和归档的记忆。
               <span className="text-fg">没有删</span>， 只是不参与联想 —— 想留就点「捞回来」。
             </p>
             {archived.length === 0 ? (
@@ -419,7 +414,7 @@ export function MemoryLibrary() {
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <span className="text-[10.5px] leading-4 text-subtle">
                         清 {Math.round(retention(m) * 100)}% · 上次想起{" "}
-                        {agoShort(m.lastRecalledAt ?? m.updatedAt)} · 自动收的
+                        {agoShort(m.lastRecalledAt ?? m.updatedAt)} · {m.validUntil ? "曾经有效" : "已归档"}
                       </span>
                       <button
                         type="button"

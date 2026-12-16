@@ -78,6 +78,7 @@ export function MemoryUniverse({
       relationships: data.relationships,
       reducedMotion: reduced, paused,
       onSelect: (m) => {
+        if (!m) setQuery("")
         setSelected(m)
         onSelectRef.current?.(m)
       },
@@ -122,16 +123,14 @@ export function MemoryUniverse({
       <UniverseChrome
         query={query} onBack={onBack}
         onQuery={setQuery}
-        onReset={() => {
-          setQuery("")
-          engineRef.current?.resetView()
-        }}
         selected={Boolean(selected)}
       />
       {!data.memories.length && <p className="absolute inset-x-0 top-1/2 text-center text-sm opacity-70">还没有记忆</p>}
       {selected ? (
         <MemoryDetail
+          key={selected.id}
           memory={selected}
+          arc={selected.arc ? data.memories.filter(m => m.arc?.toLowerCase() === selected.arc?.toLowerCase()).sort((a,b) => a.createdAt.localeCompare(b.createdAt)) : []}
           related={related}
           onSelectRelated={(id) => engineRef.current?.select(id)}
         />

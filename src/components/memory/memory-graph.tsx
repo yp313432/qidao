@@ -1,3 +1,4 @@
+import { isLive } from "@/lib/memory";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { KIND_LABEL, retention } from "@/lib/memory";
 import type { Memory } from "@/lib/types";
@@ -63,7 +64,7 @@ export function MemoryGraph({
   const [hover, setHover] = useState<string | null>(null);
 
   const active = useMemo(() => {
-    const list = memories.filter((m) => m.status === "active");
+    const list = memories.filter((m) => isLive(m));
     return list
       .map((m) => ({ m, r: retention(m) }))
       .sort((a, b) => b.r - a.r)

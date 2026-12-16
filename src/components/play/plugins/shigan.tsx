@@ -23,5 +23,5 @@ export function ShiganPluginView() {
     { id: "builtin_shigan", name: "时感", hint: "", kind: "iframe", url: raw, slug: "shigan" },
     "/shigan/index.html",
   );
-  return <PluginFrame url={url} title="时感" local={url.startsWith("/")} />;
+  return <PluginFrame darkHeader url={url} title="时感" local={url.startsWith("/")} />;
 }

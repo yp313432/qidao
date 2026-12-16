@@ -71,6 +71,14 @@ const explainSelection = toolSelect.explainSelection;
  * 同样的 kind→组，跟它逐项比对；走散了就直接 FAIL（改动作后记得同步这里）。
  */
 const ACTION_SCHEMA_KIND_GROUP = [
+  ["docs.generate", "数据"],
+  ["voice.sendMessage", "媒体"],
+  ["call.start", "媒体"],
+  ["schedule.read", "提醒"],
+  ["date.read", "记录"],
+  ["date.update", "记录"],
+  ["todo.update", "记录"],
+  ["moment.update", "记录"],
   ["navigate", "界面"],
   ["media.play", "媒体"],
   ["media.pause", "媒体"],
@@ -101,7 +109,7 @@ const ACTION_SCHEMA_KIND_GROUP = [
   ["emotion.report", "自我"],
   ["sticker.send", "自我"],
   ["sticker.groups", "自我"],
-  ["view.list", "自我"],
+  ["view.list", "记忆"],
   ["memory.add", "记忆"],
   ["persona.set", "自我"],
   ["play.truth", "玩"],
@@ -195,7 +203,7 @@ const ACTION_GROUP_OF = Object.fromEntries(ACTION_SCHEMA_KIND_GROUP);
  * → **93**（2026-11 加花圃养护五个 `garden.flower.{plant,water,feed,pick,gift}`）。
  * → **99**（2026-11 加日记/动态/信三读三锁六个 `*.read` / `*.pin`）。
  */
-const EXPECTED_TOTAL = 103;
+const EXPECTED_TOTAL = 111;
 const TOTAL = ALL_KINDS.length;
 
 /** 完全无关键词的句子（D 组用）：一句话不筛，全发，绝不漏。 */

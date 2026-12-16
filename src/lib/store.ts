@@ -1488,6 +1488,7 @@ export const useApp = create<AppState>()(
             kind,
             content: trimmed,
             source: extra?.source ?? "手动",
+            pinned: extra?.pinned, perspective: extra?.perspective, arc: extra?.arc, origin: extra?.origin,
             confidence: extra?.confidence ?? 0.9,
             strength: 1,
             status: "active",
@@ -1502,7 +1503,7 @@ export const useApp = create<AppState>()(
           };
           // 自动连线：和已有的那几条像，就牵一条 —— 神经元就是这么长出来的
           item.links = autoLinks(s.memories, item);
-          return { memories: [item, ...s.memories].slice(0, 400) };
+          return { memories: [item, ...s.memories] };
         }),
       updateMemory: (id, patch) =>
         set((s) => ({
@@ -1517,7 +1518,7 @@ export const useApp = create<AppState>()(
       unarchiveMemory: (id) =>
         set((s) => ({
           memories: s.memories.map((m) =>
-            m.id === id ? { ...m, status: "active" as const, updatedAt: Date.now() } : m,
+            m.id === id ? { ...m, status: "active" as const, validUntil: undefined, updatedAt: Date.now() } : m,
           ),
         })),
       deleteMemory: (id) =>

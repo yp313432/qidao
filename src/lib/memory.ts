@@ -156,13 +156,13 @@ export function autoLinks(list: Memory[], item: Memory, max = 4): string[] {
   if (mine.size === 0) return [];
   const scored: { id: string; score: number }[] = [];
   for (const other of list) {
-    if (other.id === item.id || other.status !== "active") continue;
+    if (other.id === item.id || !isLive(other)) continue;
     const theirs = new Set([...keywords(other.content), ...other.tags.map((t) => t.toLowerCase())]);
     let shared = 0;
     for (const w of mine) if (theirs.has(w)) shared += 1;
-    // 同类天然相关，给一点点基础分（阈值 0.3，所以同类就能连上）
+    if (shared < 2 && !(item.arc && item.arc === other.arc)) continue;
     const kindBonus = other.kind === item.kind ? 0.4 : 0;
-    const score = shared + kindBonus;
+    const score = shared + kindBonus + (item.arc && item.arc === other.arc ? 3 : 0);
     if (score >= 0.3) scored.push({ id: other.id, score });
   }
   return scored
@@ -331,26 +331,22 @@ function periodicBoost(m: Memory, now: number): number {
 /**
  * 被唤起之后"加深"：次数 +1、强度涨一点、记下时间。
  *
- * 同时做一件更重要的事：**一起被想起的，彼此牵一条线** ——
- * 这就是赫布定律那句"一起激活的神经元会连在一起"。
- * 一句话里同时浮上来两条记忆，它们之间就该长出一条连线，
- * 下次提其中一条，另一条会顺着线跟着亮。
- *
+ * 同轮召回不能证明两件事有关，不自动加线。
  * 强度有上限（1.6），免得一句话被提一百次就永远压过一切。
  */
 export function reinforce(list: Memory[], ids: string[], now = Date.now()): Memory[] {
   const set = new Set(ids.filter((id) => list.some((m) => m.id === id)));
   if (set.size === 0) return list;
-  const others = [...set];
+
   return list.map((m) => {
     if (!set.has(m.id)) return m;
-    const linked = others.filter((x) => x !== m.id);
+
     return {
       ...m,
       recallCount: m.recallCount + 1,
       strength: Math.min(1.6, (m.strength || 1) + 0.08),
       lastRecalledAt: now,
-      links: [...new Set([...m.links, ...linked])].slice(0, 8),
+
     };
   });
 }
@@ -407,7 +403,7 @@ export function fromLegacy(old: { id: string; text: string; createdAt: number }[
 /** 这条事实"现在"还成不成立。 */
 export function isLive(m: Memory, now = Date.now()): boolean {
   if (m.status !== "active") return false;
-  return m.validUntil === undefined || m.validUntil > now;
+  return (m.validFrom ?? 0) <= now && (m.validUntil === undefined || m.validUntil > now);
 }
 
 /** 把一条事实关掉：不删，留作历史（他以后要说"你以前讲过…"就有据可查）。 */
@@ -415,36 +411,27 @@ export function closeFact(m: Memory, now = Date.now()): Memory {
   return { ...m, validUntil: now, updatedAt: now };
 }
 
-/** 两句话的关键词重合度（0~1）。交集 ÷ 较小的那个集合 —— 短句配长句才公平。 */
-export function overlapOf(a: string, b: string): number {
-  const A = new Set(expandWithSynonyms(keywords(a)));
-  const B = new Set(expandWithSynonyms(keywords(b)));
-  if (A.size === 0 || B.size === 0) return 0;
-  let hit = 0;
-  for (const w of A) if (B.has(w)) hit += 1;
-  return hit / Math.min(A.size, B.size);
+// Do not strip punctuation inside a fact (e.g. 1.5 vs 15) or polarity.
+export const factKey = (text: string) => text.trim().replace(/[。！!]+$/u, "").trim();
+
+export function preference(text: string) {
+  const match = /^(我|她|他|用户|小猫)?(?:现在|已经)?(不再|不)?(喜欢|爱吃|爱喝|想被叫|希望被叫)([^，。？！、,!?；;]{1,32}?)了?$/u.exec(factKey(text));
+  if (!match || /今天|暂时|最近|可能|偶尔|但是|只是|以及|或者|还是|以前|有时|如果|其实|一会儿/.test(match[4])) return;
+  return { subject: match[1] ?? "", negative: !!match[2], object: match[3] + match[4] };
 }
 
-export type Conflict = { candidate: Memory; overlap: number };
-
-/**
- * 写入前找"说的是同一件事"的旧记忆。
- * 同 kind 加 0.15；重合度 ≥ 0.5 才算；取最高的那条。
- */
-export function conflictOf(
-  list: Memory[],
-  content: string,
-  kind: MemoryKind,
-  now = Date.now(),
-): Conflict | null {
-  let best: Conflict | null = null;
-  for (const m of list) {
-    if (!isLive(m, now)) continue;
-    const o = overlapOf(m.content, content) + (m.kind === kind ? 0.15 : 0);
-    if (o < 0.5) continue;
-    if (!best || o > best.overlap) best = { candidate: m, overlap: Math.min(o, 1) };
-  }
-  return best;
+export function planMemoryWrite(list: Memory[], item: Pick<Memory,"content"|"perspective"|"arc"|"origin">, now = Date.now()) {
+  const live = list.filter(m => isLive(m, now) && (m.perspective ?? "fact") === (item.perspective ?? "fact"));
+  const duplicate = live.find(m => factKey(m.content) === factKey(item.content) && m.arc === item.arc &&
+    (item.perspective !== "scene" || (m.origin?.messageId === item.origin?.messageId && m.origin?.conversationId === item.origin?.conversationId)));
+  if (duplicate) return { duplicate };
+  const next = preference(item.content);
+  if (!next || item.perspective === "scene") return {};
+  const opposite = live.filter(m => {
+    const old = preference(m.content);
+    return old && m.arc === item.arc && old.subject === next.subject && old.object === next.object && old.negative !== next.negative;
+  });
+  return opposite.length === 1 ? { previous: opposite[0] } : {};
 }
 
 export type SweepOptions = {
@@ -452,8 +439,7 @@ export type SweepOptions = {
   archiveBelow?: number;
   /** 多久没被想起来才归档（毫秒，默认 90 天） */
   archiveAfter?: number;
-  /** 两条重合度高于这个就合并（默认 0.85） */
-  mergeAbove?: number;
+
 };
 
 export type SweepResult = {
@@ -471,43 +457,35 @@ export type SweepResult = {
 export function sweepMemories(list: Memory[], opts: SweepOptions = {}, now = Date.now()): SweepResult {
   const below = opts.archiveBelow ?? 0.15;
   const after = opts.archiveAfter ?? 90 * 24 * 60 * 60 * 1000;
-  const mergeAbove = opts.mergeAbove ?? 0.85;
+
 
   const archived: string[] = [];
   const merged: { keep: string; drop: string }[] = [];
   let out = [...list];
 
-  /* ① 先合并重复的：同 kind + 关键词几乎一样 */
-  for (let i = 0; i < out.length; i += 1) {
-    const a = out[i]!;
-    if (!isLive(a, now)) continue;
-    for (let j = i + 1; j < out.length; j += 1) {
-      const b = out[j]!;
-      if (!isLive(b, now) || b.kind !== a.kind) continue;
-      if (overlapOf(a.content, b.content) < mergeAbove) continue;
-      // 留更新那条当正文，另一条的标签/连线/次数并进来
-      const keep = b.updatedAt >= a.updatedAt ? b : a;
-      const drop = keep === b ? a : b;
-      const union = (x: string[], y: string[]) => [...new Set([...x, ...y])];
-      out = out
-        .filter((m) => m.id !== drop.id)
-        .map((m) =>
-          m.id === keep.id
-            ? {
-                ...m,
-                tags: union(m.tags, drop.tags).slice(0, 12),
-                links: union(m.links, drop.links).filter((id) => id !== keep.id && id !== drop.id).slice(0, 8),
-                recallCount: m.recallCount + drop.recallCount,
-                strength: Math.max(m.strength, drop.strength),
-                confidence: Math.max(m.confidence, drop.confidence),
-                updatedAt: Math.max(m.updatedAt, drop.updatedAt),
-              }
-            : m,
-        );
-      merged.push({ keep: keep.id, drop: drop.id });
-      i = -1; // 合并后从头再扫一遍（集合变了）
-      break;
-    }
+  // Only consolidate identical, unprotected facts from the same source.
+  // Keep the original records in the archive, with their IDs and evidence intact.
+  const known = new Map<string, Memory>();
+  const redirected = new Map<string, string>();
+  for (const m of out) {
+    if (!isLive(m, now) || m.pinned || m.origin || m.perspective === "scene" || m.at) continue;
+    const key = JSON.stringify([m.kind, m.source, m.arc, m.mood, factKey(m.content)]);
+    const keep = known.get(key);
+    if (!keep) { known.set(key, m); continue; }
+    redirected.set(m.id, keep.id);
+    merged.push({ keep: keep.id, drop: m.id });
+    known.set(key, { ...keep, tags: [...new Set([...keep.tags, ...m.tags])],
+      links: [...new Set([...keep.links, ...m.links])], strength: Math.max(keep.strength, m.strength),
+      lastRecalledAt: Math.max(keep.lastRecalledAt ?? 0, m.lastRecalledAt ?? 0) || undefined,
+      recallCount: keep.recallCount + m.recallCount });
+  }
+  if (merged.length) {
+    const kept = new Map([...known.values()].map(m => [m.id, m]));
+    out = out.map(original => {
+      if (redirected.has(original.id)) return { ...original, status: "archived" };
+      const m = kept.get(original.id) ?? original;
+      return { ...m, links: [...new Set(m.links.map(id => redirected.get(id) ?? id))].filter(id => id !== m.id) };
+    });
   }
 
   /* ② 再归档"淡到看不见、又很久没被想起"的 */

@@ -26,6 +26,7 @@ const RULES = `【系统指令】
 const MAP = `【Yisle 里有什么】
 对话 /（左上角看历史）；世界书 /worldbook；语音 /voice。
 工具 /tools：HTTP、MCP、文档。
+记忆 memory.add(note, tags?, scene?, arc?, quote?)。主观感受用 scene=true，长期话题沿用同一 arc，可附本窗逐字原话 quote。明确改口用 memory.update 精确指明旧内容。
 玩乐 /play：音乐 /play/listen；动态、日记、信 /play/space；小游戏 /play/games；重要日子 /play/days；待办 /play/todo；闹钟、定时任务 /play/tools；英语 /play/learn；插件 /play/plugins（时感、记忆宇宙、星屿）；花园 /play/garden。
 我的 /me：AI 概览 /core；我的空间 /space；用量 /usage；权限 /permissions；数据 /data；系统 /system；环境自检 /env。`;
 const ABILITY = `【使用能力】

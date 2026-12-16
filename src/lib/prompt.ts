@@ -278,6 +278,8 @@ const ABILITIES = (ta: string, emotionReporting: boolean) => `【你能直接操
 · 待办 {"kind":"todo.add","text":"..."}、{"kind":"todo.done","query":"..."}、{"kind":"todo.remove","query":"..."}
 ${emotionReporting ? `· 情绪 {"kind":"emotion.report","primaryEmotion":"被看穿的心慌","group":"flutter","intensity":0.4,"confidence":0.6,"suggestedMode":"daily"}
   规则见【情绪（10 组 · 自由词）· 兼容调用】：主情绪自由写 1~5 个字，group 必填（10 组挑一个）。\n` : ""}· 记忆 {"kind":"memory.add","note":"...","tags":["累","休息","不想动"]}
+  新增偏好与旧偏好并存。仅当对方明确纠正同一事实，才用 memory.update 精确引用旧内容；临时状态、假设、玩笑、闲聊不写长期事实。
+  只在值得留念时用 scene:true 记自己的感受，不能代替对方陈述。arc 可填持续话题名，quote 可附 4～80 字本窗逐字原话，无法核对就省略。
   tags 要给 3~5 个${ta}以后可能用的说法（比如"喜欢躺平"就写 累/好累/休息/不想动/低能量），别堆同义重复。
   改 {"kind":"memory.update","query":"...","note":"新的说法","tags":["累"]}；删 {"kind":"memory.remove","query":"..."}
 · 提醒 {"kind":"reminder.add","text":"...","time":"21:00"}；用户说「设闹钟」「叫我起床」时带 "ring":true。只响一次时带本地日期 "date":"YYYY-MM-DD"，每天响则省略 date。

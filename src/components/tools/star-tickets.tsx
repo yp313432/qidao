@@ -1,9 +1,10 @@
+import { useApp } from "@/lib/store";
 import { useDismissable } from "@/lib/dismiss-stack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { summaryEntries } from "@/lib/summary-library";
-import { useApp } from "@/lib/store";
+
 import { MemoryUniverse } from "@/plugins/memory-universe/MemoryUniverse";
-import { toUniverse } from "@/plugins/memory-universe/adapter/qidao-memory";
+import { useConstellations } from "@/plugins/memory-universe/adapter/use-constellations";
 import { matchSummaryStar } from "@/lib/summary-star";
 import { nightSky, tear } from "../../../assets/nebula/orbit.mjs";
 type Entry = ReturnType<typeof summaryEntries>[number];
@@ -145,9 +146,8 @@ export function TicketList({
   );
 }
 export function StarLink({ entry, entries }: { entry: Entry; entries: Entry[] }) {
-  const memories = useApp((s) => s.memories);
-  const data = useMemo(() => toUniverse(memories), [memories]);
-  const match = useMemo(() => matchSummaryStar(entry.summary, data.memories), [entry, data]);
+  const data = useConstellations();
+  const match = useMemo(() => data.memories.find(star => star.summaryId === entry.id || star.steps?.some(step => step.summaryId === entry.id)) ?? matchSummaryStar(entry.summary, data.memories.filter(star => !star.summaryId)), [entry, data]);
   const dialog = useRef<HTMLDialogElement>(null);
   const task = useRef<AbortController | null>(null);
   const [cycle, nextCycle] = useState(0);

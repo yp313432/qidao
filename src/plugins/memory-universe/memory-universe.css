@@ -40,23 +40,17 @@
   left: 0;
   right: 0;
   z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: max(20px, env(safe-area-inset-top)) 24px 0;
+  padding: 12px 16px 0;
   pointer-events: none;
 }
 
-/**
- * 返回键（用户 2026-11：「把返回键也放到左上角统一一下」）。
- *
- * 底色 / 尺寸 / 图标跟情绪页的页头按钮、以及插件外壳那个悬浮钮是同一套：
- * 32px 圆、白色 10% 底、1px 边、毛玻璃、`<ChevronLeft size-4 strokeWidth=2>`。
- * 视觉全交给 JSX 里的 Tailwind 类，这里只补一件 CSS 才能表达的事：
- * 页头整体 `pointer-events: none`（怕挡住画布的拖动），按钮必须自己收回点击。
- */
-.mu-back {
+.mu-chrome-top > header {
+  padding: 0;
+  color: var(--mu-fg);
+}
+
+.mu-chrome-top button,
+.mu-search {
   pointer-events: auto;
 }
 
@@ -291,44 +285,46 @@
 }
 
 .mu-search {
-  pointer-events: auto;
-  min-width: 0;
-  width: min(240px, 46vw);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(136px, calc(100vw - 202px));
+  min-height: 44px;
+  color: #c5bfce;
+  border-radius: 22px;
+  transition: background var(--mu-quick), color var(--mu-quick);
+}
+
+.mu-search:focus-within {
+  background: #ffffff12;
+  color: var(--mu-fg);
+  box-shadow: inset 0 0 0 1px #ffffff30;
+}
+
+.mu-search svg {
+  flex: none;
+  margin-left: auto;
 }
 
 .mu-search input {
-  width: 100%;
+  width: min(108px, calc(100% - 30px));
+  min-width: 0;
   height: 44px;
+  padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--mu-line);
-  border-radius: 0;
   background: transparent;
   color: var(--mu-fg);
+  color-scheme: dark;
   font-family: inherit;
   font-size: 14px;
   letter-spacing: 0.06em;
   outline: none;
-  transition-property: border-color;
-  transition-duration: var(--mu-quick);
-  transition-timing-function: var(--mu-ease);
 }
 
 .mu-search input::placeholder {
-  color: var(--mu-muted);
+  color: #c5bfce;
 }
 
-.mu-search input:focus {
-  border-bottom-color: var(--mu-gold-soft);
-}
-
-.mu-chrome-side {
-  position: absolute;
-  top: max(88px, calc(env(safe-area-inset-top) + 72px));
-  right: 20px;
-  z-index: 2;
-}
-
-.mu-text-btn,
 .mu-icon-btn,
 .mu-related-btn {
   appearance: none;
@@ -336,27 +332,6 @@
   color: var(--mu-fg);
   font-family: inherit;
   cursor: pointer;
-}
-
-.mu-text-btn {
-  min-height: 44px;
-  padding: 0 4px;
-  border: 0;
-  color: var(--mu-muted);
-  font-size: 13px;
-  letter-spacing: 0.12em;
-  transition-property: color;
-  transition-duration: var(--mu-quick);
-  transition-timing-function: var(--mu-ease);
-}
-
-.mu-text-btn:hover,
-.mu-text-btn:focus-visible {
-  color: var(--mu-gold);
-}
-
-.mu-text-btn:active {
-  scale: 0.96;
 }
 
 .mu-verse {
@@ -703,8 +678,43 @@
 .mu-dock-related button:active {
   background: rgba(201, 170, 114, 0.16);
 }
-.mu-chrome-top { flex-wrap: wrap; gap: 8px; padding: 12px 16px 0; }
-.mu-chrome-top > header { width: 100%; padding: 0; pointer-events: auto; color: var(--mu-fg); }
-.mu-chrome-top .mu-search { margin-left: 44px; flex: 1; }
-
 .memory-universe .mu-chrome-top .lq-back { color: var(--mu-fg); }
+
+.mu-origin { margin: 8px 0; padding-left: 12px; border-left: 1px solid #e9d7b466; font-size: 12px; line-height: 1.7; color: #e0d7e8; }
+.mu-arc { margin-top: 8px; color: #e2d2b8; font-size: 12px; }
+.mu-arc summary { cursor: pointer; list-style: none; padding-block: 9px; }
+.mu-arc button { display: grid; grid-template-columns: 74px 1fr; gap: 8px; align-items: baseline; width: 100%; padding: 10px 0; text-align: left; color: #c8c0d5; line-height: 1.6; }
+.mu-arc button[aria-current="true"] { color: #fff1d5; }
+.mu-arc time { font-size: 10px; letter-spacing: .04em; }
+.mu-arc span { overflow-wrap: anywhere; }
+
+.mu-step { border-inline-start: 1px solid #e2d2b846; padding: 0 12px 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.mu-step div { color: #faf3e8; font-size: 13px; }
+.mu-step span { color: #c8c0d5; }
+
+
+.mu-chrome-top .mu-more { width: 40px; height: 44px; display: grid; place-items: center; color: var(--mu-fg); }
+.mu-menu {
+  pointer-events: auto; position: fixed; inset: 0; margin: auto;
+  width: min(330px, 90vw); max-height: 80dvh; overflow: auto;
+  color: #292639; background: linear-gradient(145deg,#fffffff0,#efedfbd9);
+  backdrop-filter: blur(24px); border: 1px solid #ffffffdc; border-radius: 25px;
+  box-shadow: 0 12px 60px #100b301f; font: 15px/1.55 system-ui; text-align:left;
+}
+.mu-menu::backdrop {background:#18132944;backdrop-filter:blur(6px)}
+.mu-menu section {padding: 12px 20px 18px}
+.mu-menu button,.mu-menu .mu-file {display:flex;align-items:center;gap:12px;min-height:46px;width:100%;text-align:left}
+.mu-menu strong {font-size:18px}
+.mu-menu button[aria-label="关闭菜单"] {width:40px;justify-content:center}
+.mu-menu p {font-size:13px;color:#554e66;overflow-wrap:anywhere;margin:6px 0}
+.mu-menu button:active,.mu-menu .mu-file:active {opacity:.6}
+.mu-menu button:disabled {opacity:.45}
+.mu-review {max-height:36dvh;overflow:auto;overscroll-behavior:contain}
+.mu-review p {padding-block:6px;border-bottom:1px solid #39314c22;white-space:pre-wrap}
+
+/* Empty WebView search fields can reserve space for a hidden clear button. */
+.mu-search input:placeholder-shown::-webkit-search-cancel-button { display: none; }
+@media (max-width: 350px) {
+  .mu-search svg { display: none; }
+  .mu-search input { width: 100%; padding-inline: 6px; font-size: 13px; }
+}

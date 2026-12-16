@@ -17,6 +17,8 @@
  * ⚠️ 动效只播一次（之后只剩极轻的呼吸微光），不循环 —— 理由写在那段 CSS 上方。
  * ⚠️ 选了一颗记忆时这句诗会先让位（底部记忆区正好占住它那一块），回到星空再重新涌现。
  */
+import { MemoryMenu } from "./MemoryMenu"
+import { Search } from "lucide-react"
 import { useNavigate } from "@tanstack/react-router"
 import { PageHeader } from "@/components/shared/page-header"
 
@@ -47,12 +49,10 @@ const POEM_CHARS: { ch: string; delay: number }[][] = (() => {
 export function UniverseChrome({
   query,
   onQuery,
-  onReset,
   selected, onBack,
 }: {
   query: string
   onQuery: (q: string) => void
-  onReset: () => void
   onBack?: () => void
   selected: boolean
 }) {
@@ -65,24 +65,29 @@ export function UniverseChrome({
 
   return (
     <>
-      <header className="mu-chrome-top">
-        <PageHeader title="记忆库" onBack={onBack ?? goBack} backLabel={onBack ? "返回摘要" : "返回插件"} />
-        <label className="mu-search">
-          <span className="mu-sr">寻找一颗记忆</span>
-          <input
-            value={query}
-            onChange={(e) => onQuery(e.target.value)}
-            placeholder="寻找一颗记忆"
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </label>
-      </header>
-
-      <div className="mu-chrome-side">
-        <button type="button" className="mu-text-btn" onClick={onReset}>
-          回到星空
-        </button>
+      <div className="mu-chrome-top">
+        <PageHeader
+          title="记忆库"
+          onBack={onBack ?? goBack}
+          backLabel={onBack ? "返回摘要" : "返回插件"}
+          right={
+            <>
+            <label className="mu-search">
+              <Search size={16} strokeWidth={1.6} aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="寻找一颗记忆"
+                value={query}
+                onChange={(e) => onQuery(e.target.value)}
+                placeholder="寻找一颗记忆"
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </label>
+            <MemoryMenu onBack={onBack} />
+            </>
+          }
+        />
       </div>
 
       {/*

@@ -272,6 +272,7 @@ export function actionTitle(action: AppAction): string {
     case "view.list":
       return `列一下${action.what}`;
     case "memory.add":
+      if (action.scene === true) return "留下感受：" + action.note.slice(0, 20);
       return `记住：${action.note.slice(0, 20)}`;
     case "persona.set":
       return action.name

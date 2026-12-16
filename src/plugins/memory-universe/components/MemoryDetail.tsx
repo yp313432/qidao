@@ -24,10 +24,12 @@ function sourceLabel(memory: Memory): string {
 export function MemoryDetail({
   memory,
   related,
+  arc,
   onSelectRelated,
 }: {
   memory: Memory
   related: Memory[]
+  arc: Memory[]
   onSelectRelated: (id: string) => void
 }) {
   /** 两字标签：标题截前两个字（标题本身已经是「第一句、最长 14 字」） */
@@ -44,9 +46,33 @@ export function MemoryDetail({
           </span>
         </div>
         <p className="mu-dock-body">{memory.content}</p>
+        {memory.quote && <p className="mu-origin">{memory.speaker}说过「{memory.quote}」</p>}
         <p className="mu-dock-foot">
-          想起过 {memory.recallCount ?? 0} 次 · {sourceLabel(memory)}
+          {memory.category !== "event" && <>想起过 {memory.recallCount ?? 0} 次 · </>}
+          {memory.summaryTitle ? <>摘要《{memory.summaryTitle}》</> : sourceLabel(memory)}
+          {memory.feeling && <> · 当时的情绪 · {memory.feeling}</>}
         </p>
+        {memory.steps && (memory.steps.length > 1 || memory.category === "scene") && (
+          <details className="mu-arc">
+            <summary>✧ 这一路 · {memory.steps.length} 段经历</summary>
+            {memory.steps.slice().reverse().map((step,i) => (
+              <div className="mu-step" key={i}>
+                <time>{step.date} · {step.title}{step.feeling && " · " + step.feeling}</time>
+                <div>{step.text}</div>
+                <span>{step.speaker}说过「{step.quote}」</span>
+              </div>
+            ))}
+          </details>
+        )}
+        {memory.arc && (
+          <details className="mu-arc">
+            <summary>✧ {memory.arc} · {arc.length} 颗星</summary>
+            {arc.map(s => <button type="button" key={s.id} aria-current={s.id === memory.id}
+              onClick={() => onSelectRelated(s.id)}>
+              <time>{formatDate(s.createdAt)}</time><span>{s.content}</span>
+            </button>)}
+          </details>
+        )}
         {related.length ? (
           <div className="mu-dock-related">
             {related.map((r) => (
@@ -63,6 +89,8 @@ export function MemoryDetail({
 
 /** 记忆分类 → 中文（与记忆库那边一致） */
 const KIND_LABEL: Record<string, string> = {
+  event: "共同经历",
+  scene: "他的感受",
   profile: "关于你",
   preference: "偏好",
   project: "项目",

@@ -14,8 +14,12 @@ import { describeUserMessageTiming } from "./chat-message-timing.ts";
 import { omitFileBlocks, preserveFileBlocks } from "@/lib/file-blocks";
 import { needsMarkdownLayout, preserveMarkdownLiterals } from "@/lib/markdown-syntax";
 import { documentContext } from "@/lib/document-context";
+import { isLive } from "./memory.ts";
+import { coolingIds, recallQuery, checkOrigin } from "./memory-turn.ts";
+import { dailySearch } from "./remote-recall";
 import { recallMemories, type RecallableMemory } from "@/lib/recall";
-import { blockToRecallable, summaryBlockRefs, summaryQuoteNeighbor, verifiedSummaryQuote } from "@/lib/summary-blocks";
+import { dailyCandidates } from "./experience";
+import { blockToRecallable, summaryQuoteNeighbor, verifiedSummaryQuote } from "@/lib/summary-blocks";
 import { DEFAULT_STICKER_GROUP, stickerGroupList } from "@/lib/stickers";
 import { resolveAiName } from "@/lib/branding";
 import {
@@ -542,8 +546,12 @@ export function useChatStream(opts: UseChatOpts = {}) {
         if (replyIndex >= 0) context.documentText = documentContext(current.messages.slice(0, replyIndex), documentBudget);
       }
       context.userMessageTiming = describeUserMessageTiming(current?.messages ?? [], messageId);
-      const query = historyText(history).recent.join("\n").slice(0, 800);
+      const { last, recent } = historyText(history);
+      const query = recallQuery(last, recent);
       const summarySources: string[] = [];
+      const recallIds: string[] = [];
+      let recallHits: Set<string> | undefined;
+      const recallTrace: NonNullable<ChatMessage["recallTrace"]> = [];
       /**
        * **旧记忆/旧摘要按块检索**（2026-11 记忆细化，用户 m00490 授权）。
        *
@@ -556,24 +564,36 @@ export function useChatStream(opts: UseChatOpts = {}) {
        * 二次检索最多补 2 块，仍受同一个预算和 6 块总上限约束。
        */
       if (query && current && !current.incognito && modeOf("memory") !== "deny" && settings.recallEnabled !== false) {
+        const cooling = coolingIds(current.messages, messageId, last);
         const budget = Math.min(1600, Math.max(400, settings.recallBudget ?? 800));
         /** 单块也按 token 卡（不是字数）：160 tokens ≈ 160 个汉字 */
         const PER_BLOCK_TOKENS = 160;
-        const blockRefs = summaryBlockRefs(app.conversations.filter((chat) => inConversationScope(chat)))
-          .filter((ref) => !(ref.conversationId === conversationId && ref.latest));
+        const blockRefs = dailyCandidates(app.conversations.filter(chat => inConversationScope(chat)), conversationId, last);
+        const refById = new Map(blockRefs.map(ref => [ref.id, ref]));
+        const evidence = new Set<string>();
+        const origins = new Map(app.memories.map(m => [m.id,m.origin]));
         const blockList = blockRefs.map(blockToRecallable);
-        const first = await recallMemories(query, {
-          list: [...app.memories.filter((memory) => memory.status === "active"), ...blockList],
-          limit: 4,
-          timeoutMs: 3500,
-          signal: ac.signal,
-        }).catch(() => null);
+        const pool = [...app.memories.filter(m => isLive(m) && checkOrigin(app.conversations,m.origin)), ...blockList]
+          .filter(m=>m.pinned || !cooling.has(m.id));
+        const first = await dailySearch(query, pool, ac.signal).catch(()=>null);
+        if (ac.signal.aborted) return;
+        if (first) recallHits = new Set<string>();
         const seen = new Set<string>([summaryText?.trim() ?? ""]);
         const awareness = (context.aware ??= []);
         const summaryPositions = new Map<string, number>();
         let remaining = budget;
         let picked = 0;
-        const take = (memory: RecallableMemory): boolean => {
+        const take = ({memory,why,matchedBy}: {memory:RecallableMemory;why:string;matchedBy:string}, hop=false): boolean => {
+          recallHits?.add(memory.id);
+          if (cooling.has(memory.id) && !memory.pinned) return false;
+          if (memory.kind !== "summary" && !useApp.getState().memories.some(m => m.id === memory.id && isLive(m) && m.content === memory.content)) return false;
+          const ref = refById.get(memory.id);
+          const origin = origins.get(memory.id);
+          if (!checkOrigin(useApp.getState().conversations,origin)) return false;
+          const source = ref?.source ?? origin;
+          const stamp = source && JSON.stringify([ref?.conversationId ?? origin?.conversationId,source.messageId,source.quote]);
+          if (stamp && evidence.has(stamp)) return false;
+          if (ref?.source && !verifiedSummaryQuote(ref, useApp.getState().conversations.find(c=>c.id === ref.conversationId && !c.storyId))) return false;
           const text = memory.content.trim();
           if (!text || picked >= 6 || remaining <= 0) return false;
           let excerpt = text;
@@ -582,28 +602,34 @@ export function useChatStream(opts: UseChatOpts = {}) {
             excerpt = excerpt.slice(0, Math.floor(excerpt.length * 0.9)).trimEnd();
           }
           if (seen.has(text) || seen.has(excerpt)) return false;
-          const cost = estimateTokens(excerpt);
+          const fromSummary = memory.id.startsWith("block:") || memory.id.startsWith("summary:");
+          const line = `相关历史资料（${fromSummary ? "过往摘要，现状以最新说法为准" : memory.perspective === "scene" ? "我当时的感受，非用户事实" : "记忆库"}，仅供回顾）：${excerpt}`;
+          const cost = estimateTokens(line);
           if (cost > remaining) return false;
+          if (stamp) evidence.add(stamp);
           seen.add(text);
           seen.add(excerpt);
           remaining -= cost;
           picked += 1;
-          const fromSummary = memory.id.startsWith("block:") || memory.id.startsWith("summary:");
+          recallIds.push(memory.id);
+          const route = ["远程重排","本地向量","接口向量"].includes(why) ? why : matchedBy === "semantic" ? "模型精排" : why.startsWith("标签") ? "标签匹配"
+            : ["近义表达","专名","关键词","多个关键词"].includes(why) ? why : "正文匹配";
+          recallTrace.push({id:memory.id,route:hop ? "二次检索 · "+route : route,tokens:cost,hash:shortHash(text),length:excerpt.length});
           if (fromSummary) {
             summarySources.push(memory.id);
             summaryPositions.set(memory.id, awareness.length);
           }
-          awareness.push(`相关历史资料（${fromSummary ? "对话摘要" : "记忆库"}，仅供回顾）：${excerpt}`);
+          awareness.push(line);
           return true;
         };
-        for (const item of first?.items ?? []) take(item.memory);
+        for (const item of first?.items ?? []) take(item);
 
         /* 二次检索：块里出现没讲清的专名/引号说法时，再查一次旧摘要（只跳一跳） */
-        if (settings.recallHop !== false && picked > 0) {
+        if (settings.recallHop !== false && picked > 0 && !first?.rankedSummaries) {
           const terms: string[] = [];
           const dateLike = (text: string) => /^\d{1,2}[-/月.]\d{1,2}$/.test(text) || /^(今天|昨天|前天)$/.test(text);
           for (const item of first?.items ?? []) {
-            if (!item.memory.id.startsWith("block:")) continue;
+            if (!summaryPositions.has(item.memory.id)) continue;
             for (const tag of item.memory.tags ?? []) {
               const term = tag.trim();
               if (term.length < 2 || term.length > 12 || dateLike(term) || query.includes(term) || terms.includes(term)) continue;
@@ -617,19 +643,23 @@ export function useChatStream(opts: UseChatOpts = {}) {
           if (terms.length > 0) {
             const hopQuery = `${terms.slice(0, 2).join(" ")} ${query.slice(0, 160)}`;
             const second = await recallMemories(hopQuery, {
-              list: blockList,
+              list: blockList.filter(m=>!summaryPositions.has(m.id)),
+              hybrid: true,
+              semantic: false,
               limit: 2,
               timeoutMs: 2500,
               signal: ac.signal,
             }).catch(() => null);
-            /* 第二次是"补充说明"：精排没跑成/一条没挑中就当没发生，绝不再扩散 */
-            if (second && (second.semantic === "ok" || second.semantic === "cached")) {
-              for (const item of second.items) take(item.memory);
+            // Offline, require a specific bridge plus independent query evidence.
+            for (const item of second?.items ?? []) {
+              const bridge = terms.slice(0,2).some(t=>t.length>=3 && item.memory.content.includes(t));
+              if (item.matchedBy === "semantic" || (bridge && item.why !== "近义表达" &&
+                item.memory.tags?.some(t=>t.length>=2 && query.includes(t)))) take(item,true);
             }
           }
         }
         // 原话补在要点之后，沿用本轮回忆预算，不挤掉已命中的要点。
-        const refById = new Map(blockRefs.map((ref) => [ref.id, ref]));
+
         const quotes = new Set<string>();
         for (const [id, position] of summaryPositions) {
           if (quotes.size >= 2 || remaining <= 0) break;
@@ -643,6 +673,8 @@ export function useChatStream(opts: UseChatOpts = {}) {
           if (cost > remaining) continue;
           quotes.add(quote.quote);
           remaining -= cost;
+          const trace = recallTrace.find(t=>t.id===id)!;
+          trace.tokens += cost;
           awareness[position] += `\n${note}`;
           if (quotes.size === 1) {
             const neighbor = summaryQuoteNeighbor(source, quote.messageId);
@@ -656,6 +688,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
             if (contextCost > remaining) continue;
             quotes.add(excerpt);
             remaining -= contextCost;
+            trace.tokens += contextCost;
             awareness[position] += `\n${contextLine}`;
           }
         }
@@ -1322,8 +1355,16 @@ export function useChatStream(opts: UseChatOpts = {}) {
       const combined = [...new Map([...generated, ...stickerAtts, ...(voiceAtt ? [voiceAtt] : [])].map((item) => [item.id, item])).values()];
       const attachments = combined.length ? combined : undefined;
 
+      const delivered = !requestError && !ac.signal.aborted && finalText.trim() && !finalText.includes("（空回复）");
+      if (delivered && recallIds.length) {
+        const ids = recallIds.filter(id => !id.startsWith("block:"));
+        if (ids.length) useApp.getState().reinforceMemory(ids);
+      }
       useApp.getState().finalizeAssistant(conversationId, messageId, {
         content: finalText,
+        recallHitCount: delivered ? recallHits?.size : undefined,
+        recallTrace: delivered && recallTrace.length ? recallTrace : undefined,
+        recallIds: delivered && recallIds.length ? recallIds : undefined,
         requestError,
         cacheIncomplete: Boolean(requestError || ac.signal.aborted || finishReason === "length"),
         summarySources: summarySources.length ? summarySources : undefined,

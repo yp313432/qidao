@@ -17,6 +17,8 @@ export type SummaryBlock = {
   tags?: string[];
   /** 日期线索（如 "11-18"）—— 原文没提到时不填 */
   at?: string;
+  /** Undefined for legacy blocks, null for summary-only points. */
+  experience?: string | null;
   source?: { messageId: string; quote: string };
 };
 
@@ -130,7 +132,7 @@ export function summarySystemPrompt(aiName = "小克", userName = "yan"): string
 正文写完后，另起一行写「${SUMMARY_BLOCK_HEAD}」，直接根据「本次需要回顾的原文」提炼 1–8 条值得以后找回的要点。
 每条只写一件事，用自己的话概括，写清涉及的人、对象和结果或进度，让它离开正文也读得懂。优先保留明确的决定、约定、偏好、重要经历和待办。不要从回顾复制句子或按句切分，也不要重复同一件事。
 每条另起一行，以「- 」开始，可在前面加「[日期][主题1,主题2]」（日期只取原文明示的日期）。每条最多 200 字。语境和心情只供理解；仅把本次原文支持的内容写入要点，区分提议、确认和完成。没有值得记的要点就在标记下一行写「无」。
-如果一小句原话能保留当时的情绪、语气或关键措辞，可以在对应要点的行尾附一个「〔原话 3：逐字摘出的原话〕」标记，其中 3 换成原文的消息编号。原话限 4～80 字，必须在同一条消息里连续出现，保留原字和标点，不加省略号。没有特别值得留的原话就省略标记。`;
+持续项目或共同经历用稳定、具体的首个主题标签（例如 Yisle）。重要经历、约定和决定尽量引用关键原话，在对应要点的行尾附一个「〔原话 3：逐字摘出的原话〕」标记，其中 3 换成原文的消息编号。原话限 4～80 字，必须在同一条消息里连续出现，保留原字和标点，不加省略号。没有特别值得留的原话就省略标记。`;
 }
 
 export function buildSummaryPrompt(batch: SummaryMsg[], previous?: ConversationSummary, mindset: SummaryMindset = {}): string {
@@ -198,6 +200,7 @@ export function parseSummaryOutput(
   raw: string,
   requirePoints = false,
   batch: readonly SummaryMsg[] = [],
+  choices?: readonly {key:string}[],
 ): { title?: string; text: string; blocks: SummaryBlock[] } | null {
   const body = String(raw ?? "").trim().replace(/^```(?:text|markdown|md)?\s*\n([\s\S]*?)\n```$/i, "$1").trim();
   if (!body) return null;
@@ -221,7 +224,9 @@ export function parseSummaryOutput(
   const points = new Map<string, SummaryBlock>();
   for (const line of lines) {
     const marker = /\s*〔原话\s*(\d+)\s*[：:]([^〕]*)〕\s*$/.exec(line);
-    const block = parseBlockLine(marker ? line.slice(0, marker.index) : line, true);
+    const bodyLine = marker ? line.slice(0, marker.index) : line;
+    const decision = /^(\s*[-·*]\s*)〔(经历|续记\s*(\d+))〕\s*/.exec(bodyLine);
+    const block = parseBlockLine(decision ? decision[1] + bodyLine.slice(decision[0].length) : bodyLine, true);
     if (!block) return null;
     if (marker) {
       const message = sources[Number(marker[1]) - 1];
@@ -229,6 +234,14 @@ export function parseSummaryOutput(
       if (message?.id && (message.role === "user" || message.role === "assistant")
           && quote.length >= 4 && quote.length <= 80 && message.content.includes(quote)) {
         block.source = { messageId: message.id, quote };
+      }
+    }
+    if (choices) {
+      block.experience = null;
+      if (decision && block.source && !/^(?:哈哈|嗯|好|哦|行|收到|晚安|好的|ok|呀|啦|[\s。，！!~～])+$/iu.test(block.source.quote)) {
+        const prior = choices[Number(decision[3]) - 1]?.key;
+        block.experience = prior && ![...points.values()].some(p => p.experience === prior)
+          ? prior : JSON.stringify([block.source.messageId, points.size]);
       }
     }
     const key = normalize(block.text);

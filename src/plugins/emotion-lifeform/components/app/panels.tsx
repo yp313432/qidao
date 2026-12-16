@@ -732,6 +732,7 @@ export function DetailSheet({ onClose }: { onClose: () => void }) {
                   <span className="min-w-0 flex-1 truncate">{memory.title}</span>
                   <Link
                     to="/play/plugins/memory"
+                    hash={memory.id}
                     onClick={onClose}
                     className="shrink-0 text-[10.5px]"
                     style={{ color: "#6f6779" }}

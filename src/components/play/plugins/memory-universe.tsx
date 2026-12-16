@@ -1,13 +1,14 @@
 "use client";
 
-import { useMemo } from "react";
+
+import { useRouterState } from "@tanstack/react-router";
 import { MemoryUniverse } from "@/plugins/memory-universe/index";
-import { toUniverse } from "@/plugins/memory-universe/adapter/qidao-memory";
-import { useApp } from "@/lib/store";
+import { useConstellations } from "@/plugins/memory-universe/adapter/use-constellations";
+
 
 export function MemoryUniversePluginView() {
-  const memories = useApp((s) => s.memories);
-  const data = useMemo(() => toUniverse(memories ?? []), [memories]);
+  const data = useConstellations();
+  const hash = useRouterState({ select: s => s.location.hash });
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -16,6 +17,7 @@ export function MemoryUniversePluginView() {
         absolute 铺满 + min-height:100dvh，所以这里只是保证父容器有高度）。
       */}
       <MemoryUniverse
+        focusId={data.memories.find(m => m.id === hash)?.id}
         memories={data.memories}
         relationships={data.relationships}
         className="min-h-0 flex-1"

@@ -1,3 +1,4 @@
+import { isLive } from "@/lib/memory";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -62,7 +63,7 @@ export function CoreView() {
 
   // 跟权限页用**同一个**统计函数，免得两处数字对不上
   const { allow, ask, deny } = permissionSummary(permissions);
-  const activeMemories = memories.filter((m) => m.status === "active").length;
+  const activeMemories = memories.filter((m) => isLive(m)).length;
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">

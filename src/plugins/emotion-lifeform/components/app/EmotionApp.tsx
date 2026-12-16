@@ -98,11 +98,6 @@ export function EmotionApp({ realScenes = [] }: { realScenes?: EmotionEvent[] })
       style={{
         background: PAPER.bg,
         color: PAPER.cream,
-        /**
-         * 顶部留出星空：用户 2026-11-01 "还是贴着顶边栏，往下挪，你下面不还有空地吗"。
-         * 顶栏不再从 y=0 开始，上面露出背景，视觉上就不"贴"了。
-         */
-        paddingTop: "max(38px, calc(var(--q-inset-top, env(safe-area-inset-top, 0px)) + 28px))",
       }}
     >
       <GlowBackdrop
@@ -112,63 +107,52 @@ export function EmotionApp({ realScenes = [] }: { realScenes?: EmotionEvent[] })
       />
       <EmotionGlowStyle />
 
-      <header
-        className="emotion-plugin-header sticky top-0 z-30 flex flex-wrap items-center gap-2 px-4 pb-2"
-        style={{
-          /**
-           * 让开手机状态栏。用户实机两条反馈：
-           *   ① "上面导航栏太高了，已经和我手机的时间、电量糊在一起了"；
-           *   ② "返回、轨迹和设置按钮完全没反应" —— 贴顶时按钮正好压在
-           *      状态栏那条区域上，看着在、点不到。
-           * `--q-inset-top` 是原生推进来的；浏览器里没有，就退回 env()。
-           */
-          paddingTop: 0,
-          background: "transparent",
-        }}
-      >
-        <PageHeader title="星屿" onBack={goBack} />
-        <div className="flex-1" />
-        <div className="flex items-center gap-1.5" role="group" aria-label="切换视图">
-          {SEGMENTS.map((segment) => {
-            const active = screen === segment.id;
-            return (
-              <button
-                key={segment.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => switchScreen(segment.id)}
-                className="rounded-full px-3 py-[5px] text-[11.5px] transition-colors"
-                style={
-                  active
-                    ? {
-                        background: "#f4eee4",
-                        border: "1px solid #f4eee4",
-                        color: "#191418",
-                        fontWeight: 600,
-                      }
-                    : {
-                        background: "rgba(255,255,255,.05)",
-                        border: "1px solid rgba(255,255,255,.08)",
-                        color: "#a99fb2",
-                        fontWeight: 500,
-                      }
-                }
-              >
-                {segment.label}
-              </button>
-            );
-          })}
-        </div>
-        <button
-          type="button"
-          onClick={() => setSettingsOpen(true)}
-          aria-label="情绪设置"
-          className="grid size-[30px] shrink-0 place-items-center rounded-full"
-          style={{ background: "rgba(255,255,255,.07)", color: "#cbc2d1" }}
-        >
-          <Settings className="size-3.5" />
-        </button>
-      </header>
+      <div className="emotion-plugin-header sticky top-0 z-30">
+        <PageHeader title="星屿" onBack={goBack} right={
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5" role="group" aria-label="切换视图">
+              {SEGMENTS.map((segment) => {
+                const active = screen === segment.id;
+                return (
+                  <button
+                    key={segment.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => switchScreen(segment.id)}
+                    className="rounded-full px-3 py-[5px] text-[11.5px] transition-colors"
+                    style={
+                      active
+                        ? {
+                            background: "#f4eee4",
+                            border: "1px solid #f4eee4",
+                            color: "#191418",
+                            fontWeight: 600,
+                          }
+                        : {
+                            background: "rgba(255,255,255,.05)",
+                            border: "1px solid rgba(255,255,255,.08)",
+                            color: "#a99fb2",
+                            fontWeight: 500,
+                          }
+                    }
+                  >
+                    {segment.label}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="情绪设置"
+              className="grid size-[30px] shrink-0 place-items-center rounded-full"
+              style={{ background: "rgba(255,255,255,.07)", color: "#cbc2d1" }}
+            >
+              <Settings className="size-3.5" />
+            </button>
+          </div>
+        } />
+      </div>
 
       <main className="relative z-10">
         <div className={screenClass(screen === "today")}>

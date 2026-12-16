@@ -1,3 +1,4 @@
+import { isLive } from "./memory.ts";
 import { omitFileBlocks } from "./file-blocks.ts";
 import type { Conversation, Story, StoryRole } from "./types";
 
@@ -89,7 +90,7 @@ export function inheritedStoryMemories(
   const nextChapter = chapters.filter((chapter) => (chapter.chapter ?? 1) > sourceChapter)
     .reduce((earliest, chapter) => Math.min(earliest, chapter.createdAt), Infinity);
   return memories.flatMap((memory) => {
-    if (memory.status !== "active" || memory.storyWindowId !== source.storyWindow?.id) return [];
+    if (!isLive(memory) || memory.storyWindowId !== source.storyWindow?.id) return [];
     const tags = memory.tags ?? [];
     const text = [memory.content, ...tags].join("\n");
     if (!memory.source) return memory.createdAt < nextChapter && include(text) ? [memory] : [];

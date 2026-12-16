@@ -1,3 +1,4 @@
+import { RemoteMemorySettings } from "@/components/me/remote-memory-settings";
 import { RequestUsage } from "@/components/me/request-usage";
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/shared/page-header";
@@ -225,6 +226,7 @@ export function MemoryView() {
           />
         </div>
 
+        <RemoteMemorySettings />
         <div className="k-card mt-3">
           <p className="k-row__title">更早的对话（摘要）</p>
           <p className="k-row__meta mt-0.5">

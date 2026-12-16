@@ -81,6 +81,8 @@ export type MatchableMemory = {
   recallCount: number;
   createdAt: number;
   status: "active" | "archived";
+  validUntil?: number;
+  validFrom?: number;
 };
 
 export const EMPTY_RELATION_NOTE = "暂无可关联的历史记忆。";
@@ -176,7 +178,7 @@ export function searchQidaoMemories(
 ): { result: MemorySearchResult; matchedIds: string[] } {
   const emotionNeedles = needlesOf(query.emotion).map(norm);
   const topicNeedles = needlesOf(query.topic).map(norm);
-  const live = memories.filter((m) => m.status !== "archived" && (m.content ?? "").trim());
+  const live = memories.filter((m) => m.status !== "archived" && (m.validFrom ?? 0) <= Date.now() && (m.validUntil ?? Infinity) > Date.now() && (m.content ?? "").trim());
   const byId = new Map(live.map((m) => [m.id, m]));
   const candidates = new Map<string, Candidate>();
 

@@ -1,3 +1,4 @@
+import { isLive } from "../../../lib/memory.ts";
 import type { Memory as UniverseMemory, MemoryRelationship } from "@/plugins/memory-universe/types";
 import type { Memory as StoreMemory } from "@/lib/types";
 
@@ -110,7 +111,7 @@ export function toUniverseMemory(m: StoreMemory): UniverseMemory {
  * 去重：A-B 和 B-A 只留一条；自己连自己不算。
  */
 export function relationshipsOf(memories: StoreMemory[]): MemoryRelationship[] {
-  const live = memories.filter((m) => m.status !== "archived");
+  const live = memories.filter((m) => isLive(m));
   const byId = new Map(live.map((m) => [m.id, m]));
   const seen = new Set<string>();
   const out: MemoryRelationship[] = [];
@@ -168,7 +169,7 @@ export function toUniverse(memories: StoreMemory[]): {
   memories: UniverseMemory[];
   relationships: MemoryRelationship[];
 } {
-  const live = memories.filter((m) => m.status !== "archived" && m.content.trim());
+  const live = memories.filter((m) => isLive(m) && m.content.trim());
   return {
     memories: live.map(toUniverseMemory),
     relationships: relationshipsOf(live),

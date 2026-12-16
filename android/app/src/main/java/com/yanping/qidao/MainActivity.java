@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
     WakeReceiver.clearLegacyWake(this);
     registerPlugin(QidaoMcpNetworkPlugin.class);
     registerPlugin(ChatGptPlanPlugin.class);
+    registerPlugin(LocalEmbeddingPlugin.class);
     registerPlugin(BackgroundAutonomyPlugin.class);
     registerPlugin(MessageCapsulePlugin.class);
     registerPlugin(YisleWorkspacePlugin.class);

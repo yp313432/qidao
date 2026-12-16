@@ -1,4 +1,11 @@
 export interface Memory {
+  arc?: string
+  quote?: string
+  speaker?: string
+  feeling?: string
+  steps?: { summaryId:string; date:string; text:string; quote:string; speaker:string; feeling?:string; title?:string }[]
+  summaryId?: string
+  summaryTitle?: string
   id: string
   title: string
   content: string

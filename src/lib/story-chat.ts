@@ -1,4 +1,5 @@
 import { planPromptCache, usesExplicitClaudeCache } from "./prompt-cache.ts";
+import { isLive } from "@/lib/memory";
 import { fitApiHistory, streamChat, type ApiMessage, type ChatDelta, type ChatRequest } from "@/lib/chat-client";
 import { chatModeSettings, modeHistoryOptions } from "@/lib/chat-mode-settings";
 import { chatRequestUpstream } from "@/lib/chatgpt-plan";
@@ -52,11 +53,11 @@ export async function runStoryTurn(input: {
   const query = typeof latestUser?.content === "string" ? latestUser.content : latestUser?.content
     .flatMap((part) => part.type === "text" ? [part.text] : []).join("\n") ?? "";
   const world = pickWorldEntries(storyWorldEntries(story, state.storyWorldBooks).filter((entry) => entry.position === "system" || entry.keywords?.length), query);
-  const localMemories = story.memories.filter((memory) => memory.status === "active"
+  const localMemories = story.memories.filter((memory) => isLive(memory)
     && memory.storyWindowId === windowId && memory.source !== input.messageId
     && (!include || include([memory.content, ...(memory.tags ?? [])].join("\n"))));
   const dailyMemories = story.readGlobalMemory && modeOf("memory") !== "deny"
-    ? state.memories.filter((memory) => memory.status === "active") : [];
+    ? state.memories.filter((memory) => isLive(memory)) : [];
   const blocks = mode.recallEnabled !== false
     ? summaryBlockRefs(state.conversations.filter((chat) => inStoryWindow(chat, story.id, windowId)))
       .filter((ref) => ref.conversationId !== input.conversationId && (!include || include([ref.text, ...ref.tags].join("\n"))))
@@ -68,7 +69,7 @@ export async function runStoryTurn(input: {
   if (input.signal.aborted) return;
   const memoryText = [...new Set([...(recalled?.items ?? []).map(({ memory }) => memory.content),
     ...localMemories.slice(0, 4).map((memory) => memory.content)])].slice(0, 8).join("\n");
-  const globalText = dailyMemories.slice(0, 5).map((memory) => memory.content.slice(0, 300)).join("\n");
+  const globalText = dailyMemories.slice(0, 5).map((memory) => (memory.perspective === "scene" ? "当时的主观感受：" : "") + memory.content.slice(0, 300)).join("\n");
   const summary = relevantText(input.summary ?? "");
   const system = [
     storyInstruction({ ...story, opening }, cast, { ...player, relationship: relevantText(player.relationship) }, window),

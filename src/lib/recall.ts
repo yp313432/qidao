@@ -38,6 +38,8 @@
  * 这样 `verify-recall.mjs` 能不起浏览器、不连网就把这一层断言干净。
  */
 
+import { expandWithSynonyms } from "./synonyms.ts";
+import { localRanking } from "./recall-vector.ts";
 import { keywords } from "./memory.ts";
 import type { MemoryKind } from "@/lib/types";
 
@@ -68,6 +70,11 @@ export const RERANK_TIMEOUT_MS = 15_000;
  * 它也该能直接用。缺的字段按默认值算，**绝不编数据**。
  */
 export type RecallableMemory = {
+  validFrom?: number;
+  validUntil?: number;
+  perspective?: "fact" | "scene";
+  arc?: string;
+  pinned?: boolean;
   id: string;
   content: string;
   tags?: string[];
@@ -156,6 +163,7 @@ export type RecallOptions<M extends RecallableMemory = RecallableMemory> = {
   /** 最终返回几条上限。默认 5 */
   limit?: number;
   /** 粗筛候选上限。默认 20（硬上限也是 20） */
+  hybrid?: boolean;
   candidateLimit?: number;
   /** 精排单次超时（毫秒）。默认 15000 */
   timeoutMs?: number;
@@ -249,6 +257,7 @@ export type RecallCandidate<M extends RecallableMemory = RecallableMemory> = {
 };
 
 export type CoarseOptions = {
+  hybrid?: boolean;
   candidateLimit?: number;
   localHits?: readonly { id: string; why: string }[];
   now?: number;
@@ -275,7 +284,7 @@ export function coarseRecall<M extends RecallableMemory>(
   const limit = clamp(Math.floor(opts.candidateLimit ?? COARSE_MAX_CANDIDATES), 1, COARSE_MAX_CANDIDATES);
 
   // 归档的不上桌；内容为空的不上桌（跟记忆宇宙 / 星屿同一口径）
-  const live = list.filter((m) => m && m.id && m.status !== "archived" && String(m.content ?? "").trim());
+  const live = list.filter(m => eligible(m, now));
   const byId = new Map(live.map((m) => [m.id, m]));
 
   /** 真命中（id → 为什么） */
@@ -300,11 +309,12 @@ export function coarseRecall<M extends RecallableMemory>(
     const needles = recallNeedles(query);
     if (needles.length > 0) {
       for (const m of live) {
-        const tags = (m.tags ?? []).map((t) => String(t));
+        const tags = [...(m.tags ?? []), ...(m.arc ? [m.arc] : [])].map((t) => String(t));
         let best: { tag: string; level: "exact" | "contains" } | null = null;
         for (const needle of needles) {
           for (const tag of tags) {
             const level = tagHit(needle, tag);
+            if (opts.hybrid && level==="contains" && /^[a-z0-9]+$/.test(needle) && !keywords(tag).includes(needle)) continue;
             if (!level) continue;
             if (!best || (best.level === "contains" && level === "exact")) best = { tag, level };
           }
@@ -329,11 +339,35 @@ export function coarseRecall<M extends RecallableMemory>(
     }
   }
 
+  if (opts.hybrid && !given) {
+    const ranks = localRanking(live, query);
+    for (const m of live) {
+      const hit = ranks.get(m.id);
+      const why = realWhy.get(m.id);
+      if (why?.startsWith("正文") && !hit?.reason) realWhy.delete(m.id);
+      if (!hit) continue;
+      bump(m.id, hit.score);
+      if (hit.reason && !realWhy.has(m.id)) realWhy.set(m.id, hit.reason);
+    }
+  }
+
   /* 大家都有的一点底分：清晰度 + 置信度（只影响排序，不影响"是不是真命中"） */
   const base = (m: M) => freshScore(m, now) * 0.5 + confidenceOf(m) * 0.3;
 
   const real: RecallCandidate<M>[] = [];
   const fill: RecallCandidate<M>[] = [];
+  // Weak signals only improve admission to the existing reranker.
+  const words = keywords(query);
+  const aliases = expandWithSynonyms(words).filter(w => w.length >= 2 && !words.includes(w));
+  const anchors = [...realWhy.keys()].slice(0, 4).map(id => byId.get(id)!);
+  const linked = new Set(anchors.flatMap(m => m.links ?? []));
+  const arcs = new Set(anchors.map(m => m.arc).filter(Boolean));
+  const weak = (m: M) => {
+    const hay = norm([m.content, ...(m.tags ?? [])].join(" "));
+    return (score.get(m.id) ?? 0) + (aliases.some(w => hay.includes(w)) ? 1.4 : 0)
+      + (linked.has(m.id) || m.links?.some(id => realWhy.has(id)) ? 0.6 : 0)
+      + (m.arc && arcs.has(m.arc) ? 0.8 : 0) + (m.pinned ? 0.15 : 0);
+  };
   for (const m of live) {
     const why = realWhy.get(m.id);
     if (why) {
@@ -341,7 +375,7 @@ export function coarseRecall<M extends RecallableMemory>(
     } else {
       fill.push({
         memory: m,
-        score: freshScore(m, now) * 0.5 + strengthOf(m) * 0.5,
+        score: weak(m) + freshScore(m, now) * 0.2 + strengthOf(m) * 0.1,
         matchedBy: "fill",
         why: "",
       });
@@ -349,10 +383,10 @@ export function coarseRecall<M extends RecallableMemory>(
   }
 
   real.sort((a, b) => b.score - a.score || (b.memory.updatedAt ?? 0) - (a.memory.updatedAt ?? 0));
-  // 候选的补位顺序：最近 > 强度（"命中不了也要给候选"的那一批）
+  // 相关线索优先，同分才按时间排序。
   fill.sort(
     (a, b) =>
-      (b.memory.updatedAt ?? b.memory.createdAt ?? 0) - (a.memory.updatedAt ?? a.memory.createdAt ?? 0) ||
+      b.score - a.score || (b.memory.updatedAt ?? b.memory.createdAt ?? 0) - (a.memory.updatedAt ?? a.memory.createdAt ?? 0) ||
       strengthOf(b.memory) - strengthOf(a.memory) ||
       (a.memory.id < b.memory.id ? -1 : 1),
   );
@@ -370,17 +404,23 @@ export function coarseRecall<M extends RecallableMemory>(
  * 补上它能让"新记了一条"必定失效。另外把 `limit` / 语义开关也算进键里 ——
  * 同一句话、不同条数上限是两个问题，不能互相盖。
  */
+function eligible(m: RecallableMemory, now: number) {
+  return !!m?.id && m.status !== "archived" && (m.validFrom ?? 0) <= now &&
+    (m.validUntil ?? Infinity) > now && !!m.content?.trim();
+}
+
+// Include identity and content so two equally sized windows cannot share results.
 export function libraryVersion(list: readonly RecallableMemory[]): string {
-  let count = 0;
-  let maxUpdated = 0;
-  let maxCreated = 0;
+  let a = 2166136261, b = 5381;
   for (const m of list) {
-    if (!m || m.status === "archived") continue;
-    count += 1;
-    maxUpdated = Math.max(maxUpdated, m.updatedAt ?? 0);
-    maxCreated = Math.max(maxCreated, m.createdAt ?? 0);
+    const s = JSON.stringify([m.id, m.updatedAt, m.createdAt, m.content, m.tags, m.links, m.status,
+      m.arc, m.perspective, m.pinned, m.strength, m.confidence, m.validUntil, m.validFrom]);
+    for (let i = 0; i < s.length; i++) {
+      a = Math.imul(a ^ s.charCodeAt(i), 16777619);
+      b = Math.imul(b, 33) ^ s.charCodeAt(i);
+    }
   }
-  return `${count}:${maxUpdated}:${maxCreated}`;
+  return [list.length, a, b].join("-");
 }
 
 export function recallCacheKey(
@@ -522,7 +562,7 @@ export async function recallMemories<M extends RecallableMemory>(
   opts: RecallOptions<M> = {},
 ): Promise<RecallResult<M>> {
   const q = (query ?? "").trim();
-  const list = (opts.list ?? ((await loadHostMemories()) as readonly M[])) ?? [];
+  const source = (opts.list ?? ((await loadHostMemories()) as readonly M[])) ?? [];
   const limit = clamp(Math.floor(opts.limit ?? RERANK_MAX_PICKS), 1, 12);
   const candidateLimit = clamp(
     Math.floor(opts.candidateLimit ?? COARSE_MAX_CANDIDATES),
@@ -533,7 +573,8 @@ export async function recallMemories<M extends RecallableMemory>(
   const now = opts.now ?? Date.now();
 
   /* ---------- 缓存：同一句话 + 记忆库没变 → 直接复用，不再调模型 ---------- */
-  const key = recallCacheKey(q, list, { limit, semantic: semanticOn });
+  const list = source.filter(m => eligible(m, now));
+  const key = recallCacheKey(q, list, { limit, semantic: semanticOn }) + JSON.stringify([candidateLimit, opts.localHits, opts.hybrid]);
   const useCache = opts.useCache !== false;
   if (useCache) {
     const hit = cacheGet(key);
@@ -579,6 +620,7 @@ async function runRecall<M extends RecallableMemory>(ctx: {
   const candidates = coarseRecall<M>(list, q, {
     candidateLimit,
     localHits: opts.localHits,
+    hybrid: opts.hybrid,
     now,
   });
   const localCands = candidates.filter((c) => c.matchedBy === "tag");

@@ -1,5 +1,6 @@
 import { RETIRED_CHAT_TOOLS } from "./tool-directory.ts";
 import type { ActionOrigin } from "./types.ts";
+import { actionTurns } from "./memory-turn.ts";
 import { ACTION_SCHEMA, kindOfToolName, type ActionTool } from "@/lib/action-schema";
 import { ACTION_PERMISSION, actionTitle } from "@/lib/action-meta";
 import type { ApiMessage, ChatDelta } from "@/lib/chat-client";
@@ -413,6 +414,7 @@ export async function runOneAction(
   }
 
   const action = { ...args, kind } as AppAction;
+  if (origin) actionTurns.set(action, { conversationId: origin.conversationId, messageId: origin.replyId });
   return await gateAction(action, app, signal, deadline, origin);
 }
 

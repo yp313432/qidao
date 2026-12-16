@@ -203,6 +203,9 @@ export type ChatMessage = {
   model?: ModelId;
   savedToDocs?: boolean;
   summarySources?: string[];
+  recallIds?: string[];
+  recallHitCount?: number;
+  recallTrace?: { id:string; route:string; tokens:number; hash:string; length:number }[];
   storyWritings?: StoryWriting[];
   /** 用户对这条回复的反馈 */
   feedback?: "up" | "down";
@@ -330,6 +333,7 @@ export type EmotionSceneCategory = "base" | "intimacy" | "tension" | "cognition"
  *    跟着 `state.report` 一起删掉，不再"两套各存各的"。
  */
 export type EmotionEventRecord = {
+  turn?: { conversationId: string; messageId: string };
   id: string;
   /** 事件时间（ms）—— 插件的时间轴用它，别用"读出来的时间" */
   at: number;
@@ -961,7 +965,11 @@ export type MemoryKind = "profile" | "preference" | "project" | "relationship" |
  * 这不是"对话片段"——是一句提炼出来的事实。设计目标不是存得多，
  * 而是**像人脑那样**：常提到的越来越牢，无关的慢慢淡出，相关的自动连在一起。
  */
+export type MemoryOrigin = { conversationId: string; messageId: string; quote: string };
 export type Memory = {
+  perspective?: "fact" | "scene";
+  arc?: string;
+  origin?: MemoryOrigin;
   id: string;
   kind: MemoryKind;
   /** 一句话事实，例如「喜欢躺平，精力比较低」 */
@@ -1262,7 +1270,7 @@ export type FeatureId =
       kind: "view.list";
       what: "cron" | "diary" | "letter" | "moment" | "reminder" | "todo" | "memory" | "date" | "chat";
     }
-  | { kind: "memory.add"; note: string; tags?: string[] }
+  | { kind: "memory.add"; note: string; tags?: string[]; scene?: boolean; arc?: string; quote?: string }
   | { kind: "persona.set"; name: string }
   | { kind: "docs.generate"; title: string; content: string; format: "docx" | "pdf" }
   | { kind: "voice.sendMessage"; text: string }

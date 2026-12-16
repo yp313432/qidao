@@ -431,6 +431,9 @@ export const ACTION_SCHEMA = [
     summary: "记住一件事（他以后能想起来）",
     fields: [
       { name: "note", label: "记忆内容", type: "string", required: true },
+      { name: "scene", label: "主观片段", type: "boolean", required: false, note: "仅自己的感受或理解填 true，不能当作用户事实" },
+      { name: "arc", label: "持续话题名", type: "string", required: false, note: "具体项目或故事名，如 Yisle，沿用原名" },
+      { name: "quote", label: "原话", type: "string", required: false, note: "本窗口逐字原话 4～80 字，不确定就省略" },
       { name: "tags", label: "标签", type: "string[]", required: false },
     ],
   },

@@ -1,3 +1,4 @@
+import { isLive } from "@/lib/memory";
 import { ACTION_PERMISSION } from "@/lib/action-meta";
 import type { ChatContext } from "@/lib/chat-client";
 import { emotionModeLabel, moodDisplay } from "@/lib/emotion-lexicon";
@@ -250,7 +251,7 @@ export function buildAwarenessItems(): AwarenessItem[] {
          → 放宽到 24 条（内容都很短，token 影响可接受） */
       text: st.memories.length
         ? clip(
-            st.memories.filter((m) => m.status === "active").map((m) => m.content),
+            st.memories.filter((m) => isLive(m)).map((m) => (m.perspective === "scene" ? "当时的主观感受：" : "") + m.content),
             24,
           )
         : "（还没记过什么）",

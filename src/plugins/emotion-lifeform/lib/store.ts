@@ -25,6 +25,16 @@ type Persisted = {
 
 const STORAGE_KEY = "qidao-emotion-demo";
 
+// Read display preferences without resetting the active emotion screen.
+export function emotionVisibility() {
+  try {
+    const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(STORAGE_KEY);
+    const data = raw ? JSON.parse(raw) as Persisted : null;
+    if (data && data.v !== 1) return null;
+    return { settings: { ...DEFAULT_SETTINGS, ...data?.settings }, corrections: data?.corrections ?? {} };
+  } catch { return null; }
+}
+
 type Store = {
   tab: TabId;
   sceneId: string;
