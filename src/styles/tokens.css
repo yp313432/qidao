@@ -115,8 +115,6 @@
   --k-line-soft: color-mix(in oklab, var(--aster-fg) 12%, transparent);
   --k-border-w: 1px;
   --k-card-radius: 16px;
-  --k-settings-radius: var(--k-s-3);
-  --k-settings-surface: var(--k-surface);
   --k-ctl-radius: 999px;
   --k-card-shadow: 0 4px 18px color-mix(in oklab, var(--aster-fg) 10%, transparent);
   --k-card-shadow-press: 0 2px 8px color-mix(in oklab, var(--aster-fg) 10%, transparent);

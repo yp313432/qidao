@@ -58,7 +58,7 @@ export function ActionGate() {
    * 用户真机原话："明明我已经允许的权限他也卡住了，发出去的动作全挂着。"
    */
   useEffect(() => {
-    if (!current || mode === "ask" || (critical && mode === "allow")) return;
+    if (!current || critical || mode === "ask") return;
     const action = current.action;
     const id = current.id;
     const permission = current.permission;
@@ -86,14 +86,14 @@ export function ActionGate() {
     安卓返回键：确认卡开着时先收这张卡，**等于「拒绝」**——
     跟点空白处同一个安全默认（不会误批，也不会把动作挂死）。
   */
-  const cardOpen = Boolean(current) && (mode === "ask" || (critical && mode === "allow"));
+  const cardOpen = Boolean(current) && (critical || mode === "ask");
   useDismissable(cardOpen, () => {
     if (current) useApp.getState().resolveAction(current.id, false, false, "你拒绝了这次请求");
   });
 
   if (!current) return null;
   // 所有工具的执行进度都归消息的思考链；这里仅负责权限确认。
-  if (!cardOpen) return null;
+  if (!critical && mode !== "ask") return null;
 
   async function approve(remember: boolean) {
     if (!current) return;

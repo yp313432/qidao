@@ -195,7 +195,7 @@ export function buildAwarenessItems(): AwarenessItem[] {
 
   // 定位（两道闸都要开：设置里的开关 + 权限页里的「知道你在哪」）
   // 两小时前的就不提了，免得说"你现在在…"其实是昨天
-  if (st.settings.geoEnabled && canRead("see_location") && st.settings.geoLabel) {
+  if (st.settings.geoEnabled && modeOf("see_location") !== "deny" && st.settings.geoLabel) {
     const age = Date.now() - (st.settings.geoAt ?? 0);
     if (age < 2 * 3600_000) {
       out.push({
@@ -215,7 +215,7 @@ export function buildAwarenessItems(): AwarenessItem[] {
    * 只认 **1 小时内**的天气：报"现在晴"其实是一早上的数据，比不报更糟。
    * 权限页那边的 see_location 闸同样管着它（天气也要靠地点才查得到）。
    */
-  if (st.settings.geoEnabled && canRead("see_location") && st.settings.weatherText) {
+  if (st.settings.geoEnabled && modeOf("see_location") !== "deny" && st.settings.weatherText) {
     const wAge = Date.now() - (st.settings.weatherAt ?? 0);
     if (wAge < 3600_000) {
       out.push({
@@ -375,7 +375,7 @@ export function buildContext(includeMemory = true): ChatContext {
      */
     weather:
       st.settings.geoEnabled &&
-      canRead("see_location") &&
+      modeOf("see_location") !== "deny" &&
       st.settings.weatherText &&
       Date.now() - (st.settings.weatherAt ?? 0) < 3600_000
         ? st.settings.weatherText

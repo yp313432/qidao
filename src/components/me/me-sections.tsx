@@ -1260,7 +1260,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
   if (tab === "about") {
     return (
       <div className="k-list">
-        <nav className="paper-settings-list settings-directory" aria-label="设置">
+        <nav className="flex flex-col gap-2" aria-label="设置">
           <Link className="k-row" to="/model-supply">模型供应</Link>
           <Link className="k-row" to="/connection-checks">环境和检测</Link>
           <Link className="k-row" to="/memory">上下文管理</Link>

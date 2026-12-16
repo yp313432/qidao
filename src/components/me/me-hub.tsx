@@ -47,12 +47,12 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
   {
     title: "日常",
     entries: [
-      { to: "/core", label: "AI 概览", hint: "权限 · 人设 · 记忆库", icon: Sparkles },
+      { to: "/core", label: "AI 概览", hint: "他是谁 · 能知道什么 · 记得你什么", icon: Sparkles },
       { to: "/profile", label: "账号与资料", hint: "认识的日子", icon: UserRound },
       { to: "/space", label: "外观", hint: "材质 · 气泡 · 字体 · 背景", icon: Palette },
       { to: "/chat-settings", label: "对话", hint: "引用 · 分句 · 表情包", icon: MessageCircle },
-      { to: "/notify", label: "主动与通知", hint: "通知 · 主动回应 · 自主活动", icon: Bell },
-      { to: "/voice-settings", label: "语音", hint: "声音 · 朗读 · 转文字", icon: Mic },
+      { to: "/notify", label: "主动与通知", hint: "通知 · 前台主动回应 · 自主活动", icon: Bell },
+      { to: "/voice-settings", label: "语音", hint: "声音 · 语速 · 朗读 · 转文字", icon: Mic },
     ],
   },
   {
@@ -166,13 +166,21 @@ export function MeHub() {
           ),
         }}
       >
+        {!paper && (
+          <p className="mt-2 px-5 text-center text-subtle text-xs">
+            {settings.userAvatar ? "点头像可以换一张" : "点头像上传一张"} · 点名字可以改 ·
+            名字后面那颗是称呼
+          </p>
+        )}
+
         <div className="mt-5 flex flex-col gap-6 px-5">
           {GROUPS.map((group) => (
             <section key={group.title} className="flex flex-col gap-2">
               <div className="k-sect">
                 <p className="k-sect__title">{group.title}</p>
+                {!paper && <span className="k-sect__act">{String(group.entries.length).padStart(2, "0")}</span>}
               </div>
-              <nav className="paper-settings-list settings-directory" aria-label={group.title}>
+              <nav className={paper ? "paper-settings-list" : "flex flex-col gap-2"} aria-label={group.title}>
                 {group.entries.map((entry) => {
                   const Icon = entry.icon;
                   return (
@@ -194,7 +202,7 @@ export function MeHub() {
         </div>
 
         <div className="px-5 py-8 text-center text-[12px] text-subtle">
-          {APP_NAME} · {BUILD_TAG}
+          {APP_NAME} · 思考链保存在这台设备 · {BUILD_TAG}
         </div>
       </CollapsingIdentityLayout>
     </div>
