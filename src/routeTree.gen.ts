@@ -30,6 +30,7 @@ import { Route as AppSystemRouteImport } from './routes/_app/system'
 import { Route as AppUsageRouteImport } from './routes/_app/usage'
 import { Route as AppVoiceRouteImport } from './routes/_app/voice'
 import { Route as AppVoiceSettingsRouteImport } from './routes/_app/voice-settings'
+import { Route as AppWorkspaceRouteImport } from './routes/_app/workspace'
 import { Route as AppWorldbookRouteImport } from './routes/_app/worldbook'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as ApiHotRouteImport } from './routes/api/hot'
@@ -178,6 +179,11 @@ const AppVoiceRoute = AppVoiceRouteImport.update({
 const AppVoiceSettingsRoute = AppVoiceSettingsRouteImport.update({
   id: '/voice-settings',
   path: '/voice-settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWorkspaceRoute = AppWorkspaceRouteImport.update({
+  id: '/workspace',
+  path: '/workspace',
   getParentRoute: () => AppRoute,
 } as any)
 const AppWorldbookRoute = AppWorldbookRouteImport.update({
@@ -427,6 +433,7 @@ export interface FileRoutesByFullPath {
   '/usage': typeof AppUsageRoute
   '/voice': typeof AppVoiceRoute
   '/voice-settings': typeof AppVoiceSettingsRoute
+  '/workspace': typeof AppWorkspaceRoute
   '/worldbook': typeof AppWorldbookRoute
   '/api/chat': typeof ApiChatRoute
   '/api/hot': typeof ApiHotRoute
@@ -493,6 +500,7 @@ export interface FileRoutesByTo {
   '/usage': typeof AppUsageRoute
   '/voice': typeof AppVoiceRoute
   '/voice-settings': typeof AppVoiceSettingsRoute
+  '/workspace': typeof AppWorkspaceRoute
   '/worldbook': typeof AppWorldbookRoute
   '/api/chat': typeof ApiChatRoute
   '/api/hot': typeof ApiHotRoute
@@ -562,6 +570,7 @@ export interface FileRoutesById {
   '/_app/usage': typeof AppUsageRoute
   '/_app/voice': typeof AppVoiceRoute
   '/_app/voice-settings': typeof AppVoiceSettingsRoute
+  '/_app/workspace': typeof AppWorkspaceRoute
   '/_app/worldbook': typeof AppWorldbookRoute
   '/api/chat': typeof ApiChatRoute
   '/api/hot': typeof ApiHotRoute
@@ -632,6 +641,7 @@ export interface FileRouteTypes {
     | '/usage'
     | '/voice'
     | '/voice-settings'
+    | '/workspace'
     | '/worldbook'
     | '/api/chat'
     | '/api/hot'
@@ -698,6 +708,7 @@ export interface FileRouteTypes {
     | '/usage'
     | '/voice'
     | '/voice-settings'
+    | '/workspace'
     | '/worldbook'
     | '/api/chat'
     | '/api/hot'
@@ -766,6 +777,7 @@ export interface FileRouteTypes {
     | '/_app/usage'
     | '/_app/voice'
     | '/_app/voice-settings'
+    | '/_app/workspace'
     | '/_app/worldbook'
     | '/api/chat'
     | '/api/hot'
@@ -974,6 +986,13 @@ declare module '@tanstack/react-router' {
       path: '/voice-settings'
       fullPath: '/voice-settings'
       preLoaderRoute: typeof AppVoiceSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/workspace': {
+      id: '/_app/workspace'
+      path: '/workspace'
+      fullPath: '/workspace'
+      preLoaderRoute: typeof AppWorkspaceRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/worldbook': {
@@ -1385,6 +1404,7 @@ interface AppRouteChildren {
   AppUsageRoute: typeof AppUsageRoute
   AppVoiceRoute: typeof AppVoiceRoute
   AppVoiceSettingsRoute: typeof AppVoiceSettingsRoute
+  AppWorkspaceRoute: typeof AppWorkspaceRoute
   AppWorldbookRoute: typeof AppWorldbookRoute
   AppIndexRoute: typeof AppIndexRoute
   AppToolsDocsRoute: typeof AppToolsDocsRoute
@@ -1413,6 +1433,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppUsageRoute: AppUsageRoute,
   AppVoiceRoute: AppVoiceRoute,
   AppVoiceSettingsRoute: AppVoiceSettingsRoute,
+  AppWorkspaceRoute: AppWorkspaceRoute,
   AppWorldbookRoute: AppWorldbookRoute,
   AppIndexRoute: AppIndexRoute,
   AppToolsDocsRoute: AppToolsDocsRoute,

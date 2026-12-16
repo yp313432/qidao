@@ -15,6 +15,7 @@ const entries = [
   { id: "moments", label: "动态", to: "/play/space" },
   { id: "music", label: "音乐", to: "/play/listen" },
   { id: "tools", label: "工具", script: "Tools", to: "/tools" },
+  { id: "workspace", label: "工作区", to: "/workspace" },
   { id: "garden", label: "花园", to: "/play/garden" },
   { id: "year", label: "岁序", to: "/play/tools" },
   { id: "study", label: "学习", to: "/play/learn" },

@@ -553,7 +553,7 @@ export async function streamChat(req: ChatRequest, onDelta: (delta: ChatDelta) =
  * @param fetchImpl 测试注入用的假 fetch（默认真 fetch）
  */
 export function makeDirectRound(req: ChatRequest, fetchImpl?: typeof fetch): ToolRoundSend {
-  return guardedRound(async ({ messages, tools, onDelta, signal }): Promise<ToolRoundResult> => {
+  return guardedRound(async ({ messages, tools, maxTokens, onDelta, signal }): Promise<ToolRoundResult> => {
     const acc = createDeltaAccumulator();
     let content = "";
     let thinking = "";
@@ -562,7 +562,7 @@ export function makeDirectRound(req: ChatRequest, fetchImpl?: typeof fetch): Too
     let finishReason: string | undefined;
 
     const outcome = await streamDirect(
-      { ...req, assembled: messages, assembledMessages: messages, actionTools: tools ?? undefined },
+      { ...req, maxTokens: maxTokens ?? req.maxTokens, assembled: messages, assembledMessages: messages, actionTools: tools ?? undefined },
       (d: ChatDelta) => {
         if (d.error) error = d.error;
         if (d.finishReason) finishReason = d.finishReason;
@@ -717,7 +717,7 @@ async function streamChatUnwatched(
  * 免得"电脑上"和"手机上"变成两套行为。
  */
 export function makeServerRound(req: ChatRequest): ToolRoundSend {
-  return guardedRound(async ({ messages, tools, onDelta, signal }): Promise<ToolRoundResult> => {
+  return guardedRound(async ({ messages, tools, maxTokens, onDelta, signal }): Promise<ToolRoundResult> => {
     const acc = createDeltaAccumulator();
     let content = "";
     let thinking = "";
@@ -727,6 +727,7 @@ export function makeServerRound(req: ChatRequest): ToolRoundSend {
 
     const payload: ChatRequest = {
       ...req,
+      maxTokens: maxTokens ?? req.maxTokens,
       assembled: messages,
       assembledMessages: messages,
       actionTools: tools ?? undefined,

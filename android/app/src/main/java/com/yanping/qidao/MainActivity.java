@@ -26,10 +26,16 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(ChatGptPlanPlugin.class);
     registerPlugin(BackgroundAutonomyPlugin.class);
     registerPlugin(MessageCapsulePlugin.class);
+    registerPlugin(YisleWorkspacePlugin.class);
     try {
       registerPlugin(Class.forName("com.yanping.qidao.YisleHonorPushPlugin").asSubclass(Plugin.class));
     } catch (ClassNotFoundException ignored) {
       // The push SDK is included only in builds configured with mcs-services.json.
+    }
+    try {
+      registerPlugin(Class.forName("com.yanping.qidao.YisleFcmPlugin").asSubclass(Plugin.class));
+    } catch (ClassNotFoundException ignored) {
+      // Builds without the Android Firebase client configuration do not include FCM.
     }
     // 注册自定义插件：把闹钟交给系统时钟（见 SystemAlarmPlugin）
     registerPlugin(SystemAlarmPlugin.class);

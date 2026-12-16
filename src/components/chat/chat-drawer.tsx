@@ -14,6 +14,7 @@ import {
   Puzzle,
   Sparkles,
   Wrench,
+  BriefcaseBusiness,
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -112,6 +113,7 @@ export function ChatDrawer({
   */
   const drawerFuncs: { label: string; Icon: LucideIcon; go: (() => void) | null }[] = [
     { label: "工具", Icon: Wrench, go: () => void navigate({ to: "/tools" }) },
+    { label: "工作区", Icon: BriefcaseBusiness, go: () => void navigate({ to: "/workspace" }) },
     { label: "动态", Icon: Sparkles, go: () => void navigate({ to: "/play/space" }) },
     // m03003 第 5 条：原来「岁序」直接跳 /play/days（只有「重要日子」一个三级页），
     // 用户说"原来小日子有 4 个二级入口，那些二级页没了，要补回来"。

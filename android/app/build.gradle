@@ -1,5 +1,7 @@
 apply plugin: 'com.android.application'
+def fcmEnabled = file('google-services.json').isFile()
 def honorPushEnabled = file('mcs-services.json').isFile()
+if (fcmEnabled) apply plugin: 'com.google.gms.google-services'
 if (honorPushEnabled) apply plugin: 'com.hihonor.mcs.asplugin'
 
 android {
@@ -7,6 +9,7 @@ android {
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.yanping.qidao"
+        manifestPlaceholders.fcmEnabled = fcmEnabled.toString()
         manifestPlaceholders.honorPushEnabled = honorPushEnabled.toString()
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
@@ -25,6 +28,7 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    if (fcmEnabled) sourceSets.main.java.srcDir 'src/fcm/java'
     if (honorPushEnabled) sourceSets.main.java.srcDir 'src/honorPush/java'
     /**
      * 固定签名。
@@ -71,6 +75,7 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    if (fcmEnabled) implementation 'com.google.firebase:firebase-messaging:25.1.0'
     if (honorPushEnabled) implementation 'com.hihonor.mcs:push:10.0.31.302'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
@@ -79,12 +84,3 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
-
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
-}

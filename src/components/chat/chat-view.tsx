@@ -327,6 +327,7 @@ function cleanPartForRender(s: string): string {
 type PreparedRow = {
   m: ChatMessage; visibleParts: string[]; noBody: boolean; quoted: string | null;
   pages: ReturnType<typeof separateChatHtml>["pages"]; markdownLayout: boolean;
+  bodyBeforeHtml: string;
 };
 const preparedRows = new WeakMap<ChatMessage, PreparedRow>();
 
@@ -340,28 +341,24 @@ function storyParts(message: ChatMessage, sentences?: number) {
   return parts;
 }
 
-/** 分段正文的第一段若也带着引用头，一起摘掉（否则气泡里会重复出现那行字） */
-function stripPartQuote(parts: string[] | undefined): string[] | undefined {
-  if (!parts?.length) return parts;
-  const first = splitQuote(parts[0]!);
-  return first.quote ? [first.body, ...parts.slice(1)] : parts;
-}
-
-function prepareMessage(raw: ChatMessage): PreparedRow {
-  const hit = preparedRows.get(raw);
-  if (hit) return hit;
+function prepareMessage(raw: ChatMessage, matchesEarlierUser: (quote: string) => boolean, streaming: boolean): PreparedRow {
   const base = splitThoughtMsg(raw);
-  /* AI 引用她说过的原话（用户 m01264/m01282）：正文开头那行 `> 引用：…` 摘出来单独画，
-     正文照常渲染。真假在渲染时用 `isVerbatimQuote` 校验 —— 编造的引句不会画成引用条。 */
-  const { quote: quoted, body } = splitQuote(base.content ?? "");
+  const source = base.content ?? "";
+  const { quote: quoted, body } = base.role === "assistant"
+    ? splitAssistantReplyQuote(source, matchesEarlierUser, streaming)
+    : splitQuote(source);
+  const hit = preparedRows.get(raw);
+  if (hit?.quoted === quoted && hit.bodyBeforeHtml === body) return hit;
   const { body: text, pages } = separateChatHtml(body);
-  const m = quoted || text !== body
-    ? { ...base, content: text, parts: text !== body ? undefined : stripPartQuote(base.parts) }
+  // Historical parts may still contain the original quote or have been laid
+  // out as Markdown because of its leading '>'. Re-split the clean body.
+  const m = text !== source
+    ? { ...base, content: text, parts: undefined }
     : base;
   const visibleParts = dedupeParts((m.parts ?? []).filter((p) => hasRenderedText(p) && !isPunctOnly(p)));
-  const noBody = m.role !== "user" && !hasRenderedText(m.content) && !m.requestError &&
+  const noBody = m.role !== "user" && !hasRenderedText(m.content) && !m.requestError && !quoted &&
     messageWebSources(raw).length === 0 && visibleParts.length === 0 && !m.attachments?.length && !m.storyWritings?.length && !pages.length;
-  const made: PreparedRow = { m, visibleParts, noBody, quoted, pages, markdownLayout: needsMarkdownLayout(m.content) };
+  const made: PreparedRow = { m, visibleParts, noBody, quoted, pages, markdownLayout: needsMarkdownLayout(m.content), bodyBeforeHtml: body };
   preparedRows.set(raw, made);
   return made;
 }
@@ -461,7 +458,7 @@ import { useNoticeMessage } from "@/components/chat/use-notice-message";
 import { ReplyTyping } from "@/components/chat/reply-typing";
 import { useChatGlass } from "@/components/chat/use-chat-glass";
 import { QuoteBar } from "@/components/chat/quote-bar";
-import { isVerbatimQuote, splitQuote } from "@/lib/quote";
+import { isVerbatimQuote, splitAssistantReplyQuote, splitQuote } from "@/lib/quote";
 
 /**
  * **引用头**：发送引用时把 `> 引用：xxx\n\n正文` 拼在你这条消息前面（见下面 Composer 的 onSend）——
@@ -555,7 +552,8 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
   const summaryAt = conv?.summary?.upToIndex ?? 0;
   /* AI 引用校验用：她说过的原话（用户 m01264 —— 模型编造引句时宁可不画引用条） */
   const userWords = useMemo(
-    () => (conv?.messages ?? []).filter((x) => x.role === "user").map((x) => x.content).join("\n"),
+    () => (conv?.messages ?? []).flatMap((message, index) =>
+      message.role === "user" ? [{ index, body: splitQuote(message.content).body }] : []),
     [conv?.messages],
   );
   const aiName = castName || resolveAiName(settings.aiName);
@@ -1033,13 +1031,14 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
             >
               {/* 摘要线插在「摘要覆盖的最后一条」之后（m09634 钉顶上像被截断） */}
               {win.list((raw, i) => {
-                const { m, visibleParts, noBody, quoted, pages, markdownLayout } = prepareMessage(raw);
+                const streaming = liveId === raw.id;
+                const { m, visibleParts, noBody, quoted: validQuote, pages, markdownLayout } =
+                  prepareMessage(raw, (quote) => userWords.some((item) =>
+                    item.index < i && isVerbatimQuote(quote, item.body)), streaming);
                 const mine = m.role === "user";
                 // Keep a header if the viewport or the summary divider splits a batch.
                 const batchContinuation = i > win.start && i !== summaryAt &&
                   continuesSendBatch(m, conv?.messages[i - 1]);
-                const validQuote = quoted && (mine || isVerbatimQuote(quoted, userWords)) ? quoted : undefined;
-                const streaming = liveId === m.id;
                 const requestError = m.requestError;
                 const pendingPlaceholder = noBody && streaming;
                 if (noBody && !pendingPlaceholder && !m.thinking?.trim() && !m.steps?.length && !m.rounds?.some((r) => r.calls.length)) return null;
