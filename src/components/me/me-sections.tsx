@@ -122,23 +122,8 @@ export function MeSections({ tab }: { tab: MeTab }) {
     );
     return today.length ? summarizeUsage(today) : null;
   })();
-  const hydrationDone = useApp((s) => s.hydrated);
-  // 配额重置时间是按「现在」算的 —— 服务端和客户端算出来必然不同，
-  // 所以等服务端渲染过去之后再显示，避免水合失败。
-  const hydrated = hydrationDone;
   const patch = useApp((s) => s.patchSettings);
-  /** 这一轮对话实际走哪条通道（跟聊天那边**共用同一个判断**，别在这里再写一套） */
-  const channel = toolProtocolLabel(settings);
-  /** 上次探测是什么时候 —— 只在 hydration 之后显示（时间在服务端和客户端算出来不一样） */
-  const probeAtText =
-    hydrated && settings.toolProbeAt
-      ? new Date(settings.toolProbeAt).toLocaleString("zh-CN", {
-          month: "numeric",
-          day: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-        })
-      : "";
+  const nativeTools = !chatGptActive && toolProtocolLabel(settings).native;
 
   // 通知相关状态（都在 effect 里读，避免 SSR / 客户端不一致）
   const [perm, setPerm] = useState<NotificationPermission | "unsupported" | "loading">("loading");
@@ -255,25 +240,12 @@ export function MeSections({ tab }: { tab: MeTab }) {
     <>
       <ConnectionSettings />
       <Section title="工具调用检测">
-        <p className="mb-2 text-[12px] leading-5 text-muted">
-          Yisle 用「原生工具调用」干活 —— 但这件事实在取决于上游：有的中转会把工具调用
-          吞掉、变成一坨普通文字，有的直接报错（还有的只跟流式一起给）。点一下测出来，再决定怎么接。
-          <br />
-          使用「模型供应」中已保存的地址、密钥与模型。
-        </p>
-        {/* 现在到底走哪条通道 —— 不写清楚的话，用户永远不知道自己处在哪个状态 */}
-        <div className="mb-2 flex flex-col gap-2">
+        <p className="k-hint">检测已配置的自定义上游是否支持原生工具调用。</p>
+        <div className="flex flex-col gap-2">
           <p className="text-[12px] leading-5">
-            现在走的是：
-            <span className="font-medium">
-              {channel.native ? "原生工具调用" : "正文里的动作块（保底那套）"}
-            </span>
+            当前方式 · <span className="font-medium">{nativeTools ? "原生" : "保底"}</span>
           </p>
-          <p className="mt-1 text-[11px] leading-4 text-muted">
-            {channel.text}
-            {!channel.native && probeAtText ? `（上次测于 ${probeAtText}）` : ""}
-          </p>
-          <div className="mt-2 grid grid-cols-3 gap-1">
+          <div className="grid grid-cols-3 gap-1">
             {(
               [
                 ["auto", "自动"],
@@ -302,13 +274,13 @@ export function MeSections({ tab }: { tab: MeTab }) {
           }
           onClick={runToolProbe}
         >
-          {probeBusy ? "正在问上游，稍等…（最多 20 秒）" : "测一测这个上游支不支持工具调用"}
+          {probeBusy ? "检测中…" : "开始检测"}
         </KButton>
         {probeResult && !probeBusy && (
           <div className="mt-2 flex flex-col gap-2">
-            <ProbeLine label="认 tools 参数" pass={probeResult.nonStreamToolCall} />
-            <ProbeLine label="流式下能识别到工具调用" pass={probeResult.streamToolCall} />
-            <ProbeLine label="一次能返回多个工具调用" pass={probeResult.multiToolCall} />
+            <ProbeLine label="非流式调用" pass={probeResult.nonStreamToolCall} />
+            <ProbeLine label="流式调用" pass={probeResult.streamToolCall} />
+            <ProbeLine label="多工具调用" pass={probeResult.multiToolCall} />
             <p className="mt-1.5 text-[12px] text-muted">耗时 {probeResult.latencyMs} ms</p>
             <p
               className={cn(
@@ -318,9 +290,9 @@ export function MeSections({ tab }: { tab: MeTab }) {
             >
               {probeResult.ok
                 ? probeResult.error
-                  ? `整体能用，但有一处要留意：${probeResult.error}`
-                  : "整体能用 —— 可以按原生工具调用来做。"
-                : (probeResult.error ?? "没测出结果，换个地址或模型再试试。")}
+                  ? `支持原生调用。 ${probeResult.error}`
+                  : "支持原生工具调用。"
+                : (probeResult.error ?? "未能确认是否支持原生调用。")}
             </p>
             {probeResult.rawSnippet && (
               <details className="mt-2">
