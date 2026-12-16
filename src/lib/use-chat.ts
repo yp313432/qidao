@@ -550,7 +550,6 @@ export function useChatStream(opts: UseChatOpts = {}) {
       const query = recallQuery(last, recent);
       const summarySources: string[] = [];
       const recallIds: string[] = [];
-      let recallHits: Set<string> | undefined;
       const recallTrace: NonNullable<ChatMessage["recallTrace"]> = [];
       /**
        * **旧记忆/旧摘要按块检索**（2026-11 记忆细化，用户 m00490 授权）。
@@ -577,14 +576,12 @@ export function useChatStream(opts: UseChatOpts = {}) {
           .filter(m=>m.pinned || !cooling.has(m.id));
         const first = await dailySearch(query, pool, ac.signal).catch(()=>null);
         if (ac.signal.aborted) return;
-        if (first) recallHits = new Set<string>();
         const seen = new Set<string>([summaryText?.trim() ?? ""]);
         const awareness = (context.aware ??= []);
         const summaryPositions = new Map<string, number>();
         let remaining = budget;
         let picked = 0;
         const take = ({memory,why,matchedBy}: {memory:RecallableMemory;why:string;matchedBy:string}, hop=false): boolean => {
-          recallHits?.add(memory.id);
           if (cooling.has(memory.id) && !memory.pinned) return false;
           if (memory.kind !== "summary" && !useApp.getState().memories.some(m => m.id === memory.id && isLive(m) && m.content === memory.content)) return false;
           const ref = refById.get(memory.id);
@@ -1362,7 +1359,6 @@ export function useChatStream(opts: UseChatOpts = {}) {
       }
       useApp.getState().finalizeAssistant(conversationId, messageId, {
         content: finalText,
-        recallHitCount: delivered ? recallHits?.size : undefined,
         recallTrace: delivered && recallTrace.length ? recallTrace : undefined,
         recallIds: delivered && recallIds.length ? recallIds : undefined,
         requestError,

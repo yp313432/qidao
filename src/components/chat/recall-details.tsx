@@ -43,17 +43,15 @@ function Sources({ trace }: { trace: Trace }) {
   );
 }
 
-export function RecallDetails({ trace, hits }: { trace: Trace; hits?: number }) {
+export function RecallDetails({ trace }: { trace: Trace }) {
   const [open, setOpen] = useState(false);
-  if (hits === 0 && !trace.length)
-    return <p className="chat-meta mt-1 px-1 text-xs">记忆线索 · 未命中</p>;
   return (
     <details
       className="chat-meta mt-1 px-1 text-xs"
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary className="cursor-pointer">
-        记忆线索 · {hits != null && `命中 ${hits} 条 · `}选中 {trace.length} 条
+        记忆召回 · {trace.length} 条
       </summary>
       {open && (
         <>
@@ -62,9 +60,6 @@ export function RecallDetails({ trace, hits }: { trace: Trace; hits?: number }) 
             {trace.filter((t) => t.id.startsWith("block:")).length} 条 · 约{" "}
             {trace.reduce((sum, t) => sum + t.tokens, 0)} token
           </p>
-          {hits != null && hits > trace.length && (
-            <p>部分候选因去重、有效性检查或长度限制未选中。</p>
-          )}
           <Sources trace={trace} />
           <p className="opacity-70">
             选中的片段可能因上下文限制被裁剪。条数不代表模型实际引用次数。

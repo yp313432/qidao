@@ -204,7 +204,6 @@ export type ChatMessage = {
   savedToDocs?: boolean;
   summarySources?: string[];
   recallIds?: string[];
-  recallHitCount?: number;
   recallTrace?: { id:string; route:string; tokens:number; hash:string; length:number }[];
   storyWritings?: StoryWriting[];
   /** 用户对这条回复的反馈 */

@@ -1455,7 +1455,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                             而这里只有"他的"消息才会渲染 —— 于是长按自己的消息点了"修改"、
                             状态设了却什么都不出来（跟长按菜单同一个坑）。
                             现在它们在 mine/他 分支**之外**（本函数靠后那一段），一处渲染、两种消息都对。 */}
-                            {conv && !conv.incognito && !conv.storyId && (m.recallHitCount != null || m.recallTrace?.length) ? <RecallDetails trace={m.recallTrace ?? []} hits={m.recallHitCount}/> : null}
+                            {conv && !conv.incognito && !conv.storyId && m.recallTrace?.length ? <RecallDetails trace={m.recallTrace} /> : null}
                             {conv && m.summarySources?.length ? <button type="button" aria-haspopup="dialog" className="k-source-deck-trigger" onClick={(event) => setSummarySources({ conversationId: conv.id, ids: [...new Set(m.summarySources)], trigger: event.currentTarget })}>摘要来源 · {new Set(m.summarySources).size}</button> : null}
                             {m.usage && (m.usage.prompt || m.usage.completion || m.usage.tools) && (
                               <p className="chat-meta mt-1 px-1 text-[10px]">
