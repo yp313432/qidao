@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
@@ -86,14 +87,13 @@ export function EnvView() {
       <PageHeader
         title="开发自检"
         right={
-          <button
+          <KButton variant="icon"
             type="button"
             aria-label="重新检测"
             onClick={() => void load()}
-            className="flex size-10 items-center justify-center text-muted"
           >
             <RefreshCw className={cn("size-4", busy && "animate-spin")} />
-          </button>
+          </KButton>
         }
       />
 
@@ -144,17 +144,16 @@ export function EnvView() {
                     </p>
                   )}
                   {it.action && (
-                    <button
+                    <KButton className="mt-1.5"
                       type="button"
                       disabled={it.action.kind === "locateProbe" && probeBusy}
                       onClick={() => {
                         if (it.action!.kind === "locateProbe") void runLocateProbe();
                         else void openSenseSettings(it.action!.kind);
                       }}
-                      className="mt-1.5 rounded-full bg-chip px-3 py-1.5 text-[11px] font-medium text-fg disabled:opacity-50"
                     >
                       {it.action.kind === "locateProbe" && probeBusy ? "正在跑…" : it.action.label}
-                    </button>
+                    </KButton>
                   )}
                   {it.action?.kind === "locateProbe" && probe && (
                     <div className="mt-2 rounded-[var(--k-card-radius)] bg-fg/8 px-2.5 py-2">

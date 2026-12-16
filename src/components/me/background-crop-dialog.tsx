@@ -1,3 +1,4 @@
+import { KOpt } from "@/components/ui-kit";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { KButton } from "@/components/ui-kit";
@@ -100,13 +101,13 @@ export function BackgroundCropDialog({ image, label, initial, onCancel, onSave }
             拖动照片选位置，双指或滑杆调整大小。预览框和屏幕同一比例。
           </Dialog.Description>
           <div className="k-tabs my-3" role="group" aria-label="背景显示方式">
-            <button type="button" className="k-tab k-tab--raised" aria-pressed={framing.fit === "cover"}
-              onClick={() => { if (framing.fit !== "cover") setFraming(previousCrop.current); }}>自由裁剪</button>
-            <button type="button" className="k-tab k-tab--raised" aria-pressed={framing.fit === "contain"}
+            <KOpt active={framing.fit === "cover"} className="flex-1" type="button" aria-pressed={framing.fit === "cover"}
+              onClick={() => { if (framing.fit !== "cover") setFraming(previousCrop.current); }}>自由裁剪</KOpt>
+            <KOpt active={framing.fit === "contain"} className="flex-1" type="button" aria-pressed={framing.fit === "contain"}
               onClick={() => {
                 if (framing.fit === "cover") previousCrop.current = framing;
                 setFraming({ fit: "contain" });
-              }}>完整显示</button>
+              }}>完整显示</KOpt>
           </div>
           <div
             ref={preview}

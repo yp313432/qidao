@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Languages, LoaderCircle, X } from "lucide-react";
 import { callSentence } from "@/lib/call-sentence";
@@ -234,7 +235,7 @@ export function ThinkingSheet({
                   .join(" · ")}
           </span>
           {source && (
-            <button
+            <KButton variant="icon"
               type="button"
               aria-label="思考内容中文翻译"
               aria-pressed={Boolean(translated)}
@@ -244,7 +245,6 @@ export function ThinkingSheet({
                 if (translated) setView("original");
                 else void showTranslation();
               }}
-              className="k-hit shrink-0 rounded-full text-fg focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60"
             >
               <span
                 className={cn(
@@ -258,18 +258,17 @@ export function ThinkingSheet({
                   <Languages aria-hidden="true" className="size-4" />
                 )}
               </span>
-            </button>
+            </KButton>
           )}
-          <button
+          <KButton variant="icon"
             type="button"
             onClick={onClose}
             aria-label="关闭"
-            className="k-hit shrink-0 rounded-full text-fg focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <span className="flex size-8 items-center justify-center rounded-full bg-chip-flat">
               <X aria-hidden="true" className="size-4" />
             </span>
-          </button>
+          </KButton>
         </div>
         {source && pending && <p className="sr-only" role="status">正在用当前模型翻译</p>}
         {source && error && <p className="px-4 pb-2 text-sm" role="alert">{error}</p>}

@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 "use client";
 
 import { useState } from "react";
@@ -118,13 +119,12 @@ export function PluginEditor({ id }: { id?: string }) {
         options={[{ id: "browser", label: "独立打开（推荐）" }, { id: "embed", label: "嵌入页面" }]} />}
 
       {existing && (
-        <button
+        <KButton className="mt-4 w-full text-warn"
           type="button"
           onClick={remove}
-          className="mt-4 w-full rounded-2xl bg-chip px-4 py-3 text-[13px] text-warn"
         >
           删掉这个插件
-        </button>
+        </KButton>
       )}
     </EditorPage>
   );

@@ -89,7 +89,7 @@ function ToolContent({ tab }: { tab: ToolTab }) {
         <div className="k-list">
           <div className="k-sect">
             <p className="k-sect__title">文档 · {docs.length} 篇</p>
-            <Link to="/tools/docs" className="k-add-action" aria-label="新建文档">
+            <Link to="/tools/docs" className="k-btn k-btn--icon shrink-0" aria-label="新建文档">
               <Plus aria-hidden="true" />
             </Link>
           </div>

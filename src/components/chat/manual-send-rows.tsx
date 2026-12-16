@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useEffect, useSyncExternalStore } from "react";
 import { Clock3, X } from "lucide-react";
 import { Avatar } from "@/components/shared/avatar";
@@ -46,10 +47,10 @@ export function StagedChatMessages({ messages, plain, onRemove }: {
           {body && <p>{body}</p>}
           {attachments?.map((attachment) => <p className="truncate text-xs" key={attachment.id}>{attachment.name || "附件"}</p>)}
         </div>
-        <button type="button" className="flex size-8 shrink-0 items-center justify-center rounded-full text-subtle"
+        <KButton variant="icon" type="button"
           aria-label="移除这条待发送消息" onClick={() => onRemove(id)}>
           <X className="size-3.5" />
-        </button>
+        </KButton>
       </li>
     );
   });

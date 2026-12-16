@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { ThemedChoice } from "@/components/shared/themed-choice";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -404,15 +405,14 @@ export function VoiceView() {
       </div>
 
       <div className="flex items-center justify-center gap-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
-        <button
+        <KButton
           type="button"
           onClick={beginListen}
           disabled={phase === "thinking" || phase === "unsupported"}
-          className="flex items-center gap-1.5 rounded-full bg-chip px-5 py-3 text-[13px] font-medium text-fg disabled:opacity-50"
         >
           <Mic className="size-4" strokeWidth={1.8} />
           再说一次
-        </button>
+        </KButton>
         <Link
           to="/"
           className="flex items-center gap-1.5 rounded-full bg-warn px-6 py-3 text-[13px] font-medium text-white"

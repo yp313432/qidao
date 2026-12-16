@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
@@ -270,41 +271,37 @@ export function AudioWidget() {
             </Link>
             {via === "local" && (
               <>
-                <button
+                <KButton variant="icon"
                   type="button"
                   aria-label={playing ? "暂停" : "播放"}
                   onClick={() => usePlayer.getState().toggle()}
-                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-chip"
                 >
                   {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-                </button>
-                <button
+                </KButton>
+                <KButton variant="icon"
                   type="button"
                   aria-label="下一首"
                   onClick={() => usePlayer.getState().step(1)}
-                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-chip"
                 >
                   <SkipForward className="size-3.5" />
-                </button>
+                </KButton>
               </>
             )}
-            <button
+            <KButton variant="icon"
               type="button"
               aria-label="收成小球"
               onClick={() => setExpanded(false)}
-              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-chip text-muted"
             >
               <ChevronDown className="size-4" />
-            </button>
+            </KButton>
             {/* ★ 关闭 = 真的停（本地清 src、外链卸 iframe），不是只藏起来 */}
-            <button
+            <KButton variant="icon"
               type="button"
               aria-label="关闭并停止播放"
               onClick={stopAll}
-              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-chip text-muted"
             >
               <X className="size-4" />
-            </button>
+            </KButton>
           </div>
         </div>
       )}

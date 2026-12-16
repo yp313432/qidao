@@ -1,3 +1,5 @@
+import { KOpt } from "@/components/ui-kit";
+import { KButton } from "@/components/ui-kit";
 import { DateTimeField } from "@/components/ui/datetime-picker";
 import { useEffect, useState } from "react";
 import { AlarmClock, Bell, BellOff, Plus, Trash2 } from "lucide-react";
@@ -64,14 +66,13 @@ export function AlarmsView() {
       <PageHeader
         title="闹钟"
         right={
-          <button
+          <KButton variant="icon"
             type="button"
             onClick={() => setAdding((v) => !v)}
             aria-label="加一个"
-            className="k-add-action"
           >
             <Plus className={cn("size-5 transition-transform", adding && "rotate-45")} strokeWidth={1.7} />
-          </button>
+          </KButton>
         }
       />
 
@@ -85,7 +86,7 @@ export function AlarmsView() {
 
           {(!IS_APP || hasLocalAlarms) && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button
+              <KButton
                 type="button"
                 onClick={() => {
                   /*
@@ -104,21 +105,16 @@ export function AlarmsView() {
                     }
                   });
                 }}
-                className="rounded-full bg-chip px-3 py-1.5 text-[12px] text-fg"
               >
                 听一下铃声
-              </button>
+              </KButton>
               {IS_APP && (
-                <button
+                <KButton
                   type="button"
                   onClick={() => void askExactAlarm().then(() => exactAlarmState().then(setExact))}
-                  className={cn(
-                    "rounded-full px-3 py-1.5 text-[12px]",
-                    exact === "granted" ? "bg-chip text-muted" : "k-control-on",
-                  )}
                 >
                   {exact === "granted" ? "精确定时已开 ✅" : "打开精确定时（安卓 12+）"}
-                </button>
+                </KButton>
               )}
             </div>
           )}
@@ -142,38 +138,32 @@ export function AlarmsView() {
             />
             <div className="mt-2 flex items-center gap-2">
               <DateTimeField mode="time" value={time} onChange={setTime} />
-              <button
+              <KOpt active={ring}
                 type="button"
                 onClick={() => setRing((v) => !v)}
-                className={cn(
-                  "flex h-11 items-center gap-1.5 rounded-2xl px-3 text-[12px]",
-                  ring ? "k-control-on" : "bg-chip text-muted",
-                )}
               >
                 {ring ? <Bell className="size-4" /> : <BellOff className="size-4" />}
                 {ring ? "响铃" : "只提醒"}
-              </button>
-              <button
+              </KOpt>
+              <KButton variant="primary" className="ml-auto shrink-0"
                 type="button"
                 onClick={() => void submit()}
                 disabled={!text.trim() || saving}
-                className="ml-auto h-11 shrink-0 rounded-2xl bg-ink px-5 text-[13px] font-medium text-ink-fg disabled:opacity-40"
               >
                 设好
-              </button>
+              </KButton>
             </div>
             {/* 空 = 每天；填了日期 = 只响这一次 */}
             <div className="mt-2 flex items-center gap-2">
               <span className="text-[12px] text-muted">只这一次</span>
               <DateTimeField mode="date" value={onceDate} onChange={setOnceDate} />
               {onceDate && (
-                <button
+                <KButton
                   type="button"
                   onClick={() => setOnceDate("")}
-                  className="rounded-full bg-chip px-3 py-1.5 text-[12px] text-muted"
                 >
                   清掉（改成每天）
-                </button>
+                </KButton>
               )}
             </div>
           </div>
@@ -219,34 +209,28 @@ export function AlarmsView() {
                   <div className="mt-2 flex items-center gap-1.5">
                     {!r.systemClock && (
                       <>
-                        <button
+                        <KOpt active={r.ring}
                           type="button"
                           onClick={() => patchReminder(r.id, { ring: !r.ring })}
-                          className={cn(
-                            "flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px]",
-                            r.ring ? "k-control-on" : "bg-chip text-muted",
-                          )}
                         >
                           {r.ring ? <Bell className="size-3" /> : <BellOff className="size-3" />}
                           {r.ring ? "响铃" : "只提醒"}
-                        </button>
-                        <button
+                        </KOpt>
+                        <KButton
                           type="button"
                           onClick={() => toggle(r.id)}
-                          className="rounded-full bg-chip px-2.5 py-1 text-[11px] text-muted"
                         >
                           {r.done ? "恢复" : "已完成"}
-                        </button>
+                        </KButton>
                       </>
                     )}
-                    <button
+                    <KButton className="ml-auto text-warn"
                       type="button"
                       onClick={() => removeReminder(r.id)}
-                      className="ml-auto flex items-center gap-1 rounded-full bg-chip px-2.5 py-1 text-[11px] text-muted"
                     >
                       <Trash2 className="size-3" />
                       {r.systemClock ? "移除记录" : "删除"}
-                    </button>
+                    </KButton>
                   </div>
                 </div>
               </div>

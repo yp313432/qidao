@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { loadMiniMaxDrafts, saveMiniMaxDrafts } from "@/lib/minimax-drafts";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -156,9 +157,9 @@ export function MiniMaxVoiceSettings({ config, activeVoice, onUse }: {
   return <section className="mt-3 space-y-2" aria-label="MiniMax 音色">
     <p className="text-[11px] text-muted">MiniMax 音色 · 先试听，不自动替换</p>
     <div className="k-tabs">
-      <button type="button" className="k-tab" data-active={mode === "design" || undefined}
+      <button type="button" className="k-tab k-tab--raised" data-active={mode === "design" || undefined}
         onClick={() => { setMode("design"); setStatus(""); }} disabled={busy}>捏一个</button>
-      <button type="button" className="k-tab" data-active={mode === "clone" || undefined}
+      <button type="button" className="k-tab k-tab--raised" data-active={mode === "clone" || undefined}
         onClick={() => { setMode("clone"); setStatus(""); }} disabled={busy}>克隆一个</button>
     </div>
     {mode && <>
@@ -189,10 +190,10 @@ export function MiniMaxVoiceSettings({ config, activeVoice, onUse }: {
       <textarea className="k-input w-full" aria-label="试听台词" rows={2}
         value={sample} onChange={(e) => setSample(e.target.value)} maxLength={200} disabled={busy} />
       <p className="text-[11px] text-muted">{mode === "design" ? "按字数扣试听费，约 ¥2 / 万计费字符。" : "试听按所选合成模型的字符费计费。"} 第一次正式合成另收 ¥9.90 / 音色。</p>
-      <button type="button" className="k-input w-full" onClick={() => void generate()}
+      <KButton variant="primary" className="w-full" type="button" onClick={() => void generate()}
         disabled={busy || loadingDrafts || !config || !sample.trim() || (mode === "design" ? !prompt.trim() : !file || !consent)}>
         {busy ? "处理中…" : config ? "生成试听（按字计费）" : "先填写 MiniMax 密钥"}
-      </button>
+      </KButton>
     </>}
     {drafts.length > 0 && <div className="space-y-2">
       <p className="text-[11px] text-muted">本机最近 {drafts.length} 条试听 · 重播不重新生成</p>
@@ -202,18 +203,18 @@ export function MiniMaxVoiceSettings({ config, activeVoice, onUse }: {
           ref={(el) => { if (el) audioRefs.current.set(draft.id, el); else audioRefs.current.delete(draft.id); }}
           onPlay={() => { for (const [id, el] of audioRefs.current) if (id !== draft.id) el.pause(); }} />
         <p className="text-[11px] text-muted">{draft.text}{draft.temporary && !alreadyUsed.includes(draft.id) ? " · 未正式使用的复刻音色 7 天后可能失效" : ""}</p>
-        {activeVoice !== draft.id && <button type="button" className="k-input w-full" disabled={busy}
+        {activeVoice !== draft.id && <KButton variant="primary" className="w-full" type="button" disabled={busy}
           onClick={() => {
             if (alreadyUsed.includes(draft.id)) { onUse(draft.id); setStatus("已设为当前音色。"); }
             else { setStatus(""); setPending(draft); }
-          }}>{alreadyUsed.includes(draft.id) ? "设为当前音色" : "正式启用 · ¥9.90 加字数费"}</button>}
+          }}>{alreadyUsed.includes(draft.id) ? "设为当前音色" : "正式启用 · ¥9.90 加字数费"}</KButton>}
       </div>)}
     </div>}
     {pending && <div className="space-y-2" role="group" aria-label="确认启用音色">
       <p className="text-[12px]">启用「{pending.label}」会合成一句短语，MiniMax 按首次使用 ¥9.90 + 字数费计费。</p>
       <div className="k-tabs">
-        <button type="button" className="k-tab" onClick={() => setPending(null)} disabled={busy}>先不启用</button>
-        <button type="button" className="k-tab" onClick={() => void activate(pending)} disabled={busy}>确认启用</button>
+        <KButton type="button" onClick={() => setPending(null)} disabled={busy}>先不启用</KButton>
+        <KButton variant="primary" type="button" onClick={() => void activate(pending)} disabled={busy}>确认启用</KButton>
       </div>
     </div>}
     {status && <p role="status" className="break-all text-[11px] text-muted">{status}</p>}

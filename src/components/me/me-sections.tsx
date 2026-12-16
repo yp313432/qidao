@@ -281,23 +281,18 @@ export function MeSections({ tab }: { tab: MeTab }) {
                 ["text", "保底"],
               ] as const
             ).map(([id, label]) => (
-              <button
+              <KOpt active={(settings.toolProtocol ?? "auto") === id}
                 key={id}
                 type="button"
-                data-opt={(settings.toolProtocol ?? "auto") === id ? undefined : ""}
                 onClick={() => patch({ toolProtocol: id })}
-                className={cn(
-                  "rounded-full px-3 py-2 text-[12px] font-medium",
-                  (settings.toolProtocol ?? "auto") === id && "data-pill",
-                )}
               >
                 {label}
-              </button>
+              </KOpt>
             ))}
           </div>
         </div>
 
-        <button
+        <KButton variant="primary" className="w-full"
           type="button"
           disabled={
             !settings.customBaseUrl.trim() ||
@@ -306,11 +301,9 @@ export function MeSections({ tab }: { tab: MeTab }) {
             probeBusy
           }
           onClick={runToolProbe}
-          data-opt=""
-          className="h-11 w-full rounded-[var(--k-card-radius)] px-3.5 text-[13px] font-medium disabled:opacity-40"
         >
           {probeBusy ? "正在问上游，稍等…（最多 20 秒）" : "测一测这个上游支不支持工具调用"}
-        </button>
+        </KButton>
         {probeResult && !probeBusy && (
           <div className="mt-2 flex flex-col gap-2">
             <ProbeLine label="认 tools 参数" pass={probeResult.nonStreamToolCall} />
@@ -649,7 +642,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
                     setVoiceMsg("");
                     setVoicePreviewMsg("");
                   }}
-                  className="k-tab"
+                  className="k-tab k-tab--raised"
                 >
                   {tab.label}
                 </button>
@@ -737,10 +730,8 @@ export function MeSections({ tab }: { tab: MeTab }) {
               })()}
             </p>
 
-            <button
+            <KButton className="mt-2"
               type="button"
-              data-opt=""
-              className="k-input mt-2"
               onClick={async () => {
                 setVoiceMsg(voiceProvider === "openai" || voiceProvider === "elevenlabs" ? "正在拉取…" : "正在拉取音色…");
                 const active = voiceConfig();
@@ -794,7 +785,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
               }}
             >
               {voiceProvider === "elevenlabs" ? "拉取模型和音色" : voiceProvider === "openai" ? "拉取可用模型" : "拉取音色"}
-            </button>
+            </KButton>
 
             {voiceMsg && (
               <p
@@ -858,7 +849,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
                       />
                     </div>
                     <div className="mt-2 flex gap-2">
-                      <button
+                      <KButton className="flex-1"
                         type="button"
                         onClick={() =>
                           patch({
@@ -866,21 +857,17 @@ export function MeSections({ tab }: { tab: MeTab }) {
                             voiceAsrModel: "FunAudioLLM/SenseVoiceSmall",
                           })
                         }
-                        data-opt=""
-                        className="h-8 flex-1 rounded-xl border border-line text-[11.5px]"
                       >
                         填硅基流动的推荐值
-                      </button>
-                      <button
+                      </KButton>
+                      <KButton
                         type="button"
                         onClick={() =>
                           patch({ voiceAsrApiKey: "", voiceAsrBaseUrl: "", voiceAsrModel: "" })
                         }
-                        data-opt=""
-                        className="h-8 w-16 rounded-xl border border-line text-[11.5px]"
                       >
                         清空
-                      </button>
+                      </KButton>
                     </div>
                     {asrKey && (
                       <p className="mt-2 flex items-center gap-1.5 text-[10.5px] text-emerald-600">
@@ -923,7 +910,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
                       placeholder="试听用哪句话（留空用默认的一句）"
                       className="mt-2 h-9 w-full rounded-[var(--k-card-radius)] bg-surface px-3 text-[12px] outline-none"
                     />
-                    <button
+                    <KButton variant="primary" className="mt-2 w-full"
                       type="button"
                       disabled={designBusy}
                       onClick={async () => {
@@ -957,10 +944,9 @@ export function MeSections({ tab }: { tab: MeTab }) {
                           `造好了：${r.voiceId}${r.status === "OK" ? "" : "（还在审核，可能要等一会儿才能用）"}\n已经切成它，先听一下；不满意就改描述再造一个。`,
                         );
                       }}
-                      className="mt-2 h-9 w-full rounded-[var(--k-card-radius)] bg-fg text-[12px] font-medium text-bg disabled:opacity-50"
                     >
                       {designBusy ? "正在造…" : "造一个，先听听"}
-                    </button>
+                    </KButton>
                     {designMsg && (
                       <p
                         onClick={() => setDesignMsg("")}
@@ -970,14 +956,12 @@ export function MeSections({ tab }: { tab: MeTab }) {
                       </p>
                     )}
                     {designUrl && (
-                      <button
+                      <KButton className="mt-2"
                         type="button"
                         onClick={() => void new Audio(designUrl).play()}
-                        data-opt=""
-                        className="k-input mt-2"
                       >
                         ▶ 再听一遍刚造的那个
-                      </button>
+                      </KButton>
                     )}
                   </>
                 )}
@@ -1014,8 +998,7 @@ export function MeSections({ tab }: { tab: MeTab }) {
             />
             <div className="mt-3">
               <KButton
-                variant="dashed"
-                disabled={voicePreviewBusy || (miniMax !== null && !settings.voiceApiKey?.trim())}
+                    disabled={voicePreviewBusy || (miniMax !== null && !settings.voiceApiKey?.trim())}
                 onClick={async () => {
                   if (voicePreviewBusy) return;
                   setVoicePreviewBusy(true);
@@ -1109,15 +1092,13 @@ export function MeSections({ tab }: { tab: MeTab }) {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-[14px] font-semibold text-fg">{title}</p>
-                      <button
+                      <KButton variant="icon"
                         type="button"
                         aria-label="关闭"
                         onClick={() => setVoicePick(null)}
-                        data-opt=""
-                        className="flex size-7 shrink-0 items-center justify-center rounded-full"
                       >
                         <X className="size-4" />
-                      </button>
+                      </KButton>
                     </div>
                     <p className="mt-0.5 text-[10.5px] leading-4 text-muted">
                       {grouped ? "可按名称或音色 ID 搜索"

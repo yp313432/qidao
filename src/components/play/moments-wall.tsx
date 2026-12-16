@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { queueForegroundReaction } from "@/lib/awake";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
@@ -379,27 +380,25 @@ function Composer({ paper = false }: { paper?: boolean }) {
         style={{ color: tone.text }}
       />
       <div className="mt-2 flex items-center justify-end gap-2">
-        <button
+        <KButton
           type="button"
           onClick={() => {
             setOpen(false);
             setText("");
           }}
-          className={cn("rounded px-3 py-1.5 text-[14px]")}
           style={{ color: tone.time, backgroundColor: tone.block }}
         >
           取消
-        </button>
-        <button
+        </KButton>
+        <KButton variant="primary"
           type="button"
           onClick={publish}
           disabled={!text.trim()}
-          className="flex items-center gap-1.5 rounded px-3 py-1.5 text-[14px] font-medium text-white disabled:opacity-40"
           style={{ backgroundColor: tone.submit }}
         >
           <Send className="size-3.5" />
           发表
-        </button>
+        </KButton>
       </div>
     </div>
   );
@@ -434,14 +433,13 @@ function MomentPost({ moment, paper = false }: { moment: Moment; paper?: boolean
     <div className={cn("flex items-center gap-3 text-[12px]", paper ? "space-print-caption" : "mt-1.5")} style={{ color: tone.time }}>
       {paper && <><Avatar role={mine ? "user" : "ai"} size={26} /><strong>{author}</strong></>}
       <MomentTime at={moment.at} />
-      <button
+      <KButton variant="icon" className="ml-auto"
         type="button"
         aria-label="删掉这条动态"
         onClick={() => useApp.getState().deleteMoment(moment.id)}
-        className="ml-auto shrink-0"
       >
         删除
-      </button>
+      </KButton>
     </div>
   );
 
@@ -496,16 +494,15 @@ function MomentPost({ moment, paper = false }: { moment: Moment; paper?: boolean
             style={{ backgroundColor: tone.block, color: tone.text }}
           />
           {text.trim() !== "" && (
-            <button
+            <KButton variant="primary" className="shrink-0"
               type="button"
               onClick={comment}
-              className="shrink-0 rounded px-2.5 py-1.5 text-[13px] font-medium text-white"
               style={{ backgroundColor: tone.submit }}
             >
               发送
-            </button>
+            </KButton>
           )}
-          <button
+          <KButton variant="icon"
             type="button"
             onClick={() => {
               const liked = useApp.getState().toggleMomentLike(moment.id, "me");
@@ -513,7 +510,6 @@ function MomentPost({ moment, paper = false }: { moment: Moment; paper?: boolean
             }}
             aria-label={likedByMe ? "取消赞" : "点赞"}
             aria-pressed={likedByMe}
-            className="flex size-8 shrink-0 items-center justify-center rounded"
             style={{ backgroundColor: tone.block, color: likedByMe ? tone.link : tone.time }}
           >
             <Heart
@@ -522,7 +518,7 @@ function MomentPost({ moment, paper = false }: { moment: Moment; paper?: boolean
               fill={likedByMe ? "currentColor" : "none"}
               aria-hidden="true"
             />
-          </button>
+          </KButton>
         </div>
       </div>
     </article>

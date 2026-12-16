@@ -1,3 +1,5 @@
+import { KOpt } from "@/components/ui-kit";
+import { KButton } from "@/components/ui-kit";
 import { DateTimeField } from "@/components/ui/datetime-picker";
 import { useMemo, useState } from "react";
 import { CalendarHeart, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
@@ -70,25 +72,23 @@ export function ToolsDays() {
         {/* 日历 */}
         <div className="mt-3 rounded-3xl border border-line bg-surface px-3.5 py-4">
           <div className="flex items-center justify-between">
-            <button
+            <KButton variant="icon"
               type="button"
               aria-label="上个月"
               onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
-              className="flex size-8 items-center justify-center rounded-full bg-chip"
             >
               <ChevronLeft className="size-4" />
-            </button>
+            </KButton>
             <p className="font-serif text-[15px]">
               {month.getFullYear()} 年 {month.getMonth() + 1} 月
             </p>
-            <button
+            <KButton variant="icon"
               type="button"
               aria-label="下个月"
               onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
-              className="flex size-8 items-center justify-center rounded-full bg-chip"
             >
               <ChevronRight className="size-4" />
-            </button>
+            </KButton>
           </div>
 
           <div className="mt-3 grid grid-cols-7 gap-y-1">
@@ -174,14 +174,13 @@ export function ToolsDays() {
                   </ul>
                 </div>
               )}
-              <button
+              <KButton variant="icon" className="ml-auto"
                 type="button"
                 onClick={() => setAdding(true)}
-                className="k-add-action ml-auto"
                 aria-label="记一个在这天"
               >
                 <Plus aria-hidden="true" />
-              </button>
+              </KButton>
             </div>
           )}
         </div>
@@ -245,14 +244,13 @@ export function ToolsDays() {
                           {c.label}
                         </p>
                       </div>
-                      <button
+                      <KButton variant="icon"
                         type="button"
                         aria-label={`删掉${d.title}`}
                         onClick={() => useApp.getState().deleteDate(d.id)}
-                        className="shrink-0 text-subtle"
                       >
                         <Trash2 className="size-3.5" />
-                      </button>
+                      </KButton>
                     </div>
                   </li>
                 );
@@ -303,17 +301,13 @@ function DateForm({ initial, onDone }: { initial: number | null; onDone: () => v
       />
       <div className="mt-2.5 flex items-center gap-2">
               <DateTimeField mode="date" value={day} onChange={setDay} />
-        <button
+        <KOpt active={yearly} className="shrink-0"
           type="button"
           onClick={() => setYearly((v) => !v)}
           aria-pressed={yearly}
-          className={cn(
-            "shrink-0 rounded-2xl px-3.5 py-2.5 text-[12px] font-medium",
-            yearly ? "bg-ink text-ink-fg" : "bg-chip text-muted",
-          )}
         >
           {yearly ? "每年" : "只一次"}
-        </button>
+        </KOpt>
       </div>
       <input
         value={note}
@@ -322,13 +316,12 @@ function DateForm({ initial, onDone }: { initial: number | null; onDone: () => v
         placeholder="备注（可空）"
         className="mt-2.5 w-full rounded-2xl bg-chip px-3.5 py-2.5 text-[12px] outline-none placeholder:text-subtle"
       />
-      <button
+      <KButton variant="primary" className="mt-3 w-full"
         type="button"
         onClick={save}
-        className="mt-3 w-full rounded-2xl bg-ink py-3 text-[14px] font-medium text-ink-fg"
       >
         记下来
-      </button>
+      </KButton>
       <p className="mt-2 text-center text-[11px] text-subtle">
         今天 {formatClock(Date.now())} · 距离那天 {day ? dayDiff(Date.now(), new Date(day).getTime()) : 0} 天
       </p>

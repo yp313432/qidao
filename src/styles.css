@@ -4076,21 +4076,6 @@ html[data-keyboard="up"] .qi-board {
 .sticker-tabs::-webkit-scrollbar {
   display: none;
 }
-.sticker-tab {
-  flex: 0 0 auto;
-  border-radius: 999px;
-  border: 1px solid var(--line, rgba(120, 96, 70, 0.16));
-  background: var(--chip, rgba(255, 255, 255, 0.75));
-  padding: 4px 10px;
-  font-size: 11.5px;
-  color: var(--muted, #7c6a5c);
-  white-space: nowrap;
-}
-.sticker-tab-on {
-  background: var(--ink, #3a2b20);
-  border-color: var(--ink, #3a2b20);
-  color: var(--ink-fg, #fff6e9);
-}
 .sticker-import {
   border-radius: 999px;
   border: 1px dashed rgba(120, 96, 70, 0.35);
@@ -4161,41 +4146,11 @@ html[data-keyboard="up"] .qi-board {
 .sticker-ops::-webkit-scrollbar {
   display: none;
 }
-.sticker-op {
-  flex: 1 0 auto;
-  border-radius: 999px;
-  border: 1px solid var(--line, rgba(120, 96, 70, 0.16));
-  background: var(--chip, rgba(255, 255, 255, 0.75));
-  padding: 5px 10px;
-  font-size: 11px;
-  color: var(--ink, #3a2b20);
-  white-space: nowrap;
-}
-.sticker-op:disabled {
-  opacity: 0.4;
-}
-.sticker-op-del {
-  color: #c4553f;
-  border-color: rgba(196, 85, 63, 0.34);
-}
-.sticker-op-done {
-  background: var(--ink, #3a2b20);
-  border-color: var(--ink, #3a2b20);
-  color: var(--ink-fg, #fff6e9);
-}
 .sticker-groups {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   padding: 6px 2px 2px;
-}
-.sticker-group-item {
-  border-radius: 999px;
-  border: 1px solid var(--line, rgba(120, 96, 70, 0.16));
-  background: rgba(255, 255, 255, 0.78);
-  padding: 5px 11px;
-  font-size: 11.5px;
-  color: var(--ink, #3a2b20);
 }
 .sticker-newgroup {
   display: flex;
@@ -4592,19 +4547,10 @@ li:nth-child(3) .pp-entry{transform:rotate(-.4deg)}
 div.grid > .pp-entry:nth-child(odd){transform:rotate(-.7deg)}
 div.grid > .pp-entry:nth-child(even){transform:rotate(.6deg)}
 
-/* 英语学习：分段纸签 + 纸片卡（仅纯色） */
+/* 英语学习：词库和阅读条目（仅纯色） */
 [data-material="solid"] .pp-note{border-radius:2px;border-color:rgba(120,100,75,.18);background:#fffdf8;
   box-shadow:0 2px 6px rgba(70,55,35,.07),0 10px 20px rgba(70,55,35,.05)}
-[data-material="solid"] .pp-seg{border-radius:6px;background:transparent;padding:0;gap:7px}
-[data-material="solid"] .pp-seg .pp-seg-btn{border-radius:2px;border:1px solid rgba(120,100,75,.16);
-  background:#fffdf8;color:rgba(42,36,29,.58);transform:rotate(-.5deg);box-shadow:0 1px 3px rgba(70,55,35,.06)}
-[data-material="solid"] .pp-seg .pp-seg-btn:nth-child(2){transform:rotate(.4deg)}
-[data-material="solid"] .pp-seg .pp-seg-btn:nth-child(3){transform:rotate(-.3deg)}
-[data-material="solid"] .pp-seg .pp-seg-btn.pp-seg-on{border-color:rgba(120,100,75,.4);color:rgba(42,36,29,.9);
-  box-shadow:0 2px 6px rgba(70,55,35,.1)}
-[data-material="solid"] .pp-chip-btn{border-radius:2px;border:1px solid rgba(120,100,75,.22);background:#fffdf8}
 [data-material="solid"] .pp-tag{border-radius:2px;border:1px solid rgba(120,100,75,.18);background:#fffdf8}
-
 
 /* 我的 · 目录版 */
 .me-exlibris{position:absolute;left:auto;right:16px;top:12px;text-align:right;

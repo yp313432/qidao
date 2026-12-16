@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useEffect, useState } from "react";
 import { Heart, X } from "lucide-react";
 import type { Letter } from "@/lib/types";
@@ -92,14 +93,13 @@ export function LetterViewer({
             <p className="flex-1 text-center text-[10px] tracking-[0.3em] text-subtle uppercase">
               from her
             </p>
-            <button
+            <KButton variant="icon"
               type="button"
               aria-label="收起来"
               onClick={onClose}
-              className="flex size-9 items-center justify-center rounded-full bg-chip text-muted"
             >
               <X className="size-4" />
-            </button>
+            </KButton>
           </header>
 
           <div className="letter-reading aster-letter-scroll min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-above-nav">

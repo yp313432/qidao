@@ -267,11 +267,6 @@
   transition: var(--k-press-motion);
 }
 
-.k-style-choice[aria-pressed="true"] {
-  background: var(--k-style-choice-bg);
-  color: var(--k-style-choice-fg);
-}
-
 .k-row:active:not(:disabled, [aria-disabled="true"]) {
   box-shadow: var(--k-card-shadow-press);
 }
@@ -430,8 +425,12 @@
     box-shadow var(--k-d-1) var(--k-e-out);
 }
 
-.k-btn:active:not(:disabled, [aria-disabled="true"]) {
+:is(.k-btn, .k-tab, .k-opt):active:not(:disabled, [aria-disabled="true"]) {
   box-shadow: var(--k-card-shadow-press);
+}
+
+:is(.k-btn, .k-tab, .k-opt):is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.45;
 }
 
 .k-btn--primary {
@@ -453,14 +452,6 @@
 .k-control-today {
   background: var(--k-action-on-bg, color-mix(in oklab, var(--aster-accent) 20%, transparent));
   color: var(--k-action-on-fg, var(--aster-accent));
-}
-
-/* 虚线款：新增类动作（原来的「添加接口」） */
-.k-btn--dashed {
-  border-style: dashed;
-  box-shadow: none;
-  color: var(--k-muted);
-  background: transparent;
 }
 
 .k-btn--block {
@@ -640,12 +631,6 @@
   font-family: var(--k-font-ui);
   font-size: var(--k-t-3);
   letter-spacing: normal;
-}
-
-.k-tab:active:not(:disabled, [aria-disabled="true"]) {
-  box-shadow:
-    inset 0 calc(-1 * var(--k-tab-mark-h)) 0 var(--k-tab-mark),
-    var(--k-card-shadow-press);
 }
 
 /* ── 可展开卡片：一行 + 展开区（工具页三种列表共用）──────────── */
@@ -1290,10 +1275,6 @@ html[data-keyboard="up"] .k-chat-composer textarea {
   color: var(--k-fg);
   font-weight: 700;
   box-shadow: var(--k-card-shadow);
-}
-
-.k-opt:active:not(:disabled, [aria-disabled="true"]) {
-  box-shadow: var(--k-card-shadow-press);
 }
 
 .k-opt:focus-visible {
@@ -2252,27 +2233,13 @@ html[data-motion="off"] .k-source-deck__track {
   }
 }
 
-.k-add-action {
-  display: inline-grid;
-  flex: none;
-  inline-size: var(--k-tap);
-  block-size: var(--k-tap);
-  place-items: center;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: inherit;
-  box-shadow: none;
+.k-btn.k-composer-button {
+  --k-tap: var(--k-s-8);
 }
 
-.k-add-action > svg {
-  inline-size: 20px;
-  block-size: 20px;
-}
-
-.k-add-action--composer {
-  inline-size: 32px;
-  block-size: 32px;
+.k-opt.story-start-option {
+  min-block-size: calc(var(--k-tap) + var(--k-s-4));
+  text-align: start;
 }
 
 .diary-timeline {

@@ -1,3 +1,4 @@
+import { KOpt } from "@/components/ui-kit";
 import { install, installed } from "@/lib/local-bge";
 import { useEffect, useRef, useState } from "react";
 import { Row, SliderRow } from "./me-widgets";
@@ -147,10 +148,9 @@ export function RemoteMemorySettings() {
       <fieldset className="mt-3 min-w-0 space-y-3" disabled={busy}>
         <div className="grid grid-cols-2 gap-1">
           {(Object.keys(providers) as Provider[]).map((k) => (
-            <button
+            <KOpt active={id === k}
               key={k}
               type="button"
-              className="k-btn"
               aria-pressed={id === k}
               onClick={() => {
                 if (k !== id) apply({ ...s, provider: k, enabled: false, summaries: false });
@@ -158,7 +158,7 @@ export function RemoteMemorySettings() {
             >
               {id === k ? "✓ " : ""}
               {providers[k]}
-            </button>
+            </KOpt>
           ))}
         </div>
         {id === "local" ? (

@@ -1,3 +1,5 @@
+import { KOpt } from "@/components/ui-kit";
+import { KButton } from "@/components/ui-kit";
 import { KSwitch } from '@/components/ui-kit/k-switch';
 import { LockedRange } from '@/components/ui-kit/locked-range';
 import { PetChoice } from './pet-choice';
@@ -53,20 +55,20 @@ export function PetPage() {
             <div className="k-bubble pet-example">跳过来，摸摸。</div>
           </div>
           <ChatCrab scroller={list} composer={composer} paused={false} busy={false} working={false} replay={0} preview={showingEmotion ? 'emotion' : action} previewKey={key} emotionPreview={showingEmotion ? emotion : undefined} emotionIntensity={intensity} />
-          <button type="button" className="pet-preview-size k-press" aria-label={expanded ? "缩小预览" : "放大预览"} aria-expanded={expanded} onClick={() => {
+          <KButton variant="icon" className="pet-preview-size" type="button" aria-label={expanded ? "缩小预览" : "放大预览"} aria-expanded={expanded} onClick={() => {
             setExpanded(value => !value);
             setKey(value => value + 1);
           }}>
             {expanded ? <Minimize size={17} aria-hidden="true" /> : <Maximize size={17} aria-hidden="true" />}
-          </button>
+          </KButton>
         </section>
       )}
       <div className="pet-controls">
         {tab === 'actions' ? <div className="pet-action-grid" role="tabpanel">
-          {ACTIONS.map(a => <button type="button" key={a.id} className="k-tab k-tab--raised" aria-pressed={action === a.id}
+          {ACTIONS.map(a => <KOpt active={action === a.id} type="button" key={a.id} aria-pressed={action === a.id}
             onClick={() => { setAction(a.id); setKey(k => k + 1); }}>
             {a.title}
-          </button>)}
+          </KOpt>)}
         </div> : showingEmotion ? <section role="tabpanel" aria-label="情绪预览">
           <div className="pet-intensity">
             <span>情绪强度</span>
@@ -75,8 +77,8 @@ export function PetPage() {
             <output>{intensity}</output>
           </div>
           <div className="pet-action-grid">
-            {LEXICON.map(g => <button type="button" key={g.id} className="k-tab k-tab--raised" aria-label={g.title.replace(/^[A-Z]\.\s*/, '')} aria-pressed={emotion === g.id}
-              onClick={() => { setEmotion(g.id); setKey(k => k + 1); }}>{g.title.replace(/^[A-Z]\.\s*/, '')}</button>)}
+            {LEXICON.map(g => <KOpt active={emotion === g.id} type="button" key={g.id} aria-label={g.title.replace(/^[A-Z]\.\s*/, '')} aria-pressed={emotion === g.id}
+              onClick={() => { setEmotion(g.id); setKey(k => k + 1); }}>{g.title.replace(/^[A-Z]\.\s*/, '')}</KOpt>)}
           </div>
         </section> : <section className="pet-settings" role="tabpanel">
           <div className="pet-setting-row"><span>在聊天显示</span><KSwitch label="在聊天显示" checked={pet.enabled} onChange={enabled => save({ enabled })} /></div>

@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useEffect, useState } from "react";
 import {
   disableV2,
@@ -197,7 +198,7 @@ export function StorageModeCard() {
               <li className="pt-0.5">{check.verdict}</li>
               {/* 恢复入口：只用镜子救设置（最保守），或者整份回到某个快照 */}
               <li className="pt-1.5 flex flex-wrap gap-2">
-                <button
+                <KButton
                   type="button"
                   disabled={busy || !check.mirror.has}
                   onClick={() => {
@@ -209,12 +210,11 @@ export function StorageModeCard() {
                     setArmed(null);
                     void restore("mirror");
                   }}
-                  className="k-btn px-2.5 py-1 text-[11px]"
                 >
                   {armed === "mirror" ? "确定用安全带里的设置恢复？" : "只用安全带里的设置恢复"}
-                </button>
+                </KButton>
                 {snaps.map((s) => (
-                  <button
+                  <KButton
                     key={s.key}
                     type="button"
                     disabled={busy}
@@ -227,12 +227,11 @@ export function StorageModeCard() {
                       setArmed(null);
                       void restore("snapshot", s.key);
                     }}
-                    className="k-btn px-2.5 py-1 text-[11px]"
                   >
                     {armed === s.key
                       ? "确定回到这版？"
                       : `回到快照 ${new Date(s.at).toLocaleString().slice(5, -3)}`}
-                  </button>
+                  </KButton>
                 ))}
               </li>
             </ul>

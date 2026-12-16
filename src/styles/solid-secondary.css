@@ -208,30 +208,6 @@
   margin-inline: auto;
 }
 
-.learn-paper .learn-bookmarks .pp-seg {
-  background: transparent;
-  padding-block: 0;
-}
-
-.learn-paper .learn-bookmarks .pp-seg-btn {
-  min-block-size: 44px;
-  border: 1px solid var(--k-space-line);
-  border-radius: 12px 12px 2px 2px;
-  background: color-mix(in oklab, var(--k-space-soft) 81%, transparent);
-  color: var(--k-water-nav-muted);
-}
-
-.learn-paper .learn-bookmarks .pp-seg-on {
-  background: var(--k-water-nav-paper);
-  color: var(--k-water-nav-ink);
-  animation: study-bookmark-lift .25s ease-out both;
-}
-
-@keyframes study-bookmark-lift {
-  from { transform: translateY(2px); }
-  to { transform: translateY(-2px); }
-}
-
 .learn-paper .learn-content { padding-block-start: 6px; }
 
 .learn-paper .pp-note {
@@ -246,7 +222,7 @@
 .study-flip-card {
   display: block;
   inline-size: 100%;
-  border-radius: 14px;
+  border-radius: var(--k-card-radius);
   perspective: 840px;
   text-align: center;
 }
@@ -270,11 +246,7 @@
   justify-content: center;
   gap: 3px;
   padding: 14px;
-  border: 1px solid var(--k-water-nav-paper);
-  border-radius: 14px;
   backface-visibility: hidden;
-  background: var(--k-water-nav-paper);
-  box-shadow: inset 0 0 0 3px var(--k-space-soft), 0 6px 14px var(--k-space-shadow);
   font-size: 14px;
   overflow-wrap: anywhere;
 }
@@ -286,7 +258,6 @@
 
 .study-card-back {
   transform: rotateY(180deg);
-  background: linear-gradient(155deg, var(--k-water-nav-paper), var(--k-space-paper));
 }
 
 .study-card-face strong { font: 600 21px/1.3 var(--font-serif); }
@@ -298,22 +269,6 @@
   gap: 8px;
   margin-block-start: 8px;
 }
-
-.study-card-actions button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-block-size: 44px;
-  padding-inline: 12px;
-  border: 1px solid var(--k-space-line);
-  border-radius: 10px;
-  background: color-mix(in oklab, var(--k-water-nav-paper) 88%, transparent);
-  color: var(--k-water-nav-ink);
-  font-size: 13px;
-}
-
-.learn-paper [aria-label="下一个"] { background-color: var(--k-space-wax); }
 
 .plugin-paper-list {
   position: relative;

@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -177,9 +178,9 @@ function CatchSheet({ rec, onClose }: { rec: CatchRecord; onClose: () => void })
           <Link to="/play/garden/vestigia" className="link" onClick={onClose}>
             看那天的事 ›
           </Link>
-          <button type="button" className="link" onClick={onClose}>
+          <KButton type="button" onClick={onClose}>
             放回竹篮
-          </button>
+          </KButton>
         </div>
       </div>
     </div>

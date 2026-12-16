@@ -11,7 +11,6 @@ import { pushToast } from "@/lib/toast";
 import type { Story, StoryFile } from "@/lib/types";
 import { uid } from "@/lib/utils";
 
-const iconAction = "grid size-11 shrink-0 place-items-center rounded-full hover:bg-chip";
 const field = "w-full rounded-xl border border-line bg-chip px-3 py-2 text-sm text-fg outline-none focus:border-accent";
 
 function StoryImage({ file }: { file: StoryFile }) {
@@ -56,7 +55,7 @@ export function StoryFileLibrary({ story }: { story: Story }) {
 
   if (edit || opened) {
     return <section className="space-y-3">
-      <button type="button" className="inline-flex min-h-11 items-center gap-2 text-sm" onClick={back}><ArrowLeft size={17} />返回文件库</button>
+      <KButton type="button" onClick={back}><ArrowLeft size={17} />返回文件库</KButton>
       {edit ? <form className="space-y-3" onSubmit={(event) => {
         event.preventDefault();
         const title = edit.title.trim();
@@ -102,8 +101,8 @@ export function StoryFileLibrary({ story }: { story: Story }) {
             {file.kind === "html" ? <FileCode2 size={20} className="shrink-0 text-accent" /> : <Image size={20} className="shrink-0 text-accent" />}
             <span className="min-w-0 truncate text-sm font-medium">{file.title}</span>
           </button>
-          <button type="button" className={iconAction} aria-label={`编辑 ${file.title}`} onClick={() => { setRemove(undefined); setEdit(file); }}><Pencil size={16} /></button>
-          <button type="button" className={iconAction} aria-label={`删除 ${file.title}`} onClick={() => setRemove(file.id)}><Trash2 size={16} /></button>
+          <KButton variant="icon" type="button" aria-label={`编辑 ${file.title}`} onClick={() => { setRemove(undefined); setEdit(file); }}><Pencil size={16} /></KButton>
+          <KButton variant="icon" type="button" aria-label={`删除 ${file.title}`} onClick={() => setRemove(file.id)}><Trash2 size={16} /></KButton>
         </div>
         {remove === file.id && <div className="flex flex-wrap items-center justify-end gap-2 pb-2">
           <KButton onClick={back}>取消</KButton>

@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeftRight,
@@ -48,7 +49,7 @@ export function LearnView() {
     <div className={cn("flex min-h-0 flex-1 flex-col", solid && "paper-directory learn-paper")}>
       <PlayHeader title="英语学习" />
       <div className="px-4 learn-bookmarks">
-        <div className="pp-seg grid grid-cols-3 gap-1 rounded-full bg-chip p-1">
+        <div className="k-tabs" role="tablist" aria-label="英语学习分类">
           {TABS.map((t) => {
             const Icon = t.icon;
             return (
@@ -56,11 +57,9 @@ export function LearnView() {
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                aria-pressed={tab === t.id}
-                className={cn(
-                  "pp-seg-btn flex items-center justify-center gap-1.5 rounded-full py-2 text-[12px] font-medium",
-                  tab === t.id ? "pp-seg-on bg-elevated text-fg shadow-sm" : "text-muted",
-                )}
+                role="tab"
+                aria-selected={tab === t.id}
+                className="k-tab k-tab--raised"
               >
                 <Icon className="size-3.5" strokeWidth={1.9} />
                 {t.label}
@@ -139,13 +138,13 @@ function WordsTab({ solid }: { solid: boolean }) {
             onClick={() => flip()}
           >
             <span key={index} className="study-card-turner">
-              <span className="study-card-face" aria-hidden={flipped}>
+              <span className="study-card-face k-card" aria-hidden={flipped}>
                 <strong className="learn-word">{card.word}</strong>
                 <span>{card.phonetic}</span>
                 <span>{card.pos}</span>
                 <small>轻点查看释义</small>
               </span>
-              <span className="study-card-face study-card-back" aria-hidden={!flipped}>
+              <span className="study-card-face study-card-back k-card" aria-hidden={!flipped}>
                 <strong>{card.meaning}</strong>
                 <span>{card.example}</span>
                 <small>{card.exampleZh}</small>
@@ -153,13 +152,13 @@ function WordsTab({ solid }: { solid: boolean }) {
             </span>
           </button>
           <div className="study-card-actions">
-            <button type="button" aria-label="发音" onClick={speak}>
+            <KButton type="button" aria-label="发音" onClick={speak}>
               <Volume2 size={17} aria-hidden="true" /> 发音
-            </button>
+            </KButton>
             {motion !== "off" && (
-              <button type="button" onClick={() => flip(true)}>
+              <KButton type="button" onClick={() => flip(true)}>
                 <RotateCcw size={16} aria-hidden="true" /> 重播翻面
-              </button>
+              </KButton>
             )}
           </div>
           {ttsMsg && <p className="mt-2 text-right text-[11px] leading-4 text-warn">{ttsMsg}</p>}
@@ -170,6 +169,7 @@ function WordsTab({ solid }: { solid: boolean }) {
           tabIndex={0}
           onClick={() => flip()}
           onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return;
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
               flip();
@@ -178,24 +178,23 @@ function WordsTab({ solid }: { solid: boolean }) {
           className="relative mt-2 w-full max-w-sm cursor-pointer select-none text-left"
         >
           <div
-            className="pp-note rounded-3xl border border-line bg-surface px-6 py-10 shadow-[var(--aster-shadow)] transition-transform duration-300"
+            className="k-card px-6 py-10"
             style={{ minHeight: 220 }}
           >
             <div className="flex items-center justify-between">
               <span className="text-[12px] tracking-wide text-muted">
                 {index + 1} / {WORDS.length}
               </span>
-              <button
+              <KButton variant="icon"
                 type="button"
                 aria-label="发音"
                 onClick={(e) => {
                   e.stopPropagation();
                   speak();
                 }}
-                className="flex size-9 items-center justify-center rounded-full bg-chip text-fg"
               >
                 <Volume2 className="size-5" strokeWidth={1.7} />
-              </button>
+              </KButton>
             </div>
 
             {/* 读不出来时如实说，而不是让按钮静默失败 */}
@@ -220,30 +219,27 @@ function WordsTab({ solid }: { solid: boolean }) {
       )}
 
       <div className="mt-5 flex items-center gap-3">
-        <button
+        <KButton variant="icon"
           type="button"
           aria-label="上一个"
           onClick={() => go(-1)}
-          className="flex size-11 items-center justify-center rounded-full bg-chip text-fg"
         >
           <ChevronLeft className="size-5" />
-        </button>
-        <button
+        </KButton>
+        <KButton variant="icon"
           type="button"
           aria-label="随机"
           onClick={shuffle}
-          className="flex size-11 items-center justify-center rounded-full bg-chip text-fg"
         >
           <RefreshCw className="size-5" strokeWidth={1.7} />
-        </button>
-        <button
+        </KButton>
+        <KButton variant="icon"
           type="button"
-          aria-label="下一个"
+          aria-label="下一个" className="k-btn--primary"
           onClick={() => go(1)}
-          className="flex size-11 items-center justify-center rounded-full bg-ink text-ink-fg"
         >
           <ArrowRight className="size-5" />
-        </button>
+        </KButton>
       </div>
       <p className="mt-3 text-[12px] text-subtle">{solid ? `${index + 1} / ${list.length} 词` : `共 ${WORDS.length} 词 · 支持发音`}</p>
     </div>
@@ -277,17 +273,16 @@ function TranslateTab() {
   return (
     <div>
       <div className="flex items-center justify-between">
-        <button
+        <KButton
           type="button"
           onClick={() => setEn2zh((v) => !v)}
-          className="pp-chip-btn flex items-center gap-2 rounded-full bg-chip px-4 py-2 text-[13px] font-medium"
         >
           <ArrowLeftRight className="size-4" strokeWidth={1.7} />
           {en2zh ? "英 → 中" : "中 → 英"}
-        </button>
-        <button type="button" onClick={copy} className="text-[13px] text-muted">
+        </KButton>
+        <KButton type="button" onClick={copy}>
           {copied ? "已复制" : "复制结果"}
-        </button>
+        </KButton>
       </div>
 
       <input
@@ -374,18 +369,17 @@ function ReadingDetail({ passage, onBack }: { passage: (typeof READINGS)[number]
   return (
     <div>
       <div className="mb-3 flex items-center justify-between">
-        <button type="button" onClick={onBack} className="flex items-center gap-1 text-[13px] text-muted">
+        <KButton type="button" onClick={onBack}>
           <ChevronLeft className="size-4" />
           全部文章
-        </button>
-        <button
+        </KButton>
+        <KButton
           type="button"
           onClick={() => setShowZh((v) => !v)}
-          className="pp-chip-btn flex items-center gap-1.5 rounded-full bg-chip px-3.5 py-1.5 text-[13px] font-medium"
         >
           {showZh ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
           {showZh ? "隐藏译文" : "显示译文"}
-        </button>
+        </KButton>
       </div>
 
       <div className="pp-note rounded-3xl border border-line bg-surface px-5 py-6">

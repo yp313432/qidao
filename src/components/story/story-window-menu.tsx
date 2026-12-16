@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { ChevronDown, ChevronRight, Pencil, Plus } from "lucide-react";
@@ -56,8 +57,8 @@ export function StoryWindowMenu({ story, conversation, onSettings, onNew }: {
             onChange={(event) => setRenaming({ ...renaming, title: event.target.value })}
             className="min-h-10 w-full rounded-xl border border-line bg-chip px-3 text-sm" />
           <div className="flex justify-end gap-2 text-sm">
-            <button type="button" className="min-h-10 px-2" onClick={() => setRenaming(undefined)}>取消</button>
-            <button type="submit" className="min-h-10 rounded-xl bg-chip px-3" disabled={!renaming.title.trim()}>保存</button>
+            <KButton type="button" onClick={() => setRenaming(undefined)}>取消</KButton>
+            <KButton variant="primary" type="submit" disabled={!renaming.title.trim()}>保存</KButton>
           </div>
         </form> : <div className="max-h-[min(46dvh,23rem)] divide-y divide-line overflow-y-auto overscroll-contain border-y border-line">
           {rows.map(([windowId, chats]) => {
@@ -72,17 +73,17 @@ export function StoryWindowMenu({ story, conversation, onSettings, onNew }: {
                 {selected && <span className="shrink-0 text-xs text-accent">当前</span>}
                 <ChevronRight size={15} strokeWidth={1.6} className="shrink-0 text-muted" />
               </button>
-              <button type="button" className="grid size-11 shrink-0 place-items-center text-muted"
+              <KButton variant="icon" type="button"
                 aria-label={`重命名窗口 ${title}`} onClick={() => setRenaming({ id: latest.id, title })}>
                 <Pencil size={15} strokeWidth={1.6} />
-              </button>
+              </KButton>
             </div>;
           })}
         </div>}
         <div className="mt-2 grid grid-cols-2 divide-x divide-line text-sm">
-          <button type="button" className="flex min-h-10 items-center justify-center gap-1"
-            onClick={() => { changeOpen(false); onNew(); }}><Plus size={16} />开启剧情</button>
-          <button type="button" className="min-h-10" onClick={() => { changeOpen(false); onSettings(); }}>剧本设置</button>
+          <KButton variant="primary" type="button"
+            onClick={() => { changeOpen(false); onNew(); }}><Plus size={16} />开启剧情</KButton>
+          <KButton type="button" onClick={() => { changeOpen(false); onSettings(); }}>剧本设置</KButton>
         </div>
       </Popover.Content>
     </Popover.Portal>

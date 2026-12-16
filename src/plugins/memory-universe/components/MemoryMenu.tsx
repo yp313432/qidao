@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useDismissable } from "@/lib/dismiss-stack";
 import { useRef, useState, useEffect } from "react";
 import { Ellipsis, Download, Upload, BookOpen, Database, X } from "lucide-react";
@@ -122,9 +123,8 @@ export function MemoryMenu({ onBack }: { onBack?: () => void }) {
   }
   return (
     <>
-      <button
+      <KButton variant="icon"
         type="button"
-        className="mu-more"
         aria-label="记忆库菜单"
         aria-haspopup="dialog"
         onClick={() => {
@@ -134,7 +134,7 @@ export function MemoryMenu({ onBack }: { onBack?: () => void }) {
         }}
       >
         <Ellipsis size={21} />
-      </button>
+      </KButton>
       <dialog
         ref={dialog}
         className="mu-menu"
@@ -171,15 +171,15 @@ export function MemoryMenu({ onBack }: { onBack?: () => void }) {
                   <p key={m.id}>{m.content}</p>
                 ))}
               </div>
-              <button disabled={busy || !preview.items.length} onClick={() => void run(merge)}>
+              <KButton variant="primary" disabled={busy || !preview.items.length} onClick={() => void run(merge)}>
                 确认合并 {preview.items.length} 条
-              </button>
-              <button onClick={clear}>取消</button>
+              </KButton>
+              <KButton onClick={clear}>取消</KButton>
             </>
           ) : exporting ? (
             <>
               <p>导出有效的日常记忆为明文 JSON，包含标签和关联，不含对话原文及密钥。请妥善保管。</p>
-              <button
+              <KButton variant="primary"
                 disabled={busy}
                 onClick={() =>
                   void run(async (signal) => {
@@ -197,8 +197,8 @@ export function MemoryMenu({ onBack }: { onBack?: () => void }) {
                 }
               >
                 保存 JSON
-              </button>
-              <button onClick={clear}>取消</button>
+              </KButton>
+              <KButton onClick={clear}>取消</KButton>
             </>
           ) : (
             <>
@@ -215,7 +215,7 @@ export function MemoryMenu({ onBack }: { onBack?: () => void }) {
                 <Upload size={17} />
                 导入记忆
               </FileButton>
-              <button
+              <KButton
                 disabled={busy}
                 onClick={() => {
                   clear();
@@ -224,12 +224,12 @@ export function MemoryMenu({ onBack }: { onBack?: () => void }) {
               >
                 <Download size={17} />
                 导出记忆
-              </button>
-              <button disabled={busy} onClick={() => go("/memories")}>
+              </KButton>
+              <KButton disabled={busy} onClick={() => go("/memories")}>
                 <BookOpen size={17} />
                 记忆管理
-              </button>
-              <button
+              </KButton>
+              <KButton
                 disabled={busy}
                 onClick={() => {
                   setShowSettings(true);
@@ -238,11 +238,11 @@ export function MemoryMenu({ onBack }: { onBack?: () => void }) {
               >
                 <Database size={17} />
                 索引状态
-              </button>
+              </KButton>
               {showSettings && (
-                <button disabled={busy} onClick={() => go("/memory")}>
+                <KButton disabled={busy} onClick={() => go("/memory")}>
                   前往上下文与内存
-                </button>
+                </KButton>
               )}
               {!note && <p>支持 JSON 记忆数组，或每行一条的 TXT、Markdown 文件。</p>}
             </>

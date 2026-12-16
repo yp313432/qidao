@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useMemo, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Download, FileText, RotateCcw, X } from "lucide-react";
@@ -9,7 +10,6 @@ import { pushToast } from "@/lib/toast";
 import { useApp } from "@/lib/store";
 import type { ReactNode } from "react";
 
-const control = "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl bg-chip px-2.5 text-xs text-fg hover:bg-surface";
 const previewCsp = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'";
 
 function previewDocument(source: string) {
@@ -29,10 +29,10 @@ export function HtmlPreviewButton({ source, title }: { source: string; title?: s
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <button type="button" title={label} className="w-fit max-w-full px-1.5 py-2 text-sm text-fg underline decoration-current underline-offset-4 focus-visible:outline focus-visible:outline-2"
+        <KButton type="button" title={label}
           onPointerDown={(event) => event.stopPropagation()}>
           预览网页
-        </button>
+        </KButton>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[200] bg-black/50" />
@@ -44,7 +44,7 @@ export function HtmlPreviewButton({ source, title }: { source: string; title?: s
           <Dialog.Description className="sr-only">可以运行网页、查看源码或选择保存位置。</Dialog.Description>
           {open && <HtmlPageViewer source={source} title={label}
             heading={<Dialog.Title className="mr-auto min-w-0 max-w-full truncate px-1 text-sm font-medium">{label}</Dialog.Title>}
-            close={<Dialog.Close className={control} aria-label="关闭预览"><X className="size-4" aria-hidden="true" /></Dialog.Close>} />}
+            close={<Dialog.Close className="k-btn k-btn--icon" aria-label="关闭预览"><X className="size-4" aria-hidden="true" /></Dialog.Close>} />}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -91,21 +91,21 @@ export function HtmlPageViewer({ source, title, heading, close, allowSaveToApp =
   return <>
     <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line px-2 py-2">
       {heading ?? <div className="mr-auto" />}
-      <button type="button" className={control} aria-pressed={view === "source"} onClick={() => setView(view === "preview" ? "source" : "preview")}>
+      <KButton type="button" aria-pressed={view === "source"} onClick={() => setView(view === "preview" ? "source" : "preview")}>
         {view === "preview" ? "源码" : "预览"}
-      </button>
-      <button type="button" className={control} aria-label="重新运行" onClick={() => { setView("preview"); setVersion((n) => n + 1); }}>
+      </KButton>
+      <KButton type="button" aria-label="重新运行" onClick={() => { setView("preview"); setVersion((n) => n + 1); }}>
         <RotateCcw className="size-4" aria-hidden="true" />
-      </button>
-      <button type="button" className={control} aria-label="保存 HTML" aria-expanded={allowSaveToApp ? choosing : undefined}
+      </KButton>
+      <KButton type="button" aria-label="保存 HTML" aria-expanded={allowSaveToApp ? choosing : undefined}
         disabled={busy} onClick={() => allowSaveToApp ? setChoosing(!choosing) : void saveLocal()}>
         <Download className="size-4" aria-hidden="true" />下载
-      </button>
+      </KButton>
       {close}
     </div>
     {allowSaveToApp && choosing && <div className="flex shrink-0 gap-2 border-b border-line px-2 py-2" role="group" aria-label="保存位置">
-      <button type="button" className={control} disabled={busy} onClick={() => void saveLocal()}>保存到手机</button>
-      <button type="button" className={control} disabled={saved || busy} onClick={() => void saveToApp()}>{saved && !busy ? "已存到插件" : "保存到 App"}</button>
+      <KButton type="button" disabled={busy} onClick={() => void saveLocal()}>保存到手机</KButton>
+      <KButton variant="primary" type="button" disabled={saved || busy} onClick={() => void saveToApp()}>{saved && !busy ? "已存到插件" : "保存到 App"}</KButton>
     </div>}
     {view === "preview"
       ? <iframe key={version} srcDoc={frame} sandbox="allow-scripts" referrerPolicy="no-referrer" title={title} className="min-h-0 w-full flex-1 border-0 bg-white" />
@@ -135,11 +135,11 @@ export function DocumentExportButtons({ title, body }: { title: string; body: st
   return (
     <div className="flex flex-wrap gap-1.5" onPointerDown={(event) => event.stopPropagation()}>
       {(["docx", "pdf"] as const).map((format) => (
-        <button type="button" className={control} key={format} disabled={Boolean(busy)}
+        <KButton type="button" key={format} disabled={Boolean(busy)}
           onClick={(event) => { event.stopPropagation(); void save(format); }}>
           <Download className="size-3.5" aria-hidden="true" />
           {busy === format ? "生成中…" : format === "docx" ? "保存 Word" : "保存 PDF"}
-        </button>
+        </KButton>
       ))}
     </div>
   );

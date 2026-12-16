@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 /**
  * App 内的"编辑一段文字"弹层 —— 替代 `window.prompt()`。
  *
@@ -128,24 +129,21 @@ export function PromptDialog({
           )}
         </div>
         <div className="flex items-center justify-end gap-2 px-4 pb-4 pt-3">
-          <button
+          <KButton
             type="button"
             onClick={onCancel}
-            data-opt=""
-            className={solidPaper ? "k-btn" : "rounded-full px-4 py-2 text-[13px]"}
           >
             取消
-          </button>
-          <button
+          </KButton>
+          <KButton variant="primary"
             type="button"
             onClick={confirm}
             /** 实心按钮：底色是 --aster-ink（永远是深的），所以字也用那支浅色。
              *  必须 inline —— `[data-contrast] :is(button) { color: inherit }` 会把类名压掉 */
             style={{ color: "var(--aster-ink-fg, #f7f2ea)" }}
-            className={solidPaper ? "k-btn k-btn--primary" : "rounded-full bg-ink px-4 py-2 text-[13px] font-medium"}
           >
             {confirmText}
-          </button>
+          </KButton>
         </div>
       </div>
     </div>,

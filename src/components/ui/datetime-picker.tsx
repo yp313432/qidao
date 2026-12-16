@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBackdropDismiss } from "./use-backdrop-dismiss";
@@ -139,25 +140,23 @@ export function CalendarPicker({
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
-        <button
+        <KButton variant="icon"
           type="button"
           aria-label="上个月"
-          className="grid size-8 place-items-center rounded-full border border-line bg-chip text-[13px]"
           onClick={() => shift(-1)}
         >
           ‹
-        </button>
+        </KButton>
         <b className="text-[14px]">
           {cursor.y} 年 {cursor.m + 1} 月
         </b>
-        <button
+        <KButton variant="icon"
           type="button"
           aria-label="下个月"
-          className="grid size-8 place-items-center rounded-full border border-line bg-chip text-[13px]"
           onClick={() => shift(1)}
         >
           ›
-        </button>
+        </KButton>
       </div>
       <div className="grid grid-cols-7 gap-1 text-center">
         {WD.map((w) => (
@@ -243,16 +242,12 @@ export function DateTimeField({
   };
   return (
     <>
-      <button
+      <KButton
         type="button"
         onClick={openIt}
-        className={cn(
-          "rounded-2xl border border-line bg-chip px-3 text-left text-[13px] tabular-nums",
-          className ?? "h-10",
-        )}
       >
         {value || (mode === "date" ? "选日期" : "选时间")}
-      </button>
+      </KButton>
       {open &&
         createPortal(
           <div
@@ -279,23 +274,21 @@ export function DateTimeField({
                 <TimeWheels value={draft} onChange={setDraft} />
               )}
               <div className="mt-3 flex justify-end gap-2">
-                <button
+                <KButton
                   type="button"
-                  className="rounded-full px-4 py-1.5 text-[12px] text-muted"
                   {...backdrop}
                 >
                   取消
-                </button>
-                <button
+                </KButton>
+                <KButton variant="primary"
                   type="button"
-                  className="rounded-full bg-fg px-4 py-1.5 text-[12px] text-bg"
                   onClick={() => {
                     onChange(draft);
                     setOpen(false);
                   }}
                 >
                   确定
-                </button>
+                </KButton>
               </div>
             </div>
           </div>,

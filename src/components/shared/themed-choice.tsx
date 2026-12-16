@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { Check, ChevronDown } from "lucide-react";
 import { useState } from "react";
@@ -17,11 +18,11 @@ export function ThemedChoice<T extends string>({ label, value, options, onChange
   useDismissable(open, () => setOpen(false));
   return <Dropdown.Root open={open} onOpenChange={setOpen} modal={false}>
     <Dropdown.Trigger asChild>
-      <button type="button" aria-label={label} disabled={disabled}
-        className={cn("inline-flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-chip px-3 text-left text-sm text-fg", className)}>
+      <KButton type="button" aria-label={label} disabled={disabled}
+        className={cn("min-w-0 justify-between text-left", className)}>
         <span className="truncate">{options.find((option) => option.value === value)?.label ?? placeholder ?? label}</span>
         <ChevronDown size={15} className="shrink-0 text-muted" />
-      </button>
+      </KButton>
     </Dropdown.Trigger>
     <Dropdown.Portal>
       <Dropdown.Content aria-label={label} sideOffset={6} align="start" collisionPadding={10}

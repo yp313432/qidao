@@ -37,10 +37,8 @@ export function StoryStartForm({ currentSource, latestSource, cast, initialRoleI
       <legend className="sr-only">从哪里开始</legend>
       {choices.map(({ id, label, hint, Icon }) => {
         const disabled = (id === "continue" && !latestSource) || (id === "branch" && !currentSource);
-        return <label key={id} className={cn(
-          "flex min-h-14 cursor-pointer items-center gap-2.5 rounded-xl border border-line px-3 py-2",
-          start === id && "border-accent bg-chip", disabled && "cursor-default opacity-55",
-        )}>
+        return <label key={id} data-active={start === id || undefined} aria-disabled={disabled || undefined}
+          className={cn("k-opt story-start-option", disabled && "cursor-default opacity-55")}>
           <Icon size={17} strokeWidth={1.7} className="shrink-0 text-accent" aria-hidden="true" />
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-medium">{label}</span>
@@ -62,10 +60,8 @@ export function StoryStartForm({ currentSource, latestSource, cast, initialRoleI
     {start !== "continue" && <fieldset className="space-y-2">
       <legend className="pb-1 text-xs font-medium text-muted">本窗口出场角色</legend>
       <div className="flex flex-wrap gap-2">
-        {cast.map((role) => <label key={role.id} className={cn(
-          "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-line px-3 py-1.5 text-sm",
-          roleIds.includes(role.id) && "border-accent bg-chip",
-        )}>
+        {cast.map((role) => <label key={role.id} className="k-opt cursor-pointer"
+          data-active={roleIds.includes(role.id) || undefined}>
           <input type="checkbox" className="size-4 shrink-0 accent-accent" checked={roleIds.includes(role.id)}
             onChange={(event) => {
               const checked = event.target.checked;

@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { Mail, MailOpen } from "lucide-react";
@@ -105,13 +106,12 @@ function LettersSection({ onOpen, paper = false }: { onOpen: (l: Letter) => void
             <br />
             想先看看拆信是什么样子？
           </p>
-          <button
+          <KButton className="mt-4"
             type="button"
             onClick={() => setDemo(true)}
-            className="mt-4 rounded-full bg-chip px-4 py-2.5 text-[12px] font-medium"
           >
             看一遍拆信动画
-          </button>
+          </KButton>
         </div>
       ))}
 
@@ -121,7 +121,7 @@ function LettersSection({ onOpen, paper = false }: { onOpen: (l: Letter) => void
             下面是<span className="text-fg">演示</span>用的信 ——
             内容是我写的占位文字，不是他写的，看完可以在旁边删掉。
           </p>
-          <button
+          <KButton className="mt-3 w-full"
             type="button"
             onClick={() => {
               const id = useApp
@@ -136,10 +136,9 @@ function LettersSection({ onOpen, paper = false }: { onOpen: (l: Letter) => void
               if (l) onOpen(l);
               setDemo(false);
             }}
-            className="mt-3 w-full rounded-2xl bg-chip py-3 text-[13px] font-medium"
           >
             放一封演示信进来并拆开
-          </button>
+          </KButton>
         </div>
       )}
 
@@ -175,14 +174,13 @@ function LettersSection({ onOpen, paper = false }: { onOpen: (l: Letter) => void
                     {paper && <span className="space-letter-excerpt">{l.body}</span>}
                   </span>
                 </button>
-                <button
+                <KButton variant="icon"
                   type="button"
                   aria-label="删掉这封信"
                   onClick={() => useApp.getState().deleteLetter(l.id)}
-                  className="shrink-0 px-2 text-[11px] text-subtle"
                 >
                   删
-                </button>
+                </KButton>
               </div>
             </li>
           ))}

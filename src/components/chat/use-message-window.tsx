@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 /**
  * 长对话的「首批只渲染最近 N 条」窗口（2026-11 微信式分批渲染）。
  *
@@ -83,13 +84,12 @@ export function useMessageWindow<T extends Msg>(
       if (start > 0) {
         out.push(
           <li key="__earlier" className="flex justify-center">
-            <button
+            <KButton
               type="button"
               onClick={loadEarlier}
-              className="rounded-full border border-line bg-chip px-3 py-1.5 text-xs text-muted"
             >
               载入更早的消息
-            </button>
+            </KButton>
           </li>,
         );
       }

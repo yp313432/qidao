@@ -31,7 +31,6 @@ type Screen = StoryPanelScreen | "create" | "ai" | "user" | "plot" | "world" | "
 type Draft = { story: Story; cast: StoryCastDraft };
 
 const fieldClass = "min-h-11 w-full rounded-xl border border-line bg-chip px-3 py-2 text-sm text-fg outline-none focus:border-accent";
-const smallAction = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-chip px-3 text-sm";
 const formClass = "space-y-4";
 
 function newDraft(): Draft {
@@ -210,17 +209,17 @@ export function StoryPanel({ initial, onClose }: {
         full && "h-[calc(100dvh-var(--safe-top,0px)-1rem)] sm:h-[88dvh]",
       )} onEscapeKeyDown={(event) => { event.preventDefault(); back(); }}>
         <div className="grid shrink-0 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-1 border-b border-line px-4 py-2">
-          {backVisible ? <button type="button" aria-label={screen === "detail" && initial === "detail" ? "返回剧情" : screen === "detail" || screen === "create" ? "返回剧本列表" : screen === "books" ? "返回世界书选择" : "返回剧本设置"}
-            className="grid size-11 place-items-center rounded-full hover:bg-chip" onClick={back}><ArrowLeft size={21} strokeWidth={1.6} /></button> : <span />}
+          {backVisible ? <KButton variant="icon" type="button" aria-label={screen === "detail" && initial === "detail" ? "返回剧情" : screen === "detail" || screen === "create" ? "返回剧本列表" : screen === "books" ? "返回世界书选择" : "返回剧本设置"}
+ onClick={back}><ArrowLeft size={21} strokeWidth={1.6} /></KButton> : <span />}
           <Dialog.Title className="truncate text-center font-serif text-xl font-semibold">{heading}</Dialog.Title>
-          <Dialog.Close aria-label="关闭剧本面板" className="grid size-11 place-items-center rounded-full hover:bg-chip"><X size={19} strokeWidth={1.6} /></Dialog.Close>
+          <Dialog.Close aria-label="关闭剧本面板" className="k-btn k-btn--icon"><X size={19} strokeWidth={1.6} /></Dialog.Close>
         </div>
         <Dialog.Description className="sr-only">剧本与角色资料</Dialog.Description>
         {screen === "summary" && story ? <SummaryList scope={{ storyId: story.id, windowId, windowTitle }} />
           : <div ref={scroller} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {screen === "list" && <>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" className={smallAction} onClick={() => {
+              <KButton type="button" onClick={() => {
                 if (active?.storyId) { useApp.getState().enterDailyChat(); onClose(); }
                 else if (stories[0]) {
                   const recent = conversations.find((chat) => chat.storyId && stories.some((item) => item.id === chat.storyId));
@@ -228,8 +227,8 @@ export function StoryPanel({ initial, onClose }: {
                   else { setStoryId(stories[0].id); setScreen("detail"); }
                 }
                 else { setDraft(newDraft()); setScreen("create"); }
-              }}>{active?.storyId ? "切换到日常" : "切换模式"}</button>
-              <button type="button" className={smallAction} onClick={() => { setDraft(newDraft()); setScreen("create"); }}><Plus size={16} />新建剧本</button>
+              }}>{active?.storyId ? "切换到日常" : "切换模式"}</KButton>
+              <KButton variant="primary" type="button" onClick={() => { setDraft(newDraft()); setScreen("create"); }}><Plus size={16} />新建剧本</KButton>
             </div>
             <div className="divide-y divide-line">
               {stories.map((entry) => {
@@ -247,9 +246,8 @@ export function StoryPanel({ initial, onClose }: {
                       </span>
                       {selected && <Check size={17} className="shrink-0 text-accent" aria-label="当前剧本" />}
                     </button>
-                    <button type="button" aria-label={`删除剧本 ${entry.title}`}
-                      className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-chip"
-                      onClick={() => setDeleting(entry.id)}><Trash2 size={17} /></button>
+                    <KButton variant="icon" type="button" aria-label={`删除剧本 ${entry.title}`}
+                      onClick={() => setDeleting(entry.id)}><Trash2 size={17} /></KButton>
                   </div>
                   {deleting === entry.id && <div className="space-y-2 pb-3" role="group" aria-label="确认删除剧本">
                     <p className="text-xs text-muted">删除《{entry.title}》的对话、记忆、文件及仅由它使用的角色卡和关联世界书。此操作无法撤销。</p>
@@ -271,7 +269,7 @@ export function StoryPanel({ initial, onClose }: {
               <section className="space-y-2 pb-3">
                 {cast.map((role) => <RoleRow key={role.id} side="ai" profile={role}
                   onAvatar={(avatar) => patchRole(role.id, { avatar })} onEdit={() => editStory("ai")} />)}
-                <button type="button" className="min-h-10 px-1 text-sm text-accent" onClick={() => editStory("ai")}><Plus size={15} className="mr-1 inline" />管理主角</button>
+                <KButton type="button" onClick={() => editStory("ai")}><Plus size={15} className="mr-1 inline" />管理主角</KButton>
                 <MessageStylePicker label="AI 气泡样式" value={story.messageStyles?.ai}
                   onChange={(value) => patchStory(story.id, { messageStyles: { ...story.messageStyles, ai: value } })} />
               </section>
@@ -351,8 +349,8 @@ export function StoryPanel({ initial, onClose }: {
           {screen === "files" && story && <StoryFileLibrary key={story.id} story={story} />}
         </div>}
         {screen === "detail" && story && <div className="shrink-0 px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <button type="button" className="min-h-12 w-full rounded-full bg-[color-mix(in_oklab,var(--k-accent)_80%,var(--k-fg))] text-sm font-semibold text-white"
-            onClick={() => { useApp.getState().enterStory(story.id, windowId); onClose(); }}>继续剧情</button>
+          <KButton variant="primary" className="w-full" type="button"
+            onClick={() => { useApp.getState().enterStory(story.id, windowId); onClose(); }}>继续剧情</KButton>
         </div>}
       </Dialog.Content>
     </Dialog.Portal>

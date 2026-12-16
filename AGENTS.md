@@ -10,6 +10,16 @@ theirs; the rules below name the file to open at each point it matters.
 
 ---
 
+## Yisle button standards
+
+Use the same three existing styles for every new or updated Yisle button, including story mode:
+
+- Actions: `KButton` uses the default, primary, or icon variant.
+- View tabs: use `k-tabs` and `k-tab k-tab--raised` with the selected state.
+- Value choices: use `KOpt` and `KOpts` with the active state. Keep native radio or checkbox semantics where required and use `k-opt` as the visual style.
+
+The three styles share the press offset, timing, and shadow in the UI kit. Use their theme variables and existing variants; keep page-specific overrides limited to position, size, or alignment. Keep switches, gesture controls, game pieces, and the tappable content of cards separate from ordinary buttons.
+
 ## Skills (in `.grok/skills/` — consult BEFORE building)
 
 Skills are auto-listed with trigger words; open the matching `SKILL.md` (plus

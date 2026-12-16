@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
@@ -61,14 +62,13 @@ export function UpstreamSettingsSheet({
       >
         <header className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2">
           <h2 className="text-sm font-semibold">{title}</h2>
-          <button
+          <KButton variant="icon"
             type="button"
             aria-label="关闭"
             onClick={onClose}
-            className="grid size-10 place-items-center"
           >
             <X className="size-4" />
-          </button>
+          </KButton>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
         {footer && <footer className="shrink-0 border-t border-line px-4 py-3">{footer}</footer>}

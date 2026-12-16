@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 "use client";
 
 import { useState } from "react";
@@ -93,7 +94,7 @@ export function SummaryLine({ conversationId }: { conversationId: string }) {
                 className="w-full resize-y rounded-xl border border-line bg-elevated px-3 py-2 text-[12px] leading-5 outline-none"
               />
               <div className="mt-2 flex gap-2">
-                <button
+                <KButton variant="primary"
                   type="button"
                   onClick={() => {
                     const text = draft.trim();
@@ -102,17 +103,15 @@ export function SummaryLine({ conversationId }: { conversationId: string }) {
                     }
                     setEditing(false);
                   }}
-                  className="rounded-full bg-ink px-3.5 py-2 text-[12px] font-medium text-ink-fg"
                 >
                   保存
-                </button>
-                <button
+                </KButton>
+                <KButton
                   type="button"
                   onClick={() => setEditing(false)}
-                  className="rounded-full bg-elevated px-3.5 py-2 text-[12px]"
                 >
                   取消
-                </button>
+                </KButton>
               </div>
             </>
           ) : (
@@ -126,19 +125,17 @@ export function SummaryLine({ conversationId }: { conversationId: string }) {
                 觉得写得不对就改，或者重摘一次。
               </p>
               <div className="mt-2 flex gap-2">
-                <button
+                <KButton
                   type="button"
                   onClick={startEdit}
-                  className="flex items-center gap-1 rounded-full bg-elevated px-3 py-2 text-[12px]"
                 >
                   <Pencil className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
                   改一下
-                </button>
-                <button
+                </KButton>
+                <KButton
                   type="button"
                   disabled={busy}
                   onClick={() => void regenerate()}
-                  className="flex items-center gap-1 rounded-full bg-elevated px-3 py-2 text-[12px] disabled:opacity-40"
                 >
                   <RefreshCw
                     className={cn("size-3.5", busy && "animate-spin")}
@@ -146,18 +143,17 @@ export function SummaryLine({ conversationId }: { conversationId: string }) {
                     aria-hidden="true"
                   />
                   {busy ? "重摘中…" : "重新总结"}
-                </button>
-                <button
+                </KButton>
+                <KButton className="text-warn"
                   type="button"
                   onClick={() => {
                     useApp.getState().clearSummary(conversationId);
                     setOpen(false);
                   }}
-                  className="flex items-center gap-1 rounded-full bg-elevated px-3 py-2 text-[12px] text-muted"
                 >
                   <Trash2 className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
                   删掉
-                </button>
+                </KButton>
               </div>
             </>
           )}

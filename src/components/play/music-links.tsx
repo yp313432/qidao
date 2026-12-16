@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useState } from "react";
 import { Link2, Trash2 } from "lucide-react";
 import { useApp } from "@/lib/store";
@@ -44,13 +45,12 @@ export function MusicLinks({ compact = false }: { compact?: boolean }) {
             placeholder="粘贴歌曲 / 歌单链接…"
             className="min-w-0 flex-1 rounded-2xl bg-chip px-3.5 py-2.5 text-[13px] outline-none placeholder:text-subtle"
           />
-          <button
+          <KButton variant="primary" className="shrink-0"
             type="button"
             onClick={add}
-            className="shrink-0 rounded-2xl bg-ink px-4 py-2.5 text-[13px] font-medium text-ink-fg"
           >
             加入
-          </button>
+          </KButton>
         </div>
 
         {msg && (
@@ -114,14 +114,13 @@ export function MusicLinks({ compact = false }: { compact?: boolean }) {
                   {e.sourceId}
                 </span>
               </span>
-              <button
+              <KButton variant="icon"
                 type="button"
                 aria-label="移除这条外链"
                 onClick={() => useApp.getState().removeMusicEmbed(e.id)}
-                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-chip text-muted"
               >
                 <Trash2 className="size-3.5" />
-              </button>
+              </KButton>
             </div>
             {!compact && (
               <div className="flex justify-center pb-3">

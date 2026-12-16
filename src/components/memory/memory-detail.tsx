@@ -1,3 +1,5 @@
+import { KOpt } from "@/components/ui-kit";
+import { KButton } from "@/components/ui-kit";
 import { useEffect, useState } from "react";
 import { Pin, X } from "lucide-react";
 import { ALL_KINDS, KIND_HINT, KIND_LABEL, retention } from "@/lib/memory";
@@ -95,14 +97,13 @@ export function MemoryDetail({
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
         <div className="mb-3 flex items-center justify-between">
           <p className="font-serif text-[15px]">这条记忆</p>
-          <button
+          <KButton variant="icon"
             type="button"
             aria-label="关闭"
             onClick={onClose}
-            className="flex size-9 items-center justify-center"
           >
             <X className="size-4.5" />
-          </button>
+          </KButton>
         </div>
 
         {/* 内容 */}
@@ -126,17 +127,13 @@ export function MemoryDetail({
         <p className="mt-3 mb-1.5 text-[12px] text-muted">类型</p>
         <div className="flex flex-wrap gap-1.5">
           {ALL_KINDS.map((k) => (
-            <button
+            <KOpt active={kind === k}
               key={k}
               type="button"
               onClick={() => setKind(k)}
-              className={cn(
-                "rounded-full px-2.5 py-1 text-[11px]",
-                kind === k ? "bg-fg text-bg" : "bg-chip text-muted",
-              )}
             >
               {KIND_LABEL[k]}
-            </button>
+            </KOpt>
           ))}
         </div>
         <p className="mt-1 text-[11px] text-subtle">{KIND_HINT[kind]}</p>

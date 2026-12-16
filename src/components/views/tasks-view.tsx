@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { isSystemWake } from "@/lib/wake-schedule";
 import { useState } from "react";
 import { AlarmClock, Plus, Trash2 } from "lucide-react";
@@ -66,14 +67,13 @@ export function TasksView() {
       <PageHeader
         title="定时任务"
         right={
-          <button
+          <KButton variant="icon"
             type="button"
             onClick={() => setAdding((v) => !v)}
             aria-label="加一个"
-            className="k-add-action"
           >
             <Plus className={cn("size-5 transition-transform", adding && "rotate-45")} strokeWidth={1.7} />
-          </button>
+          </KButton>
         }
       />
 
@@ -113,14 +113,13 @@ export function TasksView() {
                 placeholder="08:00"
                 className="h-10 w-24 rounded-2xl bg-chip px-3 text-center text-[13px] outline-none"
               />
-              <button
+              <KButton variant="primary" className="ml-auto shrink-0"
                 type="button"
                 onClick={add}
                 disabled={!prompt.trim()}
-                className="ml-auto h-10 shrink-0 rounded-2xl bg-ink px-4 text-[13px] font-medium text-ink-fg disabled:opacity-40"
               >
                 设好
-              </button>
+              </KButton>
             </div>
             {cloudReady && target && <label className="mt-3 flex items-center gap-2 text-[12px] text-muted">
               <input type="checkbox" checked={onCloud} onChange={(e) => setOnCloud(e.target.checked)} />
@@ -180,27 +179,25 @@ export function TasksView() {
                       {t.enabled ? "开着" : "已关"}
                     </button>
                     {!t.cloudConversationId && cloudReady && target && t.prompt.trim() && t.prompt.trim().length <= 1200 && (
-                      <button type="button" onClick={() => updateTask(t.id, { cloudConversationId: target.id })}
-                        className="rounded-full bg-chip px-2.5 py-1 text-[11px] text-muted">
+                      <KButton type="button" onClick={() => updateTask(t.id, { cloudConversationId: target.id })}
+>
                         改为云端发消息
-                      </button>
+                      </KButton>
                     )}
-                    <button
+                    <KButton
                       type="button"
                       onClick={() => setTimeEdit({ id: t.id, value: t.time ?? "08:00" })}
-                      className="rounded-full bg-chip px-2.5 py-1 text-[11px] text-muted"
                     >
                       改时间
-                    </button>
-                    <button
+                    </KButton>
+                    <KButton className="text-warn"
                       type="button"
                       onClick={() => removeTask(t.id)}
                       aria-label="删掉"
-                      className="flex items-center gap-1 rounded-full bg-chip px-2.5 py-1 text-[11px] text-muted"
                     >
                       <Trash2 className="size-3" />
                       删除
-                    </button>
+                    </KButton>
                   </div>
                 </div>
               </div>

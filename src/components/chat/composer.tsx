@@ -1,3 +1,4 @@
+import { KButton, KOpt } from "@/components/ui-kit";
 import { voiceHoldCancels, voiceHoldSends } from "@/lib/voice-hold";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -524,13 +525,12 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                 {resetAt <= Date.now() ? "窗口已过，下次发送重新计数" : resetLabel(resetAt)}
               </p>
             </div>
-            <button
+            <KButton className="shrink-0"
               type="button"
               onClick={() => navigate({ to: "/me" })}
-              className="shrink-0 rounded-full bg-elevated px-3.5 py-1.5 text-[13px] font-medium text-fg shadow-sm"
             >
               详情
-            </button>
+            </KButton>
           </div>
         )}
         {recMs !== null && (
@@ -601,14 +601,13 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                 <span className="text-[10px] text-subtle">
                   {attachmentStatus(a)}
                 </span>
-                <button
+                <KButton variant="icon"
                   type="button"
                   aria-label={`移除 ${a.name}`}
                   onClick={() => setPending((p) => p.filter((x) => x.id !== a.id))}
-                  className="text-muted"
                 >
                   <X className="size-3.5" />
-                </button>
+                </KButton>
               </span>
             ))}
           </div>
@@ -661,7 +660,8 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                       window.addEventListener("pointerup", cancel, { once: true });
                       window.addEventListener("pointercancel", cancel, { once: true });
                     }}
-                    className={cn("sticker-tab", stickerTab === g && "sticker-tab-on")}
+                    aria-pressed={stickerTab === g}
+                    className="k-tab k-tab--raised shrink-0 whitespace-nowrap"
                   >
                     {g}
                     <span className="ml-1 text-[9px] opacity-60">
@@ -682,17 +682,16 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
               >
                 ＋ 导入
               </FileButton>
-              <button
+              <KButton variant="icon"
                 type="button"
                 aria-label="收起表情"
                 onClick={() => {
                   setStickerOpen(false);
                   setStickerManage(false);
                 }}
-                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-chip text-muted"
               >
                 <X className="size-3.5" />
-              </button>
+              </KButton>
             </div>
 
             {/* 刚导入的这批归到哪组（用户 m07934 第 2 条）*/}
@@ -709,18 +708,17 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                     key={g}
                     type="button"
                     onClick={() => assignFresh(g)}
-                    className="sticker-group-item"
+                    className="k-btn"
                   >
                     {g}
                   </button>
                 ))}
-                <button
+                <KButton
                   type="button"
                   onClick={() => setStickerFresh([])}
-                  className="sticker-group-item sticker-skip"
                 >
                   就这样
-                </button>
+                </KButton>
               </div>
             )}
 
@@ -728,9 +726,8 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
             {stickerTabMenu && (
               <div className="sticker-tabmenu">
                 <span className="sticker-tabmenu-name">{stickerTabMenu}</span>
-                <button
+                <KButton
                   type="button"
-                  className="sticker-op"
                   onClick={() => {
                     setStickerRename(stickerTabMenu);
                     setStickerRenameText(stickerTabMenu);
@@ -738,10 +735,9 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                   }}
                 >
                   改名
-                </button>
-                <button
+                </KButton>
+                <KButton className="text-warn"
                   type="button"
-                  className="sticker-op sticker-op-del"
                   onClick={() => {
                     useApp.getState().removeStickerGroup(stickerTabMenu);
                     if (stickerTab === stickerTabMenu) setStickerTab("全部");
@@ -749,14 +745,13 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                   }}
                 >
                   删组
-                </button>
-                <button
+                </KButton>
+                <KButton
                   type="button"
-                  className="sticker-op"
                   onClick={() => setStickerTabMenu(null)}
                 >
                   取消
-                </button>
+                </KButton>
               </div>
             )}
 
@@ -769,9 +764,8 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                   className="sticker-rename-input"
                   placeholder="新组名"
                 />
-                <button
+                <KButton variant="primary"
                   type="button"
-                  className="sticker-op sticker-op-done"
                   onClick={() => {
                     const g = stickerRenameText.trim();
                     if (g && g !== stickerRename) {
@@ -783,17 +777,16 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                   }}
                 >
                   确定
-                </button>
-                <button
+                </KButton>
+                <KButton
                   type="button"
-                  className="sticker-op"
                   onClick={() => {
                     setStickerRename(null);
                     setStickerRenameText("");
                   }}
                 >
                   取消
-                </button>
+                </KButton>
               </div>
             )}
 
@@ -886,7 +879,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                     <button
                       key={g}
                       type="button"
-                      className="sticker-group-item"
+                      className="k-btn"
                       onClick={() => {
                         for (const id of stickerPick) useApp.getState().moveSticker(id, g);
                         setStickerPick([]);
@@ -918,9 +911,8 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                   className="min-w-0 flex-1 bg-transparent text-[12px] outline-none"
                   autoFocus
                 />
-                <button
+                <KButton variant="primary"
                   type="button"
-                  className="shrink-0 rounded-full bg-ink px-3 py-1 text-[11px] text-ink-fg"
                   onClick={() => {
                     const g = stickerNewGroupName.trim();
                     if (!g) return;
@@ -933,17 +925,16 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                   }}
                 >
                   确定
-                </button>
-                <button
+                </KButton>
+                <KButton
                   type="button"
-                  className="shrink-0 text-[11px] text-muted"
                   onClick={() => {
                     setStickerNewGroup(false);
                     setStickerNewGroupName("");
                   }}
                 >
                   取消
-                </button>
+                </KButton>
               </div>
             )}
 
@@ -952,9 +943,8 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                 <span className="shrink-0 text-[10.5px] text-subtle">
                   已选 {stickerPick.length} 张
                 </span>
-                <button
+                <KButton
                   type="button"
-                  className="sticker-op"
                   disabled={stickerPick.length === 0}
                   onClick={() => {
                     setStickerGroupMenu((v) => !v);
@@ -962,10 +952,9 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                   }}
                 >
                   移到分组
-                </button>
-                <button
+                </KButton>
+                <KButton
                   type="button"
-                  className="sticker-op"
                   disabled={stickerPick.length === 0}
                   onClick={() => {
                     setStickerNewGroup(true);
@@ -973,10 +962,9 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                   }}
                 >
                   新建分组
-                </button>
-                <button
+                </KButton>
+                <KButton className="text-warn"
                   type="button"
-                  className="sticker-op sticker-op-del"
                   disabled={stickerPick.length === 0}
                   onClick={() => {
                     for (const id of stickerPick) useApp.getState().removeSticker(id);
@@ -984,10 +972,9 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                   }}
                 >
                   删除
-                </button>
-                <button
+                </KButton>
+                <KButton variant="primary"
                   type="button"
-                  className="sticker-op sticker-op-done"
                   onClick={() => {
                     setStickerManage(false);
                     setStickerPick([]);
@@ -996,7 +983,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                   }}
                 >
                   完成
-                </button>
+                </KButton>
               </div>
             ) : (
               <p className="flex items-center justify-between px-1 pt-1 text-[10px] text-subtle">
@@ -1016,9 +1003,8 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
             <span className="truncate text-[11px] text-muted">
               正在修改这一条 · 发送就是「保存并重答」
             </span>
-            <button
+            <KButton
               type="button"
-              className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] text-muted"
               onClick={() => {
                 replaceText("");
                 saveDraft();
@@ -1026,7 +1012,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
               }}
             >
               取消
-            </button>
+            </KButton>
           </div>
         )}
 
@@ -1080,30 +1066,30 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
             stagedCount > 0 && "pe-14")}
         />
         {stagedCount > 0 && editingText == null && (
-          <button type="button" aria-label={`一起发送 ${stagedCount} 条`} title="一起发送"
+          <KButton variant="icon" type="button" aria-label={`一起发送 ${stagedCount} 条`} title="一起发送"
             disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={onSendBatch}
-            className="k-chat-ctl absolute end-1 top-0 flex size-10 items-center justify-center rounded-full text-accent disabled:opacity-50">
+            className="k-chat-ctl k-btn--primary absolute end-1 top-0 disabled:opacity-50">
             <Send className="size-4" aria-hidden="true" />
             <span aria-hidden="true" className="absolute -top-1 end-0 min-w-4 rounded-full bg-ink px-1 text-center text-[9px] leading-4 text-ink-fg">
               {stagedCount}
             </span>
-          </button>
+          </KButton>
         )}
         </div>
         {queuedCount > 0 && <p className="sr-only" role="status">{queuedCount} 批已提交，等当前回复结束后处理</p>}
         <div className="flex items-center gap-1.5 px-1 pb-1">
           <div className="relative">
-            <button
+            <KButton variant="icon"
               type="button"
               aria-label="添加"
               onClick={() => {
                 setPlusOpen((v) => !v);
                 setStickerOpen(false);
               }}
-              className="k-add-action k-add-action--composer"
+              className="k-composer-button"
             >
               <Plus className="size-5" strokeWidth={1.75} />
-            </button>
+            </KButton>
             {plusOpen && (
               <div
                 className={cn(
@@ -1198,14 +1184,13 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                           {selection.plan ? "ChatGPT 计划 · " : ""}{selection.models.length} 个可选
                         </p>
                       </div>
-                      <button
+                      <KButton variant="icon"
                         type="button"
                         aria-label="关闭"
                         onClick={() => setModelPickOpen(false)}
-                        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-chip text-muted"
                       >
                         <X className="size-4" />
-                      </button>
+                      </KButton>
                     </div>
 
                     <div className="px-4 pb-2">
@@ -1222,14 +1207,13 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                           className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-subtle"
                         />
                         {modelPickQuery.trim() && (
-                          <button
+                          <KButton variant="icon"
                             type="button"
                             aria-label="清空搜索"
                             onClick={() => setModelPickQuery("")}
-                            className="shrink-0 text-muted"
                           >
                             <X className="size-3.5" />
-                          </button>
+                          </KButton>
                         )}
                       </div>
                     </div>
@@ -1241,16 +1225,15 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                           <p className="text-[12px] leading-5 text-muted">
                             还没配模型 —— 要先告诉 Yisle 用哪家、用哪个模型。
                           </p>
-                          <button
+                          <KButton className="mt-2"
                             type="button"
                             onClick={() => {
                               setModelPickOpen(false);
                               void navigate({ to: "/me" });
                             }}
-                            className="mt-2 rounded-full bg-chip px-3 py-1.5 text-[12px] font-medium"
                           >
                             {selection.plan ? "去「我的 → ChatGPT 计划」设置" : "去「我的 → 自定义上游」配"}
-                          </button>
+                          </KButton>
                         </div>
                       ) : modelPickShown.length === 0 ? (
                         <p className="py-6 text-center text-[12px] text-subtle">
@@ -1260,7 +1243,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                         modelPickShown.map(({ id, label }) => {
                           const active = id === selection.model;
                           return (
-                            <button
+                            <KOpt active={active} className="w-full justify-between text-left"
                               key={id}
                               type="button"
                               onClick={() => {
@@ -1268,14 +1251,10 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                                 setModelPickOpen(false);
                                 setModelPickQuery("");
                               }}
-                              className={cn(
-                                "flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2.5 text-left transition-colors",
-                                active ? "data-pill" : "text-fg active:bg-chip",
-                              )}
                             >
                               <span className="truncate font-mono text-[12.5px]">{label}</span>
                               {active && <Check className="size-3.5 shrink-0" />}
-                            </button>
+                            </KOpt>
                           );
                         })
                       )}
@@ -1291,7 +1270,7 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
 
           </div>
           {/* 第四格左边这一格：表情（用户 m07473："一个表情包按键"） */}
-          <button
+          <KButton variant="icon"
             type="button"
             aria-label="表情"
             onClick={() => {
@@ -1299,10 +1278,10 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
               setPlusOpen(false);
             }}
             data-active={stickerOpen || undefined}
-            className="k-chat-ctl flex size-8 shrink-0 items-center justify-center rounded-full text-accent"
+            className="k-chat-ctl k-composer-button shrink-0"
           >
             <Smile className="size-5" strokeWidth={1.7} />
-          </button>
+          </KButton>
           <button
             type="button"
             aria-label={recMs !== null ? "松开发送语音" : "按住说话"}
@@ -1323,21 +1302,21 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
               <Mic className="size-5" strokeWidth={1.9} />
             )}
           </button>
-          <button
+          <KButton variant="icon"
             type="button"
             aria-label={showStop ? "停止回复" : manualBatch && editingText == null ? "攒这一句" : "发送"}
             title={showStop ? "停止回复" : manualBatch && editingText == null ? "攒这一句" : "发送"}
             onMouseDown={(e) => e.preventDefault()}
             disabled={!streaming && (disabled || readingFiles || !hasContent)}
             onClick={() => { if (showStop) onStop?.(); else submit(); }}
-            className="flex size-8 items-center justify-center rounded-full bg-ink text-ink-fg disabled:opacity-50"
+            className="k-btn--primary k-composer-button disabled:opacity-50"
           >
             {showStop ? (
-              <span className="size-3.5 rounded-sm bg-ink-fg" />
+              <span className="size-3.5 rounded-sm bg-current" />
             ) : (
               <ArrowUp className="size-5" strokeWidth={2.2} />
             )}
-          </button>
+          </KButton>
         </div>
       </div>
     </div>

@@ -1,3 +1,5 @@
+import { KOpt } from "@/components/ui-kit";
+import { KButton } from "@/components/ui-kit";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useReducer, useState } from "react";
 import {
@@ -93,14 +95,14 @@ function FioriPage() {
         })}
       </div>
 
-      <button type="button" className="fiori-bag" aria-label="背包" onClick={() => setBag("seeds")}>
+      <KButton variant="icon" className="fiori-bag" type="button" aria-label="背包" onClick={() => setBag("seeds")}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#8d6b2c" strokeWidth="1.3">
           <path d="M9 8.5c0-2.2 1.4-3.8 3-3.8s3 1.6 3 3.8c0 2.6-3 4.4-3 7.2" />
           <circle cx="12" cy="8" r=".9" fill="#8d6b2c" stroke="none" />
           <path d="M5.5 10.5c2 .4 3.4 1.6 4.2 3.4M18.5 10.5c-2 .4-3.4 1.6-4.2 3.4" />
         </svg>
         <span className="n">{stats.basket}</span>
-      </button>
+      </KButton>
 
       {open ? (
         <div className="fiori-layer" onClick={() => setCard(null)}>
@@ -133,9 +135,9 @@ function FioriPage() {
                 : ""}
             </p>
             <p className="fiori-tip">想让他剪一枝，在聊天里跟他说一声 —— 剪下来的会进背包</p>
-            <button type="button" className="fiori-close" onClick={() => setCard(null)}>
+            <KButton type="button" onClick={() => setCard(null)}>
               再看看
-            </button>
+            </KButton>
           </div>
         </div>
       ) : null}
@@ -148,12 +150,12 @@ function FioriPage() {
               背包<i>Borsa</i>
             </div>
             <div className="fiori-tabs">
-              <button type="button" className={bag === "seeds" ? "on" : ""} onClick={() => setBag("seeds")}>
+              <KOpt active={bag === "seeds"} type="button" onClick={() => setBag("seeds")}>
                 种子
-              </button>
-              <button type="button" className={bag === "flowers" ? "on" : ""} onClick={() => setBag("flowers")}>
+              </KOpt>
+              <KOpt active={bag === "flowers"} type="button" onClick={() => setBag("flowers")}>
                 采摘的花
-              </button>
+              </KOpt>
             </div>
 
             {bag === "seeds" ? (
@@ -194,9 +196,9 @@ function FioriPage() {
               </ul>
             )}
 
-            <button type="button" className="fiori-close" onClick={() => setBag(null)}>
+            <KButton type="button" onClick={() => setBag(null)}>
               收起来
-            </button>
+            </KButton>
           </div>
         </div>
       ) : null}

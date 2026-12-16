@@ -1,3 +1,5 @@
+import { KOpt } from "@/components/ui-kit";
+import { KButton } from "@/components/ui-kit";
 import { queueForegroundReaction } from "@/lib/awake";
 import { useMemo, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Feather } from "lucide-react";
@@ -81,15 +83,14 @@ export function DiaryWall() {
             想写随时写，一天可以写好几篇；至少给自己留一篇。
           </p>
         </div>
-        <button
+        <KButton className="shrink-0"
           type="button"
           onClick={() => setWriting((v) => !v)}
           aria-expanded={writing}
-          className={solid ? "k-btn shrink-0" : "k-press shrink-0 rounded-full bg-chip px-3.5 py-2 text-xs font-medium text-accent"}
         >
           {solid && (writing ? <ChevronUp aria-hidden="true" /> : <Feather aria-hidden="true" />)}
           {writing ? "收起" : "写一张"}
-        </button>
+        </KButton>
       </div>
 
       {/* 写一张：展开时才占地方 */}
@@ -111,18 +112,14 @@ export function DiaryWall() {
               )}
               <div className="flex flex-wrap gap-1.5" role="group" aria-label="心情">
                 {MOODS.map((m) => (
-                  <button
+                  <KOpt active={mood === m.id}
                     key={m.id}
                     type="button"
                     onClick={() => setMood(m.id)}
                     aria-pressed={mood === m.id}
-                    className={solid ? "pink-diary-mood" : cn(
-                      "rounded-full px-3 py-1.5 text-[12px] font-medium",
-                      mood === m.id ? "bg-ink text-ink-fg" : "bg-chip",
-                    )}
                   >
                     {m.label}
-                  </button>
+                  </KOpt>
                 ))}
               </div>
               <textarea
@@ -134,14 +131,13 @@ export function DiaryWall() {
                 className={solid ? "pink-diary-lines" : "mt-3 w-full resize-none bg-transparent text-[15px] leading-6 outline-none placeholder:text-subtle"}
               />
               <div className="flex justify-end">
-                <button
+                <KButton variant="primary"
                   type="button"
                   onClick={publish}
-                  className={solid ? "k-btn k-btn--primary" : "rounded-full bg-ink px-4 py-2 text-sm text-ink-fg"}
                 >
                   {solid && <Check aria-hidden="true" />}
                   贴上去
-                </button>
+                </KButton>
               </div>
             </div>
           </div>
@@ -187,16 +183,15 @@ export function DiaryWall() {
                   <div id={contentId} className="diary-timeline__body" inert={!open}>
                     <div>
                       <p>{entry.body}</p>
-                      <button
+                      <KButton className="diary-timeline__remove"
                         type="button"
-                        className="k-press diary-timeline__remove"
                         onClick={() => {
                           useApp.getState().deleteDiary(entry.id);
                           setOpenId(null);
                         }}
                       >
                         删除这张
-                      </button>
+                      </KButton>
                     </div>
                   </div>
                 </article>

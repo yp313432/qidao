@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useState } from "react";
 import { Check, ListChecks, Plus, Trash2 } from "lucide-react";
 import { SceneBackdrop } from "@/components/shell/background-layer";
@@ -50,14 +51,13 @@ export function ToolsTodo() {
               ? "k-input min-w-0 flex-1"
               : "min-w-0 flex-1 rounded-2xl bg-chip px-4 py-3 text-[14px] outline-none placeholder:text-subtle"}
           />
-          <button
+          <KButton variant="icon"
             type="button"
             aria-label="加一件"
             onClick={add}
-            className="k-add-action"
           >
             <Plus className="size-4" />
-          </button>
+          </KButton>
         </div>
 
         {(!solid || !todos.length) && (
@@ -87,20 +87,18 @@ export function ToolsTodo() {
 
         {done.length > 0 && (
           <div className="mt-3 flex gap-2">
-            <button
+            <KButton className="flex-1"
               type="button"
               onClick={() => setShowDone((v) => !v)}
-              className={solid ? "k-btn flex-1" : "flex-1 rounded-2xl bg-chip py-2.5 text-[12px] font-medium"}
             >
               {showDone ? `收起做完的 ${done.length} 件` : `看看做完的 ${done.length} 件`}
-            </button>
-            <button
+            </KButton>
+            <KButton
               type="button"
               onClick={() => useApp.getState().clearDoneTodos()}
-              className={solid ? "k-btn" : "rounded-2xl bg-chip px-4 py-2.5 text-[12px] text-muted"}
             >
               清掉
-            </button>
+            </KButton>
           </div>
         )}
 
@@ -166,14 +164,13 @@ function TodoRow({ todo: t, solid = false }: { todo: Todo; solid?: boolean }) {
             </span>
           </span>
         </button>
-        <button
+        <KButton variant="icon"
           type="button"
           aria-label={`删掉：${t.text}`}
           onClick={() => useApp.getState().deleteTodo(t.id)}
-          className="paper-todo-delete shrink-0 px-2 text-subtle"
         >
           <Trash2 className="size-3.5" />
-        </button>
+        </KButton>
       </div>
     </li>
   );

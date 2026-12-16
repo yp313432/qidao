@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useState } from "react";
 import { ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useApp } from "@/lib/store";
@@ -224,14 +225,13 @@ export function UpstreamSitePicker({
             ‹ {groups[group]}
           </button>
           {group === "custom" && (
-            <button
+            <KButton variant="icon"
               type="button"
-              className="k-add-action"
               aria-label="添加站点"
               onClick={() => setAdding(true)}
             >
               <Plus className="size-4" />
-            </button>
+            </KButton>
           )}
         </div>
       )}

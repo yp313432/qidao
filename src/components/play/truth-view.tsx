@@ -1,3 +1,5 @@
+import { KButton } from "@/components/ui-kit";
+import { KOpt } from "@/components/ui-kit";
 ﻿import { useEffect, useState } from "react";
 import { useApp } from "@/lib/store";
 import { useActivity } from "@/lib/use-activity";
@@ -41,33 +43,25 @@ export function TruthView() {
               ["dare", "大冒险"],
             ] as const
           ).map(([k, label]) => (
-            <button
+            <KOpt active={kind === k}
               key={label}
               type="button"
               onClick={() => setKind(k)}
-              className={cn(
-                "rounded-full px-3.5 py-2 text-[13px] font-medium",
-                kind === k ? "bg-ink text-ink-fg" : "bg-chip text-fg",
-              )}
             >
               {label}
-            </button>
+            </KOpt>
           ))}
         </div>
         <div className="mt-3 flex items-center gap-3 text-sm text-muted">
           烈度
           {[1, 2, 3].map((n) => (
-            <button
+            <KOpt active={level === n}
               key={n}
               type="button"
               onClick={() => setLevel(n as 1 | 2 | 3)}
-              className={cn(
-                "size-8 rounded-full text-[13px]",
-                level === n ? "k-control-on" : "bg-chip",
-              )}
             >
               {n}
-            </button>
+            </KOpt>
           ))}
         </div>
 
@@ -89,20 +83,18 @@ export function TruthView() {
         </button>
 
         <div className="mt-4 grid grid-cols-2 gap-2">
-          <button
+          <KButton
             type="button"
-            className="rounded-full bg-chip py-3 text-sm font-medium"
             onClick={() => draw("truth")}
           >
             真心话
-          </button>
-          <button
+          </KButton>
+          <KButton
             type="button"
-            className="rounded-full bg-chip py-3 text-sm font-medium"
             onClick={() => draw("dare")}
           >
             大冒险
-          </button>
+          </KButton>
         </div>
 
         {log.length > 0 && (

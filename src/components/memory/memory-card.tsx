@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { Check, Link2, Trash2, Archive, Pin } from "lucide-react";
 import { KIND_LABEL, retention } from "@/lib/memory";
 import type { Memory } from "@/lib/types";
@@ -101,7 +102,7 @@ export function MemoryCard({
   return (
     <article className={cn("relative k-card", memory.pinned && "k-card--pinned")}>
       {/* 钉住：一进来就能看见，不用点开详情 */}
-      <button
+      <KButton variant="icon" className="absolute right-2.5 top-2.5"
         type="button"
         onClick={(e) => {
           e.stopPropagation();
@@ -109,17 +110,13 @@ export function MemoryCard({
         }}
         aria-label={memory.pinned ? "取消钉住" : "钉住这条"}
         aria-pressed={!!memory.pinned}
-        className={cn(
-          "absolute right-2.5 top-2.5 flex size-8 items-center justify-center rounded-full",
-          memory.pinned ? "text-accent" : "text-subtle",
-        )}
       >
         <Pin
           className="size-3.5"
           strokeWidth={1.8}
           fill={memory.pinned ? "currentColor" : "none"}
         />
-      </button>
+      </KButton>
 
       <div className="flex items-start gap-2.5">
         <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", style.dot)} />
@@ -186,33 +183,30 @@ export function MemoryCard({
 
           <div className="mt-2.5 flex items-center gap-1.5">
             {confirmStale && memory.status === "active" && (
-              <button
+              <KButton
                 type="button"
                 onClick={onConfirm}
-                className="flex items-center gap-1 rounded-full bg-chip px-2.5 py-1 text-[11px] text-fg"
               >
                 <Check className="size-3" />
                 还成立
-              </button>
+              </KButton>
             )}
-            <button
+            <KButton
               type="button"
               onClick={onArchive}
               aria-label={memory.status === "active" ? "归档" : "取消归档"}
-              className="flex items-center gap-1 rounded-full bg-chip px-2.5 py-1 text-[11px] text-muted"
             >
               <Archive className="size-3" />
               {memory.status === "active" ? "归档" : "恢复"}
-            </button>
-            <button
+            </KButton>
+            <KButton className="text-warn"
               type="button"
               onClick={onDelete}
               aria-label="彻底删除"
-              className="flex items-center gap-1 rounded-full bg-chip px-2.5 py-1 text-[11px] text-muted"
             >
               <Trash2 className="size-3" />
               删除
-            </button>
+            </KButton>
           </div>
         </div>
       </div>

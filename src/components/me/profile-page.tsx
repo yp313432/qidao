@@ -50,8 +50,7 @@ export function ProfilePage() {
           <p className="k-hint">设了之后他会记得你们认识多久，偶尔提一句「第几天」。</p>
           {settings.togetherSince ? (
             <KButton
-              variant="dashed"
-              className="k-btn--block"
+                className="k-btn--block"
               onClick={() => patch({ togetherSince: "" })}
             >
               清掉这个日子

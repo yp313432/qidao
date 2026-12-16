@@ -1,3 +1,5 @@
+import { KOpt } from "@/components/ui-kit";
+import { KButton } from "@/components/ui-kit";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { cn } from "@/lib/utils";
@@ -58,14 +60,13 @@ export function EditorPage({
             最底下的按钮就跑到屏幕外，用户以为"根本没有保存按钮"
             （用户原话："新建 http 工具和 mcp 没有保存按钮，怎么用？"）。
           */
-          <button
+          <KButton variant="primary" className="mr-1 shrink-0"
             type="button"
             onClick={onSave}
             disabled={!canSave}
-            className="mr-1 shrink-0 rounded-full bg-ink px-4 py-1.5 text-[13px] font-medium text-ink-fg disabled:opacity-40"
           >
             保存
-          </button>
+          </KButton>
         }
       />
       {!canSave && saveHint && <p className="px-5 pb-1 text-[11px] text-subtle">{saveHint}</p>}
@@ -173,18 +174,14 @@ export function Segmented<T extends string>({
         style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
       >
         {options.map((o) => (
-          <button
+          <KOpt active={value === o.id}
             key={o.id}
             type="button"
             aria-pressed={value === o.id}
             onClick={() => onChange(o.id)}
-            className={cn(
-              "rounded-2xl border px-3 py-2.5 text-[13px] font-medium",
-              value === o.id ? "border-fg" : "border-line",
-            )}
           >
             {o.label}
-          </button>
+          </KOpt>
         ))}
       </div>
       {hint && <p className="mt-1 text-[11px] leading-4 text-muted">{hint}</p>}

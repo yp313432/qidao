@@ -152,47 +152,42 @@ export function ActionGate() {
 
         {critical ? (
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <button
+            <KButton variant="primary"
               type="button"
               onClick={() => void approve(false)}
-              className="rounded-full bg-warn px-4 py-3 text-sm font-medium text-ink-fg"
             >
               确认执行
-            </button>
-            <button
+            </KButton>
+            <KButton
               type="button"
               onClick={() => deny(false)}
-              className="rounded-full bg-chip px-4 py-3 text-sm font-medium"
             >
               取消
-            </button>
+            </KButton>
           </div>
         ) : (
           <div className="mt-4 grid grid-cols-2 gap-2">
             <KButton onClick={() => void approve(false)} className="font-medium">
               允许一次
             </KButton>
-            <button
+            <KButton
               type="button"
               onClick={() => void approve(true)}
-              className="rounded-full bg-chip px-4 py-3 text-sm font-medium"
             >
               以后都允许
-            </button>
-            <button
+            </KButton>
+            <KButton
               type="button"
               onClick={() => deny(false)}
-              className="rounded-full bg-chip px-4 py-3 text-sm"
             >
               拒绝
-            </button>
-            <button
+            </KButton>
+            <KButton
               type="button"
               onClick={() => deny(true)}
-              className="rounded-full bg-chip px-4 py-3 text-sm text-muted"
             >
               以后都拒绝
-            </button>
+            </KButton>
           </div>
         )}
       </div>

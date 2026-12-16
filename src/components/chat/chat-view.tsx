@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { continuesSendBatch } from "@/lib/manual-send-drafts";
 import { pushToast } from "@/lib/toast";
 import { GeneratedDocumentDownload } from "@/components/shared/chat-tool-delivery";
@@ -886,10 +887,9 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
         )}
 
         <div className={cn("flex shrink-0 items-center", solidPaper && "ml-auto")}>
-          <button
+          <KButton variant="icon"
             type="button"
             aria-label="搜索对话内容"
-            className="flex size-11 items-center justify-center"
             onClick={() => {
               setFindOpen((v) => !v);
               if (findOpen) {
@@ -899,23 +899,21 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
             }}
           >
             <Search className="size-5" strokeWidth={1.7} />
-          </button>
-          <button
+          </KButton>
+          <KButton variant="icon"
             type="button"
             aria-label={story ? "剧本文件库" : "语音模式"}
-            className="flex size-11 items-center justify-center"
             onClick={() => story ? setStoryPanel("files") : void navigate({ to: "/voice" })}
           >
             {story ? <FolderOpen className="size-5" strokeWidth={1.6} /> : <Mic className="size-6" strokeWidth={1.6} />}
-          </button>
-          <button
+          </KButton>
+          <KButton variant="icon"
             type="button"
             aria-label="切换剧本"
-            className="flex size-11 items-center justify-center"
             onClick={() => setStoryPanel("list")}
           >
             <BookOpen className={cn("size-6", story && "text-accent")} strokeWidth={1.6} />
-          </button>
+          </KButton>
         </div>
         {solidPaper && <span className="chat-waterline" aria-hidden="true"><i /><i /><i /></span>}
       </header>
@@ -946,25 +944,23 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
               </span>
             )}
           </div>
-          <button
+          <KButton variant="icon"
             type="button"
             aria-label="上一条"
             disabled={hits.length === 0}
             onClick={() => setHitIndex((i) => (i - 1 + hits.length) % Math.max(1, hits.length))}
-            className="flex size-9 items-center justify-center rounded-full bg-chip disabled:opacity-35"
           >
             <ChevronUp className="size-4" />
-          </button>
-          <button
+          </KButton>
+          <KButton variant="icon"
             type="button"
             aria-label="下一条"
             disabled={hits.length === 0}
             onClick={() => setHitIndex((i) => (i + 1) % Math.max(1, hits.length))}
-            className="flex size-9 items-center justify-center rounded-full bg-chip disabled:opacity-35"
           >
             <ChevronDown className="size-4" />
-          </button>
-          <button
+          </KButton>
+          <KButton variant="icon"
             type="button"
             aria-label="关闭搜索"
             onClick={() => {
@@ -972,10 +968,9 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
               setQuery("");
               setFlashId(null);
             }}
-            className="flex size-9 items-center justify-center rounded-full bg-chip"
           >
             <X className="size-4" />
-          </button>
+          </KButton>
         </div>
       )}
 
@@ -986,13 +981,12 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
           <span className="min-w-0 flex-1 text-[11px] leading-4 text-muted">
             临时对话 · 不写进本地记录，也不出现在对话列表
           </span>
-          <button
+          <KButton
             type="button"
             onClick={() => useApp.getState().exitIncognito()}
-            className="shrink-0 rounded-full bg-surface px-3.5 py-1.5 text-[12px] font-medium text-fg"
           >
             退出
-          </button>
+          </KButton>
         </div>
       )}
 
@@ -1531,9 +1525,8 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 {!msgMenu.error && settings.quoteEnabled !== false && (
-                                <button
+                                <KButton className="w-full justify-start"
                                   type="button"
-                                  className="block w-full rounded-2xl px-3 py-3 text-left text-[13px]"
                                   onClick={() => {
                                     setQuote({
                                       text: msgMenu.part.replace(/\s+/g, " ").trim().slice(0, 60),
@@ -1542,11 +1535,10 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                                   }}
                                 >
                                   引用这一句
-                                </button>
+                                </KButton>
                                 )}
-                                <button
+                                <KButton className="w-full justify-start"
                                   type="button"
-                                  className="block w-full rounded-2xl px-3 py-3 text-left text-[13px]"
                                   onClick={() => {
                                     const full = msgMenu.error ? msgMenu.part : mine ? splitQuote(m.content).body : cleanForRender(m.content);
                                     setCopyMessage({ part: msgMenu.part, full });
@@ -1554,23 +1546,21 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                                   }}
                                 >
                                   复制…
-                                </button>
+                                </KButton>
                                 {mine && !busy && (
-                                  <button
+                                  <KButton className="w-full justify-start"
                                     type="button"
-                                    className="block w-full rounded-2xl px-3 py-3 text-left text-[13px]"
                                     onClick={() => {
                                       setEditing({ id: m.id, text: splitQuote(m.content).body });
                                       setMsgMenu(null);
                                     }}
                                   >
                                     修改
-                                  </button>
+                                  </KButton>
                                 )}
                                 {!mine && !streaming && (
-                                  <button
+                                  <KButton className="w-full justify-start"
                                     type="button"
-                                    className="block w-full rounded-2xl px-3 py-3 text-left text-[13px]"
                                     disabled={Boolean(requestError) && busy}
                                     autoFocus={msgMenu.error}
                                     onClick={() => {
@@ -1579,7 +1569,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                                     }}
                                   >
                                     {requestError ? "重试" : "重新生成"}
-                                  </button>
+                                  </KButton>
                                 )}
                                 {/* 赞/踩/朗读/分享/收藏/重新生成 —— 从气泡下面搬进来的（用户第 2/5 条） */}
                                 {!mine && !streaming && !msgMenu.error && m.content && (
@@ -1639,7 +1629,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
           {/* 长对话翻上去之后，回到底部要有一键（用户："最上面的消息不好翻"）。
               贴在消息区底部 = 输入框上方，不会压住输入框。 */}
           {showJump && (
-            <button
+            <KButton className="absolute left-1/2 z-20 -translate-x-1/2"
               type="button"
               onClick={() => {
                 const el = scroller.current;
@@ -1658,11 +1648,10 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
               }}
               /* 贴在消息区底部、**悬浮对话框的上面**（不然会压在输入框上） */
               style={{ bottom: padBottom + 6 }}
-              className="absolute left-1/2 z-20 -translate-x-1/2 rounded-full border border-line px-3.5 py-2 text-[12px] shadow-sm backdrop-blur"
               data-contrast=""
             >
               ↓ 回到最新
-            </button>
+            </KButton>
           )}
         </div>
       )}
@@ -1686,9 +1675,8 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
               data-contrast=""
               onClick={(e) => e.stopPropagation()}
             >
-              <button
+              <KButton className="w-full justify-start"
                 type="button"
-                className="block w-full rounded-2xl px-3 py-3 text-left"
                 onClick={() => {
                   const c = conversations.find((x) => x.id === rowMenu);
                   if (c) setRenameFor({ id: c.id, text: c.title });
@@ -1696,27 +1684,25 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                 }}
               >
                 重命名
-              </button>
-              <button
+              </KButton>
+              <KButton className="w-full justify-start"
                 type="button"
-                className="block w-full rounded-2xl px-3 py-3 text-left"
                 onClick={() => {
                   useApp.getState().pinChat(rowMenu);
                   setRowMenu(null);
                 }}
               >
                 置顶 / 取消置顶
-              </button>
-              <button
+              </KButton>
+              <KButton className="w-full justify-start text-warn"
                 type="button"
-                className="block w-full rounded-2xl px-3 py-3 text-left"
                 onClick={() => {
                   useApp.getState().deleteChat(rowMenu);
                   setRowMenu(null);
                 }}
               >
                 删除
-              </button>
+              </KButton>
             </div>
           </div>,
           document.body,
@@ -1749,16 +1735,14 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                 className="h-10 w-full rounded-2xl border border-line bg-fg/10 px-3 text-[13px] outline-none"
               />
               <div className="mt-3 flex justify-end gap-2">
-                <button
+                <KButton
                   type="button"
-                  className="rounded-full px-4 py-1.5 text-[12px] text-muted"
                   onClick={() => setRenameFor(null)}
                 >
                   取消
-                </button>
-                <button
+                </KButton>
+                <KButton variant="primary"
                   type="button"
-                  className={liquid ? "k-btn k-btn--primary" : "rounded-full bg-fg px-4 py-1.5 text-[12px]"}
                   style={liquid ? undefined : { color: "var(--aster-on-fg, #f7f2ea)" }}
                   onClick={() => {
                     const name = renameFor.text.trim();
@@ -1767,7 +1751,7 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
                   }}
                 >
                   保存
-                </button>
+                </KButton>
               </div>
             </div>
           </div>,
@@ -1793,14 +1777,13 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
           {quote && (
             <div className="mx-2 mb-1 flex min-w-0 items-center justify-between gap-2 text-muted">
               <QuoteBar text={quote.text} />
-              <button
+              <KButton variant="icon"
                 type="button"
                 aria-label="取消引用"
-                className="shrink-0 px-1 text-[13px]"
                 onClick={() => setQuote(null)}
               >
                 ×
-              </button>
+              </KButton>
             </div>
           )}
           <Composer
@@ -1864,14 +1847,13 @@ export function ChatView({ noticeMessageId }: { noticeMessageId?: string } = {})
             onClick={() => setViewImg(null)}
           >
             <img src={viewImg} alt="看大图" className="max-h-full max-w-full object-contain" />
-            <button
+            <KButton className="absolute right-4 top-4"
               type="button"
               aria-label="关闭"
-              className="absolute right-4 top-4 rounded-full bg-white/15 px-3 py-1 text-[13px] text-white"
               onClick={() => setViewImg(null)}
             >
               ×
-            </button>
+            </KButton>
           </div>,
           document.body,
         )}
@@ -2058,7 +2040,6 @@ function VoiceBubble({
     pressTimer.current = null;
   };
 
-  const item = "flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-[13px]";
 
   return (
     <div className={cn("flex max-w-full flex-col gap-1", mine ? "items-end" : "items-start")}>
@@ -2173,9 +2154,8 @@ function VoiceBubble({
                 onPointerDown={(e) => e.stopPropagation()}
               >
                 {text && showText ? (
-                  <button
+                  <KButton className="w-full justify-start"
                     type="button"
-                    className={item}
                     onClick={() => {
                       void navigator.clipboard?.writeText(text).catch(() => undefined);
                       setMenu(null);
@@ -2183,11 +2163,10 @@ function VoiceBubble({
                     }}
                   >
                     复制文字
-                  </button>
+                  </KButton>
                 ) : (
-                  <button
+                  <KButton className="w-full justify-start"
                     type="button"
-                    className={item}
                     onClick={() => {
                       setMenu(null);
                       if (text) setShowText(true);
@@ -2195,11 +2174,10 @@ function VoiceBubble({
                     }}
                   >
                     转成文字
-                  </button>
+                  </KButton>
                 )}
-                <button
+                <KButton className="w-full justify-start"
                   type="button"
-                  className={item}
                   onClick={() => {
                     setMenu(null);
                     saveToPhone();
@@ -2207,18 +2185,17 @@ function VoiceBubble({
                 >
                   存到手机
                   <span className="text-[10px] text-subtle">.webm</span>
-                </button>
+                </KButton>
                 <div className="mx-3 my-1 h-px bg-line" />
-                <button
+                <KButton className="w-full justify-start text-warn"
                   type="button"
-                  className={cn(item, "text-warn")}
                   onClick={() => {
                     setMenu(null);
                     removeThis();
                   }}
                 >
                   删掉这条
-                </button>
+                </KButton>
                 {/* 指着被长按的那个气泡 */}
                 <span
                   aria-hidden

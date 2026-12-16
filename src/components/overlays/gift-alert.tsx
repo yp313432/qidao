@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 /**
  * 收花提醒 —— 跟 `LetterAlert` 一个待遇。
  *
@@ -82,9 +83,9 @@ export function GiftAlert() {
               <i>{flower?.it ?? ""}</i>
             </p>
             <p className="gift-note">「{gift.note}」</p>
-            <button type="button" className="gift-accept" onClick={close}>
+            <KButton variant="primary" type="button" onClick={close}>
               收下
-            </button>
+            </KButton>
           </>
         )}
       </div>

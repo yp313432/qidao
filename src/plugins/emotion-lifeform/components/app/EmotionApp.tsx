@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 "use client";
 
 /**
@@ -119,7 +120,7 @@ export function EmotionApp({ realScenes = [] }: { realScenes?: EmotionEvent[] })
                     type="button"
                     aria-pressed={active}
                     onClick={() => switchScreen(segment.id)}
-                    className="rounded-full px-3 py-[5px] text-[11.5px] transition-colors"
+                    className="k-tab k-tab--raised"
                     style={
                       active
                         ? {
@@ -141,15 +142,14 @@ export function EmotionApp({ realScenes = [] }: { realScenes?: EmotionEvent[] })
                 );
               })}
             </div>
-            <button
+            <KButton variant="icon"
               type="button"
               onClick={() => setSettingsOpen(true)}
               aria-label="情绪设置"
-              className="grid size-[30px] shrink-0 place-items-center rounded-full"
               style={{ background: "rgba(255,255,255,.07)", color: "#cbc2d1" }}
             >
               <Settings className="size-3.5" />
-            </button>
+            </KButton>
           </div>
         } />
       </div>

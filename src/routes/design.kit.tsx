@@ -126,8 +126,8 @@ function KitShowcase() {
           <KButton>普通</KButton>
           <KButton variant="primary">主要</KButton>
         </div>
-        <KButton variant="dashed" block>
-          虚线款 · 加一条
+        <KButton variant="icon" aria-label="添加示例">
+          <span aria-hidden="true">＋</span>
         </KButton>
         <KButton variant="primary" block>
           整行主要按钮
@@ -153,7 +153,7 @@ function KitShowcase() {
         <KEmpty
           title="这里还什么都没有"
           hint="加一条之后就会列在这里"
-          action={<KButton variant="dashed">加一条</KButton>}
+          action={<KButton>加一条</KButton>}
         />
       </KCard>
 
@@ -164,7 +164,7 @@ function KitShowcase() {
           <button
             key={t}
             type="button"
-            className="k-tab"
+            className="k-tab k-tab--raised"
             data-active={tab === t ? "true" : undefined}
             onClick={() => setTab(t)}
           >

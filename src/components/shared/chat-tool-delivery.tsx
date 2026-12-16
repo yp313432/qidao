@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useSyncExternalStore } from "react";
 import { Download } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
@@ -30,14 +31,14 @@ export function IncomingToolCall() {
       <Avatar role="ai" size={48} />
       <p>{name} 给你打来语音电话</p>
       <div className="flex gap-3">
-        <button type="button" className="k-chat-ctl rounded-full px-4 py-2" onClick={dismissInAppCall}>拒接</button>
-        <button type="button" className="rounded-full bg-ink px-4 py-2 text-ink-fg" onClick={() => {
+        <KButton type="button" onClick={dismissInAppCall}>拒接</KButton>
+        <KButton variant="primary" type="button" onClick={() => {
           dismissInAppCall();
           const state = useApp.getState();
           if (!state.conversations.some((chat) => chat.id === call.conversationId)) return;
           state.setActive(call.conversationId);
           void navigate({ to: "/voice" });
-        }}>接听</button>
+        }}>接听</KButton>
       </div>
     </section>
   </div>;

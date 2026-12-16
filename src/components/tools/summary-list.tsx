@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import {useDismissable} from "@/lib/dismiss-stack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
@@ -122,7 +123,7 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
           <h2 id="summary-reading-title">{selected.summary.title || "旧摘要"}</h2>
           <time>{dateFormat.format(selected.summary.updatedAt)}</time>
         </div>
-        <button type="button" aria-label="关闭摘要" onClick={close}><X size={22} /></button>
+        <KButton variant="icon" type="button" aria-label="关闭摘要" onClick={close}><X size={22} /></KButton>
       </header>
       <div data-summary-body tabIndex={0}>
         {selectedBlocks.length > 0 && (
@@ -160,17 +161,17 @@ export function SummaryList({ scope }: { scope?: { storyId: string; windowId?: s
             <input type="search" aria-label="搜索摘要" value={query}
               onChange={(event) => setQuery(event.target.value)} placeholder="搜索摘要" />
           </label>
-          <button type="button" disabled={busy || !active || active.incognito} onClick={() => void summarize()}>
+          <KButton variant="primary" type="button" disabled={busy || !active || active.incognito} onClick={() => void summarize()}>
             <Sparkles size={16} aria-hidden="true" />
             {busy ? "正在写摘要…" : "让 AI 写摘要"}
-          </button>
+          </KButton>
         </div>
         {notice && <p className="summary-library__note" role="status">{notice}</p>}
         <p className="summary-library__note">{autoCompact === false ? "自动摘要已关闭，可手动生成。"
           : `自动摘要 · 未摘要原文约 ${(summaryEarlyTokens ?? SUMMARY_EARLY_TOKENS).toLocaleString("zh-CN")} tokens 开始整理，接近输入预算时提前。`}</p>
         {!visible.length && <p className="summary-library__empty">{needle ? "没有匹配的摘要" : "还没有摘要"}</p>}
         {entries.length>0 && <div className="sl-order"><span>{visible.length} 篇</span>
-          <button type="button" onClick={()=>setOldest(!oldest)}>{oldest?"最早在前 ↑":"最新在前 ↓"}</button></div>}
+          <KButton type="button" onClick={()=>setOldest(!oldest)}>{oldest?"最早在前 ↑":"最新在前 ↓"}</KButton></div>}
         <TicketList daily={daily} entries={visible} onPick={id=>setSelection({source:hashId,id})}/>
       </div>}
       {scope && selected && reading}

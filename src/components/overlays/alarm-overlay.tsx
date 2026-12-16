@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useEffect } from "react";
 import { AlarmClock } from "lucide-react";
 import { resolveAiName } from "@/lib/branding";
@@ -40,18 +41,17 @@ export function AlarmOverlay() {
         <p className="mt-2 text-[12px] text-ink-fg/55">{aiName} 给你设的闹钟</p>
       </div>
       <div className="flex w-full max-w-xs flex-col gap-2.5">
-        <button
+        <KButton
           type="button"
           onClick={() => {
             stopRinging();
             snoozeReminder(ringing.id, 5);
             setRinging(null);
           }}
-          className="h-12 rounded-2xl bg-ink-fg/12 text-[15px] font-medium text-ink-fg"
         >
           再响 5 分钟
-        </button>
-        <button
+        </KButton>
+        <KButton variant="primary"
           type="button"
           onClick={() => {
             stopRinging();
@@ -59,10 +59,9 @@ export function AlarmOverlay() {
             if (oneOffDate) removeReminder(ringing.id);
             setRinging(null);
           }}
-          className="h-12 rounded-2xl bg-ink-fg text-[15px] font-medium text-ink"
         >
           关掉
-        </button>
+        </KButton>
       </div>
     </div>
   );

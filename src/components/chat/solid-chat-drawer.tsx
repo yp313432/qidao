@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, Ellipsis, Pin, Plus, RotateCcw, Settings, X } from "lucide-react";
@@ -199,14 +200,14 @@ function ConversationPage({
           <ChevronLeft size={24} strokeWidth={1.6} aria-hidden="true" />
         </button>
         <h2 key={replay} className="solid-chat-list-title" data-motion-replay={replay ? "" : undefined}>{story ? "章节" : "Chat"}</h2>
-        <button type="button" className="solid-chat-list-new" onClick={onNewChat}>
+        <KButton variant="primary" type="button" onClick={onNewChat}>
           <Plus size={17} aria-hidden="true" />{story ? "开启剧情" : "新对话"}
-        </button>
+        </KButton>
       </header>
       <div className="solid-chat-list-actions">
-        <button type="button" onClick={() => setReplay((n) => n + 1)}>
+        <KButton type="button" onClick={() => setReplay((n) => n + 1)}>
           <RotateCcw size={13} aria-hidden="true" />重播动效
-        </button>
+        </KButton>
       </div>
       <div className="solid-chat-list-scroll">
         <ul key={replay} className="solid-chat-list" data-motion-replay={replay ? "" : undefined}>

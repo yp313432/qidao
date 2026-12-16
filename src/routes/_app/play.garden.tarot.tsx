@@ -1,3 +1,5 @@
+import { KOpt } from "@/components/ui-kit";
+import { KButton } from "@/components/ui-kit";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -209,15 +211,10 @@ function TarotView() {
                   const sp = spreadOf(id);
                   const on = spreadDraft === id;
                   return (
-                    <button
+                    <KOpt active={on} className="justify-start text-left"
                       key={id}
                       type="button"
                       onClick={() => setSpreadDraft(id)}
-                      className={`rounded-lg border px-3 py-3 text-left transition ${
-                        on
-                          ? "border-[#c9a24a]/80 bg-[#3b2b1b]/80"
-                          : "border-[#c9a24a]/22 bg-[#2a1e14]/60 hover:border-[#c9a24a]/45"
-                      }`}
                     >
                       <span className="flex items-baseline justify-between">
                         <span className="text-[14px] tracking-[0.2em] text-[#f4e4c4]">{sp.zh}</span>
@@ -226,20 +223,19 @@ function TarotView() {
                       <span className="mt-1 block text-[10.5px] leading-4 text-[#d8c3a0]/75">
                         {sp.positions.join(" · ")}
                       </span>
-                    </button>
+                    </KOpt>
                   );
                 })}
               </div>
               <p className="mt-2 text-center text-[10.5px] leading-4 text-[#a08a63]/90">{spread.note}</p>
             </div>
 
-            <button
+            <KButton variant="primary" className="mt-6 w-full"
               type="button"
               onClick={() => startTarot({ question: questionDraft, spread: spreadDraft })}
-              className="mt-6 w-full rounded-lg border border-[#c9a24a]/70 bg-[#c9a24a]/18 py-3 text-[14px] tracking-[0.28em] text-[#f6e2b8] transition hover:bg-[#c9a24a]/28"
             >
               洗 牌 · 请 他 抽
-            </button>
+            </KButton>
             <p className="mt-2 text-center text-[10px] leading-4 text-[#a08a63]/75">
               78 张韦特塔罗，抽过不放回；正逆位由洗牌决定（约三成逆位）
             </p>
@@ -349,21 +345,20 @@ function TarotView() {
                     </p>
                   )}
                   {failed && (
-                    <button
+                    <KButton className="mt-3"
                       type="button"
                       onClick={() => {
                         readFor.current = -1;
                         void read(tarot);
                       }}
-                      className="mt-3 rounded-md border border-[#c9a24a]/40 px-3 py-1.5 text-[11.5px] text-[#f0d9ab]/90"
                     >
                       让他再讲一次
-                    </button>
+                    </KButton>
                   )}
                 </div>
 
                 <div className="mt-4 flex gap-2.5">
-                  <button
+                  <KButton className="flex-1"
                     type="button"
                     onClick={() => {
                       const q = tarot.question;
@@ -372,11 +367,10 @@ function TarotView() {
                       clearTarot();
                       window.setTimeout(() => startTarot({ question: q, spread: sp }), 30);
                     }}
-                    className="flex-1 rounded-lg border border-[#c9a24a]/45 bg-[#2a1e14]/70 py-2.5 text-[12.5px] tracking-[0.16em] text-[#f0d9ab]"
                   >
                     再抽一次
-                  </button>
-                  <button
+                  </KButton>
+                  <KButton className="flex-1"
                     type="button"
                     onClick={() => {
                       clearTarot();
@@ -384,10 +378,9 @@ function TarotView() {
                       setStreaming("");
                       setFailed("");
                     }}
-                    className="flex-1 rounded-lg border border-[#c9a24a]/25 py-2.5 text-[12.5px] tracking-[0.16em] text-[#d8c3a0]/85"
                   >
                     换个问题
-                  </button>
+                  </KButton>
                 </div>
               </section>
             )}

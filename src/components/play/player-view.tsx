@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -299,13 +300,12 @@ export function PlayerView() {
                     播放 / 暂停 / 切歌都在这一块里面
                   </p>
                 </div>
-                <button
+                <KButton className="shrink-0"
                   type="button"
                   onClick={() => useApp.getState().setCurrentEmbed(null)}
-                  className="shrink-0 rounded-full bg-chip px-3.5 py-2 text-[12px] font-medium text-fg"
                 >
                   停止
-                </button>
+                </KButton>
               </div>
 
               <div className="rounded-[1.4rem] bg-white p-2.5 shadow-[0_14px_36px_rgba(0,0,0,0.16)]">
@@ -426,46 +426,42 @@ export function PlayerView() {
 
             {/* 控制 */}
             <div className="mt-4 flex items-center justify-center gap-3">
-              <button
+              <KButton variant="icon"
                 type="button"
                 aria-label="上一步"
                 onClick={() => seek(Math.max(0, time - 15))}
-                className="flex size-11 items-center justify-center rounded-full bg-chip"
               >
                 <SkipBack className="size-5" />
-              </button>
-              <button
+              </KButton>
+              <KButton variant="icon" className="k-btn--primary"
                 type="button"
                 aria-label={playing ? "暂停" : "播放"}
                 onClick={() => toggle()}
-                className="flex size-16 items-center justify-center rounded-full bg-ink text-ink-fg"
               >
                 {playing ? (
                   <Pause className="size-6 fill-current" />
                 ) : (
                   <Play className="size-6 fill-current" />
                 )}
-              </button>
-              <button
+              </KButton>
+              <KButton variant="icon"
                 type="button"
                 aria-label="下一步"
                 onClick={() => step(1)}
-                className="flex size-11 items-center justify-center rounded-full bg-chip"
               >
                 <SkipForward className="size-5" />
-              </button>
+              </KButton>
             </div>
 
             <div className="mt-3 flex items-center justify-center gap-4 text-[11px] text-muted">
-              <button
+              <KButton
                 type="button"
                 aria-label={loop ? "关闭循环" : "循环播放"}
                 onClick={() => usePlayer.getState().setLoop(!loop)}
-                className={cn("flex items-center gap-1", loop && "text-accent")}
               >
                 <Repeat className="size-3.5" />
                 {loop ? "循环中" : "循环"}
-              </button>
+              </KButton>
               <div className="flex min-w-0 items-center gap-1.5">
                 <Volume2 className="size-3.5" />
                 <LockedRange
@@ -512,15 +508,14 @@ export function PlayerView() {
                 <span className="mt-2 block text-[10px] text-subtle">点一下看完整歌词</span>
               </button>
 
-              <button
+              <KButton className="mt-3"
                 type="button"
                 aria-label="自动找歌词"
                 disabled={finding}
                 onClick={() => void findLyrics(true)}
-                className="mt-3 rounded-full bg-chip px-4 py-2 text-[12px] font-medium disabled:opacity-50"
               >
                 {finding ? "正在找…" : "自动找歌词"}
-              </button>
+              </KButton>
               {findMsg && (
                 <p className="mt-2 text-[11px] leading-4 text-subtle">{findMsg}</p>
               )}
@@ -535,25 +530,23 @@ export function PlayerView() {
       {fullLyrics && hasLocal && (
         <div className="fixed inset-0 z-40 flex flex-col bg-bg">
           <header className="flex items-center gap-1 px-2 inset-top-60 pb-1">
-            <button
+            <KButton variant="icon"
               type="button"
               aria-label="收起歌词"
               onClick={() => setFullLyrics(false)}
-              className="flex size-11 items-center justify-center"
             >
               <ChevronLeft className="size-6 rotate-[-90deg]" strokeWidth={1.6} />
-            </button>
+            </KButton>
             <h2 className="flex-1 truncate font-serif text-lg font-medium">{current!.name}</h2>
-            <button
+            <KButton
               type="button"
               onClick={() => {
                 setDraft(current!.lyrics);
                 setEditorOpen(true);
               }}
-              className="px-3 text-[12px] text-accent"
             >
               编辑
-            </button>
+            </KButton>
           </header>
 
           <div ref={lyricBox} className="min-h-0 flex-1 overflow-y-auto px-6 py-8 pb-above-nav">
@@ -577,16 +570,15 @@ export function PlayerView() {
                 {plain}
               </pre>
             ) : (
-              <button
+              <KButton className="w-full"
                 type="button"
                 onClick={() => {
                   setDraft("");
                   setEditorOpen(true);
                 }}
-                className="w-full rounded-2xl border border-dashed border-line py-6 text-[13px] text-muted"
               >
                 还没有歌词 · 点这里粘贴或上传 .lrc
-              </button>
+              </KButton>
             )}
           </div>
         </div>
@@ -615,13 +607,12 @@ export function PlayerView() {
               className="mt-3 w-full resize-none rounded-2xl border border-line bg-surface px-4 py-3 font-mono text-[13px] leading-6 outline-none placeholder:text-subtle"
             />
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button
+              <KButton variant="primary"
                 type="button"
                 onClick={() => void commitLyrics()}
-                className="rounded-full bg-ink px-4 py-2.5 text-[13px] font-medium text-ink-fg"
               >
                 保存
-              </button>
+              </KButton>
               <FileButton
                 ariaLabel="上传歌词文件"
                 accept=".lrc,text/plain"
@@ -630,21 +621,19 @@ export function PlayerView() {
               >
                 上传 .lrc
               </FileButton>
-              <button
+              <KButton
                 type="button"
                 onClick={() => void pullEmbedded()}
-                className="rounded-full bg-chip px-4 py-2.5 text-[13px]"
               >
                 从文件里读
-              </button>
-              <button
+              </KButton>
+              <KButton
                 type="button"
                 disabled={finding}
                 onClick={() => void findLyrics(true)}
-                className="rounded-full bg-chip px-4 py-2.5 text-[13px] disabled:opacity-50"
               >
                 {finding ? "正在找…" : "自动找歌词"}
-              </button>
+              </KButton>
             </div>
             {findMsg && <p className="mt-2 text-[11px] leading-4 text-subtle">{findMsg}</p>}
           </div>

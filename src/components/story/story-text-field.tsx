@@ -30,10 +30,10 @@ export function StoryTextField({ label, value, onChange, maxLength, rows = 5, pl
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={id} className="text-xs font-medium text-muted">{label}</label>
         <Dialog.Trigger asChild>
-          <button type="button" aria-label={`全屏编辑${title}`}
-            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-accent hover:bg-chip focus-visible:outline-2">
+          <KButton className="shrink-0" type="button" aria-label={`全屏编辑${title}`}
+>
             <Maximize2 size={14} aria-hidden="true" />全屏编辑
-          </button>
+          </KButton>
         </Dialog.Trigger>
       </div>
       <textarea id={id} className={cn(textBox, "block resize-y sm:text-sm")} value={value} rows={rows}

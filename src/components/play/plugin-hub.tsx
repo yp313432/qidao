@@ -45,7 +45,7 @@ export function PluginHub() {
       <PageHeader
         title="插件"
         description="网页应用与内置扩展"
-        right={<Link to="/play/plugins/edit" search={{}} className="k-add-action" aria-label="添加插件">
+        right={<Link to="/play/plugins/edit" search={{}} className="k-btn k-btn--icon shrink-0" aria-label="添加插件">
           <Plus strokeWidth={1.7} aria-hidden="true" />
         </Link>}
       />

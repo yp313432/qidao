@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Disc3, Headphones, Link2, Plus, Trash2 } from "lucide-react";
@@ -94,7 +95,7 @@ export function MusicListView() {
       <PlayHeader
         title="音乐"
         extra={
-          <Link to="/play/add" aria-label="添加音乐" className="k-add-action">
+          <Link to="/play/add" aria-label="添加音乐" className="k-btn k-btn--icon shrink-0">
             <Plus className="size-6" strokeWidth={2} />
           </Link>
         }
@@ -146,37 +147,34 @@ export function MusicListView() {
                           </span>
                         </span>
                       </button>
-                      <button
+                      <KButton variant="icon"
                         type="button"
                         aria-label={`删除 ${t.name}`}
                         onClick={() => setConfirmId(confirmId === t.id ? null : t.id)}
-                        className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted"
                       >
                         <Trash2 className="size-4" />
-                      </button>
+                      </KButton>
                     </div>
                     {confirmId === t.id && (
                       <div className="mt-1.5 flex items-center gap-2 rounded-2xl bg-warn/10 px-3 py-2">
                         <span className="min-w-0 flex-1 text-[11px] leading-4 text-warn">
                           删掉这首？文件会从这台设备移走，恢复不了。
                         </span>
-                        <button
+                        <KButton className="text-warn"
                           type="button"
                           onClick={() => {
                             void usePlayer.getState().remove(t.id);
                             setConfirmId(null);
                           }}
-                          className="shrink-0 rounded-full bg-warn px-3 py-1.5 text-[11px] font-medium text-white"
                         >
                           删除
-                        </button>
-                        <button
+                        </KButton>
+                        <KButton
                           type="button"
                           onClick={() => setConfirmId(null)}
-                          className="shrink-0 rounded-full bg-chip px-3 py-1.5 text-[11px]"
                         >
                           取消
-                        </button>
+                        </KButton>
                       </div>
                     )}
                   </li>
@@ -220,14 +218,13 @@ export function MusicListView() {
                         </span>
                         {active && <span className="shrink-0 text-[11px] text-accent">播放中</span>}
                       </button>
-                      <button
+                      <KButton variant="icon"
                         type="button"
                         aria-label={`移除 ${e.serviceLabel} 外链`}
                         onClick={() => useApp.getState().removeMusicEmbed(e.id)}
-                        className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted"
                       >
                         <Trash2 className="size-4" />
-                      </button>
+                      </KButton>
                     </div>
                   </li>
                 );

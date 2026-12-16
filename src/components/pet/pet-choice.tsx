@@ -1,3 +1,4 @@
+import { KButton } from '@/components/ui-kit';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useState } from 'react';
 import { useApp } from '@/lib/store';
@@ -12,16 +13,16 @@ export function PetChoice({ label, value, options, onChange }: {
   const liquid = materialOf(settings) === 'liquid';
   const backdrop = useBackdropDismiss(() => setOpen(false));
   return <Dialog.Root open={open} onOpenChange={setOpen}>
-    <Dialog.Trigger asChild><button type="button" className="pet-choice-trigger" aria-label={label}>
+    <Dialog.Trigger asChild><KButton className="max-w-[70%]" aria-label={label}>
       {options.find(o => o[0] === value)?.[1]} <span aria-hidden="true">⌄</span>
-    </button></Dialog.Trigger>
+    </KButton></Dialog.Trigger>
     <Dialog.Portal>
       <Dialog.Overlay className={`pet-choice-backdrop ${liquid ? 'lq-dialog-scrim' : 'bg-fg/25'}`} {...backdrop} />
       <Dialog.Content className={`pet-choice-sheet ${liquid ? 'lq-dialog lq-dialog--sheet' : isSolid(settings) ? 'paper-sheet' : ''}`}
         onPointerDownOutside={e => e.preventDefault()} aria-describedby={undefined}>
-        <div className="pet-choice-head"><Dialog.Title>{label}</Dialog.Title><Dialog.Close asChild><button type="button" aria-label={`关闭${label}`}>×</button></Dialog.Close></div>
+        <div className="pet-choice-head"><Dialog.Title>{label}</Dialog.Title><Dialog.Close asChild><KButton variant="icon" aria-label={`关闭${label}`}>×</KButton></Dialog.Close></div>
         <div role="listbox" aria-label={label} className="pet-choice-options">
-          {options.map(([id, title]) => <button type="button" key={id} role="option" aria-selected={value === id}
+          {options.map(([id, title]) => <button type="button" key={id} role="option" aria-selected={value === id} className="k-opt" data-active={value === id}
             onKeyDown={e => {
               if (!['ArrowDown','ArrowUp','Home','End'].includes(e.key)) return;
               e.preventDefault();

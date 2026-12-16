@@ -143,9 +143,8 @@ export function WorldbookView() {
         right={
           <span className="mr-1 flex items-center gap-2">
             <span className="k-stat">开着 {onCount}</span>
-            <button
+            <KButton variant="icon"
               type="button"
-              className="k-add-action"
               aria-label={adding ? "收起" : "加一条"}
               onClick={() => setAdding((v) => !v)}
             >
@@ -153,7 +152,7 @@ export function WorldbookView() {
                 className={cn("transition-transform", adding && "rotate-45")}
                 strokeWidth={1.7}
               />
-            </button>
+            </KButton>
           </span>
         }
       />
@@ -162,7 +161,6 @@ export function WorldbookView() {
         <KFold title="日常人设与关系" meta="普通聊天 · 每轮注入">
           {daily.map((section) => <pre key={section.id} className="k-long">{section.text}</pre>)}
           <KButton
-            variant="dashed"
             block
             onClick={() => {
               // 把"检验他有没有真读"的问句塞进输入框（不自动发，你自己按发送）

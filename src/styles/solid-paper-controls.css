@@ -75,18 +75,6 @@
   outline-offset: 1px;
 }
 
-.solid-paper-controls .k-add-action {
-  border-radius: var(--k-ctl-radius);
-  background: var(--k-ctl-on-bg);
-  color: var(--k-ctl-on-fg);
-}
-
-.solid-paper-controls .music-paper .k-add-action,
-.solid-paper-controls .plugin-paper .k-add-action {
-  background: transparent;
-  color: var(--k-pink-accent);
-}
-
 .solid-paper-controls .k-row__title {
   font-weight: 600;
   overflow-wrap: anywhere;

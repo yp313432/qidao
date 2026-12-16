@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -366,25 +367,23 @@ export function PluginFrame({
               用户的浏览器里有他的登录态，跳出去往往反而能用。
             */}
             <div className="flex shrink-0 flex-col gap-1.5">
-              <button
+              <KButton
                 type="button"
                 onClick={() => {
                   setOpened(true);
                   void openPluginWeb(url).catch((error: unknown) => pushToast((error as Error).message));
                 }}
-                className="flex items-center gap-1 rounded-full bg-white/20 px-3 py-1.5 text-[11px] whitespace-nowrap text-white"
               >
                 <ExternalLink className="size-3" strokeWidth={2} aria-hidden="true" />
                 浏览器打开
-              </button>
-              <button
+              </KButton>
+              <KButton
                 type="button"
                 aria-label="知道了"
                 onClick={() => setDismissed(true)}
-                className="rounded-full px-3 py-1.5 text-[11px] text-white/70"
               >
                 知道了
-              </button>
+              </KButton>
             </div>
           </div>
         </div>

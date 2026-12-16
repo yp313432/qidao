@@ -28,21 +28,18 @@
 .pet-preview .pet-example { position: absolute; left: 11px; top: 4%; width: max-content; max-width: 48%; padding: var(--k-s-2) var(--k-s-3); font-size: var(--k-t-2); border-radius: var(--k-s-4); border: 1px solid var(--aster-line); background: var(--aster-surface); }
 .pet-preview .pet-example:nth-child(2) { left: auto; right: 9%; top: auto; bottom: 12%; }
 .pet-preview .pet-example:nth-child(3) { top: auto; bottom: 6%; }
-.pet-preview-size { position: absolute; z-index: 21; inset: 0 0 auto auto; display: grid; place-items: center; width: var(--k-tap); height: var(--k-tap); border: 0; background: transparent; color: var(--aster-fg); }
+.pet-preview-size { position: absolute; z-index: 21; inset: 0 0 auto auto; }
 .pet-controls { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 2px 2px max(var(--k-s-6), var(--k-safe-b)); }
 .pet-tabs { display: flex; flex-shrink: 0; gap: var(--k-s-2); }
 .pet-action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--k-s-3); }
 .pet-settings { display: flex; flex-direction: column; gap: var(--k-s-3); }
 .pet-setting-row { display: flex; align-items: center; justify-content: space-between; gap: var(--k-s-4); min-height: var(--k-tap); font-size: var(--k-t-3); border-bottom: 1px solid var(--aster-line); }
-.pet-choice-trigger { min-height: var(--k-tap); max-width: 70%; padding: var(--k-s-2) var(--k-s-3); display: inline-flex; align-items: center; gap: var(--k-s-3); border: 1px solid var(--aster-line); border-radius: var(--k-s-3); color: inherit; background: transparent; font: inherit; }
 .pet-choice-backdrop { position: fixed; inset: 0; z-index: 90; }
 .pet-choice-sheet { position: fixed; z-index: 91; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 560px); max-height: 70dvh; overflow-y: auto; padding: var(--k-s-5) var(--k-s-5) calc(var(--k-s-5) + env(safe-area-inset-bottom)); border: 1px solid var(--aster-line); border-radius: var(--k-s-5) var(--k-s-5) 0 0; background: var(--aster-bg); color: var(--aster-fg); box-shadow: var(--k-card-shadow); }
 .pet-choice-head { display: flex; align-items: center; justify-content: space-between; gap: var(--k-s-4); margin-bottom: var(--k-s-4); }
 .pet-choice-head h2 { margin: 0; font-size: var(--k-t-4); font-weight: 500; }
-.pet-choice-head button { min-width: var(--k-tap); min-height: var(--k-tap); border: 0; background: transparent; color: inherit; font-size: var(--k-t-5); }
 .pet-choice-options { display: flex; flex-direction: column; gap: var(--k-s-3); }
-.pet-choice-options button { display: flex; justify-content: space-between; gap: var(--k-s-4); align-items: center; min-height: var(--k-tap); padding: var(--k-s-4); border: 1px solid var(--aster-line); border-radius: var(--k-s-4); background: transparent; color: inherit; font-size: var(--k-t-3); text-align: left; }
-.pet-choice-options [aria-selected="true"] { border-color: var(--aster-accent); }
+.pet-choice-options .k-opt { justify-content: space-between; text-align: left; }
 .pet-intensity { display: flex; gap: var(--k-s-3); align-items: center; margin: var(--k-s-4) 0 var(--k-s-5); font-size: var(--k-t-3); }
 .pet-intensity input { min-width: 0; flex: 1; accent-color: var(--aster-accent); }
 .pet-intensity output { min-width: 3ch; text-align: right; }

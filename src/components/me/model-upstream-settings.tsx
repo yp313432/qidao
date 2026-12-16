@@ -1,3 +1,5 @@
+import { KButton } from "@/components/ui-kit";
+import { KOpt } from "@/components/ui-kit";
 import { UpstreamSitePicker } from "./upstream-site-picker";
 import { UpstreamKeySwitch } from "./upstream-key-switch";
 import { UpstreamSettingsSheet } from "./upstream-settings-sheet";
@@ -269,12 +271,11 @@ export function ModelUpstreamSettings() {
             },
           ].map(({ id, title, active, subtitle, select, configure }) => (
             <div key={id} className="flex items-stretch border-b border-line/60 last:border-0">
-              <button
+              <KOpt active={active} className="min-w-0 flex-1 justify-start"
                 type="button"
                 aria-pressed={active}
                 onClick={select}
                 disabled={id === "gpt" && switchingPlan}
-                className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3.5 text-left"
               >
                 <span
                   className={cn(
@@ -288,15 +289,14 @@ export function ModelUpstreamSettings() {
                   <span className="block text-[13px] font-medium">{title}</span>
                   <span className="mt-0.5 block truncate text-[11px] text-muted">{subtitle}</span>
                 </span>
-              </button>
-              <button
+              </KOpt>
+              <KButton variant="icon"
                 type="button"
                 aria-label={`配置${title}`}
                 onClick={configure}
-                className="grid w-12 shrink-0 place-items-center text-muted"
               >
                 <ChevronRight className="size-4" />
-              </button>
+              </KButton>
             </div>
           ))}
         </div>
@@ -440,7 +440,7 @@ export function ModelUpstreamSettings() {
                   className="h-11 min-w-0 flex-1 rounded-[var(--k-card-radius)] border border-line/70 bg-transparent px-3 text-[13px] outline-none"
                 />
                 {/* 次级操作：不是"主按钮"，所以用 chip 底 + 边线，别跟三档抢视觉 */}
-                <button
+                <KButton
                   type="button"
                   disabled={
                     !normalizeUpstreamAddress(draft.customBaseUrl) ||
@@ -448,11 +448,9 @@ export function ModelUpstreamSettings() {
                     editingBusy
                   }
                   onClick={probeModels}
-                  data-opt=""
-                  className="h-11 shrink-0 rounded-[var(--k-card-radius)] border border-line/70 px-3.5 text-[12px] font-medium disabled:opacity-40"
                 >
                   {probing ? "问上游…" : "拉取可用模型"}
-                </button>
+                </KButton>
               </div>
               {modelMsg && <p className="mt-1.5 text-[11px] leading-4 text-warn">{modelMsg}</p>}
               {models.length > 0 && (

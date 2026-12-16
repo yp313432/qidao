@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 "use client";
 
 import { useEffect } from "react";
@@ -159,9 +160,9 @@ export function ChatDrawer({
           <p className="font-serif text-lg lq-group-head lq-group-head--inline">
             {story ? "章节" : "对话"}
           </p>
-          <button type="button" aria-label="关闭" onClick={onClose} className="size-10">
+          <KButton variant="icon" type="button" aria-label="关闭" onClick={onClose}>
             <X className="size-5" />
-          </button>
+          </KButton>
         </div>
 
         <ul className="relative z-10 min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pt-1 lq-conv-list">
@@ -210,14 +211,13 @@ export function ChatDrawer({
                   {/*
                     **改名**（用户："对话列表可以重命名"）—— `chat.rename` 动作早就有、
                   {/* 第 3 条：三个内联按钮 → 一个 ⋯（点开才有 重命名/置顶/删除） */}
-                  <button
+                  <KButton variant="icon"
                     type="button"
                     aria-label="更多"
-                    className="size-9 shrink-0 text-[15px] leading-none text-muted"
                     onClick={() => setRowMenu(rowMenu === c.id ? null : c.id)}
                   >
                     ⋯
-                  </button>
+                  </KButton>
                 </div>
               </li>
             ))}
@@ -259,14 +259,13 @@ export function ChatDrawer({
             <Avatar role="user" size={42} />
             <span className="min-w-0 truncate text-left text-sm">{settings.displayName}</span>
           </button>
-          <button
+          <KButton variant="primary"
             type="button"
             aria-label={story ? "开启剧情" : "新建对话"}
-            className="k-add-action"
             onClick={onNewChat}
           >
             <Plus className="size-5" />
-          </button>
+          </KButton>
         </div>
       </aside>
     </div>,

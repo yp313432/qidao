@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { ThemedChoice } from "@/components/shared/themed-choice";
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
@@ -32,16 +33,16 @@ export function StoryWorldEditor({ entries, onChange }: { entries: WorldEntry[];
         {entry.position === "tail" && <input aria-label="触发关键词" placeholder="关键词，用逗号分开" className={input}
           defaultValue={entry.keywords?.join("，")} maxLength={300}
           onBlur={(event) => patch(entry.id, { keywords: event.target.value.split(/[,，]/u).map((part) => part.trim()).filter(Boolean) })} />}
-        <button type="button" className="inline-flex min-h-9 items-center gap-1 text-xs text-muted" onClick={() => {
+        <KButton className="text-warn" type="button" onClick={() => {
           if (removing === entry.id) { onChange(entries.filter((item) => item.id !== entry.id)); setRemoving(undefined); }
           else setRemoving(entry.id);
-        }}><Trash2 size={13} />{removing === entry.id ? "确定删除" : "删除条目"}</button>
+        }}><Trash2 size={13} />{removing === entry.id ? "确定删除" : "删除条目"}</KButton>
       </div>
     </details>)}
-    <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-chip px-3 text-sm"
+    <KButton variant="primary" type="button"
       onClick={() => onChange([...entries, { id: uid("storyworld"), title: "", enabled: true, content: "", position: "system", createdAt: Date.now() }])}>
       <Plus size={16} />添加世界书条目
-    </button>
+    </KButton>
   </div>;
 }
 
@@ -68,7 +69,7 @@ export function SharedStoryWorldBooks() {
         <input aria-label="世界书名称" className={input} value={book.title} maxLength={60}
           onChange={(event) => patchBook(book.id, { title: event.target.value })} />
         <StoryWorldEditor entries={book.entries} onChange={(entries) => patchBook(book.id, { entries })} />
-        <button type="button" className="min-h-9 px-1 text-xs text-muted" onClick={() => {
+        <KButton className="text-warn" type="button" onClick={() => {
           if (removing !== book.id) { setRemoving(book.id); return; }
           useApp.setState((state) => ({
             storyWorldBooks: state.storyWorldBooks.filter((item) => item.id !== book.id),
@@ -77,7 +78,7 @@ export function SharedStoryWorldBooks() {
             })),
           }));
           setRemoving(undefined);
-        }}>{removing === book.id ? "确认从所有剧本移除这本书" : "删除这本书"}</button>
+        }}>{removing === book.id ? "确认从所有剧本移除这本书" : "删除这本书"}</KButton>
       </div>
     </details>)}
     {adding ? <form className="flex gap-2" onSubmit={(event) => {
@@ -91,11 +92,11 @@ export function SharedStoryWorldBooks() {
     }}>
       <input aria-label="新世界书名称" className={input} value={title} onChange={(event) => setTitle(event.target.value)}
         placeholder="世界书名称" maxLength={60} autoFocus />
-      <button className="shrink-0 rounded-xl bg-chip px-3 text-sm" type="submit" disabled={!title.trim()}>创建</button>
-      <button className="shrink-0 px-1 text-sm text-muted" type="button" onClick={() => setAdding(false)}>取消</button>
-    </form> : <button type="button" onClick={() => setAdding(true)} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-chip px-3 text-sm">
+      <KButton variant="primary" className="shrink-0" type="submit" disabled={!title.trim()}>创建</KButton>
+      <KButton type="button" onClick={() => setAdding(false)}>取消</KButton>
+    </form> : <KButton variant="primary" type="button" onClick={() => setAdding(true)}>
       <Plus size={16} />新建世界书
-    </button>}
+    </KButton>}
   </div>;
 }
 
@@ -113,7 +114,7 @@ export function StoryWorldSelection({ value, onChange, onManage }: {
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-1">
       <p className="text-xs text-muted">选择这个剧本要读的书和条目。</p>
-      <button type="button" className="min-h-9 rounded-xl bg-chip px-3 text-sm" onClick={onManage}>管理公共世界书</button>
+      <KButton type="button" onClick={onManage}>管理公共世界书</KButton>
     </div>
     {!books.length && <p className="py-8 text-center text-sm text-muted">公共世界书里还没有条目。</p>}
     {books.map((book) => {

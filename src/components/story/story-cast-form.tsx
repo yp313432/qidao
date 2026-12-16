@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { ThemedChoice } from "@/components/shared/themed-choice";
@@ -45,9 +46,9 @@ function CardSlot({ role, catalog, label, taken, onChange, onRemove }: {
   return <section className="space-y-2 rounded-2xl border border-line p-3">
     <div className="flex items-center justify-between gap-2">
       <span className="text-sm font-medium">{label}</span>
-      {onRemove && <button type="button" aria-label={`移除${label}`} className="grid size-9 place-items-center rounded-full hover:bg-chip" onClick={onRemove}>
+      {onRemove && <KButton variant="icon" type="button" aria-label={`移除${label}`} onClick={onRemove}>
         <Trash2 size={15} />
-      </button>}
+      </KButton>}
     </div>
     <ThemedChoice className="w-full" label={label === "我的角色" ? "选择我的角色卡" : `选择${label}角色卡`} value={existing ? role.id : newCard}
       options={[{ value: newCard, label: "新建角色卡" }, ...catalog.filter((card) => card.id === role.id || !card.hiddenFromPicker && !taken.has(card.id))
@@ -85,8 +86,8 @@ export function StoryCastForm({ value, scope, onChange }: {
         label={`AI 主角 ${index + 1}`}
         onChange={(next) => onChange({ ...value, ai: value.ai.map((entry, i) => i === index ? next : entry) })}
         onRemove={value.ai.length > 1 ? () => onChange({ ...value, ai: value.ai.filter((_, i) => i !== index) }) : undefined} />)}
-      <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-chip px-3 text-sm"
-        onClick={() => onChange({ ...value, ai: [...value.ai, emptyStoryRole()] })}><Plus size={16} />添加主角</button>
+      <KButton variant="primary" type="button"
+        onClick={() => onChange({ ...value, ai: [...value.ai, emptyStoryRole()] })}><Plus size={16} />添加主角</KButton>
     </>}
     {scope !== "ai" && <CardSlot role={value.player} catalog={catalog} taken={chosen} label="我的角色"
       onChange={(player) => onChange({ ...value, player })} />}
@@ -95,17 +96,17 @@ export function StoryCastForm({ value, scope, onChange }: {
       <summary className="cursor-pointer">管理未使用的角色卡</summary>
       {unused.map((card) => <div className="flex min-h-10 items-center justify-between gap-2 border-b border-line last:border-0" key={card.id}>
         <span className="min-w-0 truncate">{card.name}</span>
-        {card.hiddenFromPicker && <button type="button" className="shrink-0 px-2 text-xs text-accent"
+        {card.hiddenFromPicker && <KButton type="button"
           onClick={() => useApp.setState((state) => ({
             storyRoles: state.storyRoles.map((role) => role.id === card.id ? { ...role, hiddenFromPicker: false } : role),
-          }))}>恢复到角色选择</button>}
-        <button type="button" className="shrink-0 px-2 text-xs text-warn"
+          }))}>恢复到角色选择</KButton>}
+        <KButton variant="icon" type="button"
           aria-label={`删除角色卡 ${card.name}`} onClick={() => {
             if (removing !== card.id) { setRemoving(card.id); return; }
             useApp.setState((state) => state.stories.some((story) => storyUsesRole(story, card.id)) ? state
               : { storyRoles: state.storyRoles.filter((role) => role.id !== card.id) });
             setRemoving(undefined);
-          }}>{removing === card.id ? "确认删除" : "删除"}</button>
+          }}>{removing === card.id ? "确认删除" : "删除"}</KButton>
       </div>)}
     </details>}
   </div>;

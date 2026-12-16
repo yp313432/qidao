@@ -1,6 +1,7 @@
 import { useState, type ComponentProps } from "react";
 import { Lock, LockOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { KButton } from "./k-button";
 
 type LockedRangeProps = Omit<ComponentProps<"input">, "type" | "aria-label"> & {
   label: string;
@@ -32,16 +33,16 @@ export function LockedRange({
         onChange={inactive ? undefined : onChange}
       />
       {lockedByGroup === undefined && (
-        <button
-          type="button"
-          className="k-btn k-btn--icon shrink-0"
+        <KButton
+          variant="icon"
+          className="shrink-0"
           aria-label={action}
           title={action}
           disabled={disabled}
           onClick={() => setOwnLocked((value) => !value)}
         >
           <Icon aria-hidden="true" />
-        </button>
+        </KButton>
       )}
     </span>
   );

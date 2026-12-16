@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronLeft, ArrowUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -502,9 +503,9 @@ function ChessTable() {
                     : "轮到你 · 你执黑"}
         </p>
         {ended && (
-          <button type="button" onClick={reset} className="qi-again">
+          <KButton variant="primary" type="button" onClick={reset}>
             再来一局
-          </button>
+          </KButton>
         )}
       </div>
 
@@ -561,9 +562,9 @@ function ChessTable() {
           enterKeyHint="send"
           className="placeholder:text-[#3b3227]/45"
         />
-        <button type="submit" aria-label="发送" className="qi-send" disabled={!draft.trim() || sending}>
+        <KButton variant="icon" type="submit" aria-label="发送" disabled={!draft.trim() || sending}>
           <ArrowUp className="size-4" strokeWidth={1.6} />
-        </button>
+        </KButton>
       </form>
     </div>
   );

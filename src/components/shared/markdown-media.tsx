@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useEffect, useId, useRef, useState } from "react";
 import { clipboardWrite } from "@/lib/native-device";
 import { pushToast } from "@/lib/toast";
@@ -20,10 +21,10 @@ export function MarkdownCode({ source, language }: { source: string; language: s
   return <div className="k-md-code">
     <div className="k-md-code-bar">
       <span>{language || "代码"}</span>
-      <button type="button" onPointerDown={(event) => event.stopPropagation()}
+      <KButton type="button" onPointerDown={(event) => event.stopPropagation()}
         onClick={(event) => { event.stopPropagation(); void clipboardWrite(source).then((ok) => pushToast(ok ? "已复制代码" : "无法复制代码")); }}>
         复制
-      </button>
+      </KButton>
     </div>
     <pre tabIndex={0}>{styled
       ? <code dangerouslySetInnerHTML={{ __html: styled }} />

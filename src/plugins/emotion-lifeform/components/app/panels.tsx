@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 "use client";
 
 /**
@@ -205,10 +206,9 @@ export function TodayScreen({ onOpenDetail }: { onOpenDetail: (eventId: string) 
 
       {view.isPreview ? (
         <div className="mt-2 flex justify-center">
-          <button
+          <KButton
             type="button"
             onClick={() => setPreview(null)}
-            className="rounded-full px-3 py-1 text-[11px]"
             style={{
               background: "rgba(255,255,255,.07)",
               border: "1px solid rgba(255,255,255,.13)",
@@ -216,7 +216,7 @@ export function TodayScreen({ onOpenDetail }: { onOpenDetail: (eventId: string) 
             }}
           >
             词库预览 · 点这里回到现在
-          </button>
+          </KButton>
         </div>
       ) : null}
 
@@ -596,10 +596,9 @@ export function TrackScreen({ onOpenDetail }: { onOpenDetail: (eventId: string) 
       </ol>
 
       {rest > 0 ? (
-        <button
+        <KButton className="w-full mt-4"
           type="button"
           onClick={() => setVisible((value) => value + TRACK_PAGE)}
-          className="mt-4 w-full rounded-md border px-3 py-2.5 text-xs"
           style={{
             borderColor: "rgba(255,255,255,.08)",
             background: "rgba(255,255,255,.03)",
@@ -607,7 +606,7 @@ export function TrackScreen({ onOpenDetail }: { onOpenDetail: (eventId: string) 
           }}
         >
           看更早的 {Math.min(TRACK_PAGE, rest)} 笔（还剩 {rest} 笔）
-        </button>
+        </KButton>
       ) : null}
 
       <ScriptLine size={16} opacity={0.62} rotate={-1} className="mt-5 text-right">
@@ -660,15 +659,14 @@ export function DetailSheet({ onClose }: { onClose: () => void }) {
           backdropFilter: "blur(18px)",
         }}
       >
-        <button
+        <KButton variant="icon" className="absolute right-3 top-3 z-10"
           type="button"
           aria-label="关闭"
           onClick={onClose}
-          className="absolute right-3 top-3 z-10 grid size-[26px] place-items-center rounded-full"
           style={{ background: "rgba(255,255,255,.08)", color: PAPER.muted }}
         >
           <X className="size-3.5" />
-        </button>
+        </KButton>
 
         <div className="flex items-start gap-3 pr-8">
           <div className="shrink-0">
@@ -827,15 +825,14 @@ function LexiconFold() {
                     >
                       {term}
                     </button>
-                    <button
+                    <KButton
                       type="button"
                       onClick={() => toggleLabel(term)}
-                      className="min-h-8 px-1 text-[10px]"
                       style={{ color: PAPER.faint }}
                       aria-label={off ? `恢复${term}` : `隐藏${term}`}
                     >
                       {off ? "恢复" : "隐藏"}
-                    </button>
+                    </KButton>
                   </span>
                 );
               })}
@@ -889,24 +886,22 @@ function RecordTools() {
         删了就找不回来。轨迹里长按某一条，可以只删那一笔。
       </p>
       <div className="mt-2 flex gap-2">
-        <button
+        <KButton className="flex-1"
           type="button"
           onClick={() => run("today")}
           disabled={todayCount === 0}
-          className="flex-1 rounded-full px-2 py-1.5 text-[11px] disabled:opacity-40"
           style={{ background: "rgba(255,255,255,.08)", color: PAPER.cream }}
         >
           {confirm === "today" ? "再点一次确认" : `清空今天（${todayCount}）`}
-        </button>
-        <button
+        </KButton>
+        <KButton className="flex-1"
           type="button"
           onClick={() => run("all")}
           disabled={total === 0}
-          className="flex-1 rounded-full px-2 py-1.5 text-[11px] disabled:opacity-40"
           style={{ background: "rgba(255,255,255,.08)", color: "#f0b8a6" }}
         >
           {confirm === "all" ? "再点一次确认" : "全部清空"}
-        </button>
+        </KButton>
       </div>
     </div>
   );
@@ -947,15 +942,14 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           <p className="text-[13px] font-semibold" style={{ color: PAPER.cream }}>
             设置
           </p>
-          <button
+          <KButton variant="icon"
             type="button"
             aria-label="关闭"
             onClick={onClose}
-            className="grid size-[26px] place-items-center rounded-full"
             style={{ background: "rgba(255,255,255,.08)", color: PAPER.muted }}
           >
             <X className="size-3.5" />
-          </button>
+          </KButton>
         </div>
         <p className="mt-1 text-[11px] leading-snug" style={{ color: PAPER.faint }}>
           只影响这一页的显示，不会把推断写成长期记忆。

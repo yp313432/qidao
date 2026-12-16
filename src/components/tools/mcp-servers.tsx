@@ -125,7 +125,7 @@ export function McpServers() {
       <McpConfigImport />
       <div className="k-sect">
         <p className="k-sect__title">MCP · {servers.length} 个</p>
-        <Link to="/tools/mcp" search={{}} className="k-add-action" aria-label="添加 MCP 服务器">
+        <Link to="/tools/mcp" search={{}} className="k-btn k-btn--icon shrink-0" aria-label="添加 MCP 服务器">
           <Plus aria-hidden="true" />
         </Link>
       </div>

@@ -1,3 +1,5 @@
+import { KOpt } from "@/components/ui-kit";
+import { KButton } from "@/components/ui-kit";
 import { useMemo, useState } from "react";
 import { Archive, Clock, LayoutGrid, Network, Plus, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
@@ -122,7 +124,7 @@ export function MemoryLibrary() {
         title="记忆库"
         right={
           <div className="flex items-center">
-            <button
+            <KButton variant="icon"
               type="button"
               onClick={() =>
                 setView((v) => (v === "cards" ? "graph" : v === "graph" ? "timeline" : "cards"))
@@ -130,7 +132,6 @@ export function MemoryLibrary() {
               aria-label={
                 view === "cards" ? "看神经元图" : view === "graph" ? "看时间线" : "看卡片"
               }
-              className="flex size-11 items-center justify-center rounded-full"
             >
               {view === "cards" ? (
                 <Network className="size-5" strokeWidth={1.7} />
@@ -139,18 +140,17 @@ export function MemoryLibrary() {
               ) : (
                 <LayoutGrid className="size-5" strokeWidth={1.7} />
               )}
-            </button>
-            <button
+            </KButton>
+            <KButton variant="icon"
               type="button"
               onClick={() => setAdding((v) => !v)}
               aria-label="加一条"
-              className="k-add-action"
             >
               <Plus
                 className={cn("size-5 transition-transform", adding && "rotate-45")}
                 strokeWidth={1.7}
               />
-            </button>
+            </KButton>
           </div>
         }
       />
@@ -247,61 +247,48 @@ export function MemoryLibrary() {
               className="h-11 min-w-0 flex-1 bg-transparent text-[13px] outline-none"
             />
             {query && (
-              <button type="button" onClick={() => setQuery("")} className="text-[11px] text-muted">
+              <KButton type="button" onClick={() => setQuery("")}>
                 清空
-              </button>
+              </KButton>
             )}
           </div>
 
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <button
+            <KOpt active={kind === "all"}
               type="button"
               onClick={() => setKind("all")}
-              className={cn(
-                "rounded-full px-2.5 py-1 text-[11px]",
-                kind === "all" ? "bg-fg text-bg" : "bg-chip text-muted",
-              )}
             >
               全部
-            </button>
+            </KOpt>
             {ALL_KINDS.map((k) => (
-              <button
+              <KOpt active={kind === k}
                 key={k}
                 type="button"
                 onClick={() => setKind(k)}
-                className={cn(
-                  "rounded-full px-2.5 py-1 text-[11px]",
-                  kind === k ? "bg-fg text-bg" : "bg-chip text-muted",
-                )}
               >
                 {KIND_LABEL[k]}
-              </button>
+              </KOpt>
             ))}
           </div>
 
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {SORTS.map((s) => (
-              <button
+              <KOpt active={sort === s.id}
                 key={s.id}
                 type="button"
                 onClick={() => setSort(s.id)}
-                className={cn(
-                  "rounded-full px-2.5 py-1 text-[11px]",
-                  sort === s.id ? "bg-elevated text-fg" : "text-muted",
-                )}
               >
                 {s.label}
-              </button>
+              </KOpt>
             ))}
-            <button
+            <KButton className="ml-auto"
               type="button"
               onClick={() => setArchiveOpen(true)}
-              className="ml-auto flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] text-subtle"
             >
               <Archive className="size-3" strokeWidth={1.7} />
               归档 {archived.length}
               <span className="text-[10px] text-subtle">›</span>
-            </button>
+            </KButton>
           </div>
         </section>
       )}
@@ -386,14 +373,13 @@ export function MemoryLibrary() {
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
             <div className="mb-2 flex items-center justify-between">
               <p className="font-serif text-[15px]">归档</p>
-              <button
+              <KButton variant="icon"
                 type="button"
                 aria-label="关闭"
                 onClick={() => setArchiveOpen(false)}
-                className="flex size-9 items-center justify-center"
               >
                 <X className="size-4.5" />
-              </button>
+              </KButton>
             </div>
             <p className="mb-3 text-[11.5px] leading-5 text-subtle">
               这里保留旧说法和归档的记忆。
@@ -416,13 +402,12 @@ export function MemoryLibrary() {
                         清 {Math.round(retention(m) * 100)}% · 上次想起{" "}
                         {agoShort(m.lastRecalledAt ?? m.updatedAt)} · {m.validUntil ? "曾经有效" : "已归档"}
                       </span>
-                      <button
+                      <KButton
                         type="button"
                         onClick={() => restore(m.id)}
-                        className="shrink-0 rounded-full border border-accent/40 px-3 py-1 text-[11px] text-accent"
                       >
                         捞回来
-                      </button>
+                      </KButton>
                     </div>
                   </div>
                 ))}

@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { MessageCircle, RotateCcw } from "lucide-react";
@@ -155,9 +156,9 @@ export function GobangView() {
       <PlayHeader
         title="五子棋"
         extra={
-          <button type="button" className="px-3 text-sm text-muted" onClick={reset}>
+          <KButton type="button" onClick={reset}>
             重开
-          </button>
+          </KButton>
         }
       />
       <p className="px-5 pb-3 text-sm text-muted">{status}</p>
@@ -255,30 +256,27 @@ export function GobangView() {
             </div>
 
             <div className="mt-4 flex gap-2">
-              <button
+              <KButton variant="primary" className="flex-1"
                 type="button"
                 onClick={reset}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-ink py-3 text-[13px] font-medium text-ink-fg"
               >
                 <RotateCcw className="size-4" />
                 再来一局
-              </button>
-              <button
+              </KButton>
+              <KButton className="flex-1"
                 type="button"
                 onClick={() => void talkAboutIt()}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-chip py-3 text-[13px] font-medium"
               >
                 <MessageCircle className="size-4" />
                 和他说这局
-              </button>
+              </KButton>
             </div>
-            <button
+            <KButton className="mt-2 w-full"
               type="button"
               onClick={() => setResultOpen(false)}
-              className="mt-2 w-full py-2 text-center text-[12px] text-subtle"
             >
               先看看棋盘
-            </button>
+            </KButton>
           </div>
         </div>
       )}

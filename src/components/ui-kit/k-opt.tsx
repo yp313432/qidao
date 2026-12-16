@@ -37,6 +37,7 @@ export function KOpt({
       type={type}
       // 只写「选中」这一种状态：没选中就是 `.k-opt` 的默认样子
       data-active={active ? "true" : undefined}
+      aria-pressed={active}
       className={cn("k-opt", tall && "k-opt--tall", className)}
       {...rest}
     >

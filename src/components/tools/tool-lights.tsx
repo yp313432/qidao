@@ -1,3 +1,4 @@
+import { KButton } from "@/components/ui-kit";
 import { useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
@@ -15,9 +16,9 @@ export function ToolLights({ onOpen }: { onOpen: (id: ToolTab) => void }) {
   return (
     <div className="solid-tool-lights">
       <PageHeader title="Tools" right={
-        <button type="button" className="solid-tool-control" onClick={() => light(selection?.id ?? "http", true)}>
+        <KButton type="button" onClick={() => light(selection?.id ?? "http", true)}>
           <RotateCcw size={14} aria-hidden="true" />重播灯带
-        </button>
+        </KButton>
       } />
       <div className="solid-tool-scroll">
         <div className="solid-tool-ceiling" role="group" aria-label="工具入口">
@@ -39,9 +40,9 @@ export function ToolLights({ onOpen }: { onOpen: (id: ToolTab) => void }) {
       </div>
       {selected && (
         <div className="solid-tool-open">
-          <button type="button" className="solid-tool-control" onClick={() => onOpen(selected.id)}>
+          <KButton type="button" onClick={() => onOpen(selected.id)}>
             打开 {selected.label}
-          </button>
+          </KButton>
         </div>
       )}
     </div>
