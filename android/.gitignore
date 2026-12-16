@@ -63,7 +63,8 @@ captures/
 
 # Google Services (e.g. APIs or Firebase)
 mcs-services.json
-# google-services.json
+/app/google-services.json
+/app/google-services.json.tmp
 
 # Freeline
 freeline.py
