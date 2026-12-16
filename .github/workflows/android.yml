@@ -110,6 +110,11 @@ jobs:
           # （那些文件被 .gitignore 排除了，CI 上必须现生成）
           npx cap sync android
 
+      - name: 配置 Google 推送（发布包必需）
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+        run: python3 scripts/android-fcm-build.py configure
+
       - name: 配置荣耀推送（可选）
         if: github.ref == 'refs/heads/main'
         env:
@@ -174,6 +179,17 @@ jobs:
               while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           fi
+
+      - name: 发布前检查 APK 的 Google 推送
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          aapt="$(find "$sdk/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
+          test -x "$aapt"
+          apks=(android/app/build/outputs/apk/release/*.apk)
+          for apk in "${apks[@]}"; do
+            python3 scripts/android-fcm-build.py verify "$aapt" "$apk"
+          done
 
       - name: 命名 Yisle APK 并计算 SHA-256
         run: |
