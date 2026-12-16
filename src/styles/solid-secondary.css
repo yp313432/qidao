@@ -247,6 +247,7 @@
   gap: 3px;
   padding: 14px;
   backface-visibility: hidden;
+  font-family: inherit;
   font-size: 14px;
   overflow-wrap: anywhere;
 }

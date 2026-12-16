@@ -178,8 +178,8 @@ function WordsTab({ solid }: { solid: boolean }) {
           className="relative mt-2 w-full max-w-sm cursor-pointer select-none text-left"
         >
           <div
-            className="k-card px-6 py-10"
-            style={{ minHeight: 220 }}
+            className="k-card"
+            style={{ minHeight: 220, padding: "2.5rem 1.5rem", fontFamily: "inherit" }}
           >
             <div className="flex items-center justify-between">
               <span className="text-[12px] tracking-wide text-muted">
