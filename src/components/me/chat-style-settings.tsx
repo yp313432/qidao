@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { KButton, KOpt, KOpts, KSlider } from "@/components/ui-kit";
+import { KButton, KOpt, KOpts, KSlider, RangeLockGroup } from "@/components/ui-kit";
 import { resolveAiName } from "@/lib/branding";
 import {
   CHAT_STYLE_CONTROLS,
@@ -94,32 +94,34 @@ export function ChatStyleSettings() {
         </KOpt>
       </KOpts>
       <ChatStylePreview settings={settings} surface={surface} />
-      {showOpacity && (
-        <KSlider
-          label="气泡不透明度"
-          value={solidBubbleOpacity(settings.solidBubbleOpacity)}
-          min={0}
-          max={100}
-          step={1}
-          unit="%"
-          onChange={(value) => useApp.getState().patchSettings({ solidBubbleOpacity: value })}
-        />
-      )}
-      {controls.map(({ key, label, max, step, unit }) => (
-        <KSlider
-          key={key}
-          label={key === "border" && !liquid ? "边框宽度" : label}
-          value={chatStyleValue(style, key) ?? defaults[key]}
-          min={0}
-          max={max}
-          step={step}
-          unit={unit}
-          disabled={key === "refraction" && !refractionSupported}
-          onChange={(value) =>
-            updateStyle({ ...useApp.getState().settings.chatStyle?.[surface], [key]: value })
-          }
-        />
-      ))}
+      <RangeLockGroup label="气泡与对话框调整" key={surface}>
+        {showOpacity && (
+          <KSlider
+            label="气泡不透明度"
+            value={solidBubbleOpacity(settings.solidBubbleOpacity)}
+            min={0}
+            max={100}
+            step={1}
+            unit="%"
+            onChange={(value) => useApp.getState().patchSettings({ solidBubbleOpacity: value })}
+          />
+        )}
+        {controls.map(({ key, label, max, step, unit }) => (
+          <KSlider
+            key={key}
+            label={key === "border" && !liquid ? "边框宽度" : label}
+            value={chatStyleValue(style, key) ?? defaults[key]}
+            min={0}
+            max={max}
+            step={step}
+            unit={unit}
+            disabled={key === "refraction" && !refractionSupported}
+            onChange={(value) =>
+              updateStyle({ ...useApp.getState().settings.chatStyle?.[surface], [key]: value })
+            }
+          />
+        ))}
+      </RangeLockGroup>
       {liquid && (
         <p className="k-hint">
           {refractionSupported

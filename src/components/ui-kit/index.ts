@@ -20,4 +20,5 @@ export { KNavbar, type KNavItem } from "./k-navbar";
 export { KOpt, KOpts } from "./k-opt";
 export { KRow } from "./k-row";
 export { KSlider } from "./k-slider";
+export { RangeLockGroup } from "./locked-range";
 export { KSwitch } from "./k-switch";

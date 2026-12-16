@@ -1,7 +1,7 @@
 import { KOpt } from "@/components/ui-kit";
 import { KButton } from "@/components/ui-kit";
 import { KSwitch } from '@/components/ui-kit/k-switch';
-import { LockedRange } from '@/components/ui-kit/locked-range';
+import { LockedRange, RangeLockGroup } from '@/components/ui-kit/locked-range';
 import { PetChoice } from './pet-choice';
 import { LEXICON } from '@/plugins/emotion-lifeform/lib/emotion/lexicon';
 import { useRef, useState } from 'react';
@@ -70,12 +70,14 @@ export function PetPage() {
             {a.title}
           </KOpt>)}
         </div> : showingEmotion ? <section role="tabpanel" aria-label="情绪预览">
-          <div className="pet-intensity">
-            <span>情绪强度</span>
-            <LockedRange label="情绪强度" min={0} max={100} value={intensity}
-              onChange={event => setIntensity(event.currentTarget.valueAsNumber)} />
-            <output>{intensity}</output>
-          </div>
+          <RangeLockGroup label="情绪强度调整">
+            <div className="pet-intensity">
+              <span>情绪强度</span>
+              <LockedRange label="情绪强度" min={0} max={100} value={intensity}
+                onChange={event => setIntensity(event.currentTarget.valueAsNumber)} />
+              <output>{intensity}</output>
+            </div>
+          </RangeLockGroup>
           <div className="pet-action-grid">
             {LEXICON.map(g => <KOpt active={emotion === g.id} type="button" key={g.id} aria-label={g.title.replace(/^[A-Z]\.\s*/, '')} aria-pressed={emotion === g.id}
               onClick={() => { setEmotion(g.id); setKey(k => k + 1); }}>{g.title.replace(/^[A-Z]\.\s*/, '')}</KOpt>)}

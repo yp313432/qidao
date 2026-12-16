@@ -39,7 +39,7 @@ import { resolveAiName } from "@/lib/branding";
 import type { MeTab } from "./me-types";
 import { SpacePage } from "./space-page";
 import { relShort } from "./me-format";
-import { KButton, KOpt, KOpts, KSlider } from "@/components/ui-kit";
+import { KButton, KOpt, KOpts, KSlider, RangeLockGroup } from "@/components/ui-kit";
 import { ProbeLine, Section, Group, Sub, Row } from "./me-widgets";
 import { isSolid, materialOf } from "@/lib/material";
 
@@ -978,24 +978,26 @@ export function MeSections({ tab }: { tab: MeTab }) {
           </Sub>
 
           <Sub title="语速与音调">
-            <KSlider
-              label="语速"
-              value={settings.voiceRate}
-              min={0.5}
-              max={2}
-              step={0.05}
-              unit="×"
-              onChange={(v) => patch({ voiceRate: v })}
-            />
-            <KSlider
-              label="音调"
-              value={settings.voicePitch}
-              min={0.5}
-              max={1.8}
-              step={0.05}
-              unit=""
-              onChange={(v) => patch({ voicePitch: v })}
-            />
+            <RangeLockGroup label="语速与音调调整">
+              <KSlider
+                label="语速"
+                value={settings.voiceRate}
+                min={0.5}
+                max={2}
+                step={0.05}
+                unit="×"
+                onChange={(v) => patch({ voiceRate: v })}
+              />
+              <KSlider
+                label="音调"
+                value={settings.voicePitch}
+                min={0.5}
+                max={1.8}
+                step={0.05}
+                unit=""
+                onChange={(v) => patch({ voicePitch: v })}
+              />
+            </RangeLockGroup>
             <div className="mt-3">
               <KButton
                     disabled={voicePreviewBusy || (miniMax !== null && !settings.voiceApiKey?.trim())}

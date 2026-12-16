@@ -14,7 +14,7 @@ import {
 import { FileButton } from "@/components/shared/file-button";
 import { SceneBackdrop } from "@/components/shell/background-layer";
 import { SongStage } from "@/components/play/song-stage";
-import { LockedRange } from "@/components/ui-kit/locked-range";
+import { LockedRange, RangeLockGroup } from "@/components/ui-kit/locked-range";
 import { activeLineIndex, parseLrc, readEmbeddedLyrics } from "@/lib/lyrics";
 import { isSolid } from "@/lib/material";
 import { embedHeight, kindLabel } from "@/lib/music-embed";
@@ -403,80 +403,82 @@ export function PlayerView() {
 
             <SongStage playing={playing} />
 
-            {/* 进度 */}
-            <div className="mt-4 flex items-center gap-3">
-              <span className="w-10 shrink-0 text-[11px] tabular-nums text-muted">{mmss(time)}</span>
-              <LockedRange
-                label="播放进度"
-                min={0}
-                max={Math.max(1, duration)}
-                step={0.1}
-                value={Math.min(time, duration || 1)}
-                onChange={(e) => seek(Number(e.target.value))}
-                className="w-full"
-                style={{
-                  accentColor: "var(--aster-accent)",
-                  background: `linear-gradient(to right, var(--aster-accent) ${pct}%, transparent ${pct}%)`,
-                }}
-              />
-              <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-muted">
-                {mmss(duration)}
-              </span>
-            </div>
-
-            {/* 控制 */}
-            <div className="mt-4 flex items-center justify-center gap-3">
-              <KButton variant="icon"
-                type="button"
-                aria-label="上一步"
-                onClick={() => seek(Math.max(0, time - 15))}
-              >
-                <SkipBack className="size-5" />
-              </KButton>
-              <KButton variant="icon" className="k-btn--primary"
-                type="button"
-                aria-label={playing ? "暂停" : "播放"}
-                onClick={() => toggle()}
-              >
-                {playing ? (
-                  <Pause className="size-6 fill-current" />
-                ) : (
-                  <Play className="size-6 fill-current" />
-                )}
-              </KButton>
-              <KButton variant="icon"
-                type="button"
-                aria-label="下一步"
-                onClick={() => step(1)}
-              >
-                <SkipForward className="size-5" />
-              </KButton>
-            </div>
-
-            <div className="mt-3 flex items-center justify-center gap-4 text-[11px] text-muted">
-              <KButton
-                type="button"
-                aria-label={loop ? "关闭循环" : "循环播放"}
-                onClick={() => usePlayer.getState().setLoop(!loop)}
-              >
-                <Repeat className="size-3.5" />
-                {loop ? "循环中" : "循环"}
-              </KButton>
-              <div className="flex min-w-0 items-center gap-1.5">
-                <Volume2 className="size-3.5" />
+            <RangeLockGroup label="播放调整" className="mt-4">
+              {/* 进度 */}
+              <div className="flex items-center gap-3">
+                <span className="w-10 shrink-0 text-[11px] tabular-nums text-muted">{mmss(time)}</span>
                 <LockedRange
-                  label="音量"
+                  label="播放进度"
                   min={0}
-                  max={1}
-                  step={0.05}
-                  value={volume}
-                  onChange={(e) => usePlayer.getState().setVolume(Number(e.target.value))}
-                  className="w-24"
-                  style={{ accentColor: "var(--aster-accent)" }}
+                  max={Math.max(1, duration)}
+                  step={0.1}
+                  value={Math.min(time, duration || 1)}
+                  onChange={(e) => seek(Number(e.target.value))}
+                  className="w-full"
+                  style={{
+                    accentColor: "var(--aster-accent)",
+                    background: `linear-gradient(to right, var(--aster-accent) ${pct}%, transparent ${pct}%)`,
+                  }}
                 />
+                <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-muted">
+                  {mmss(duration)}
+                </span>
               </div>
-            </div>
 
+              {/* 控制 */}
+              <div className="mt-4 flex items-center justify-center gap-3">
+                <KButton variant="icon"
+                  type="button"
+                  aria-label="上一步"
+                  onClick={() => seek(Math.max(0, time - 15))}
+                >
+                  <SkipBack className="size-5" />
+                </KButton>
+                <KButton variant="icon" className="k-btn--primary"
+                  type="button"
+                  aria-label={playing ? "暂停" : "播放"}
+                  onClick={() => toggle()}
+                >
+                  {playing ? (
+                    <Pause className="size-6 fill-current" />
+                  ) : (
+                    <Play className="size-6 fill-current" />
+                  )}
+                </KButton>
+                <KButton variant="icon"
+                  type="button"
+                  aria-label="下一步"
+                  onClick={() => step(1)}
+                >
+                  <SkipForward className="size-5" />
+                </KButton>
+              </div>
+
+              <div className="mt-3 flex items-center justify-center gap-4 text-[11px] text-muted">
+                <KButton
+                  type="button"
+                  aria-label={loop ? "关闭循环" : "循环播放"}
+                  onClick={() => usePlayer.getState().setLoop(!loop)}
+                >
+                  <Repeat className="size-3.5" />
+                  {loop ? "循环中" : "循环"}
+                </KButton>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Volume2 className="size-3.5" />
+                  <LockedRange
+                    label="音量"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={volume}
+                    onChange={(e) => usePlayer.getState().setVolume(Number(e.target.value))}
+                    className="w-24"
+                    style={{ accentColor: "var(--aster-accent)" }}
+                  />
+                </div>
+              </div>
+
+            </RangeLockGroup>
             {/* 歌词：平时只显示此刻这一句，点开看全部 */}
             <div className="mt-5 rounded-3xl border border-line bg-surface px-4 py-4 text-center">
               <button

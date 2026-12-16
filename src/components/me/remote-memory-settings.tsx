@@ -1,4 +1,4 @@
-import { KOpt } from "@/components/ui-kit";
+import { KOpt, RangeLockGroup } from "@/components/ui-kit";
 import { install, installed } from "@/lib/local-bge";
 import { useEffect, useRef, useState } from "react";
 import { Row, SliderRow } from "./me-widgets";
@@ -220,26 +220,28 @@ export function RemoteMemorySettings() {
             />
           </>
         )}
-        <SliderRow
-          label={p.rankUrl ? "重排门槛" : "向量相似度门槛"}
-          value={p.threshold}
-          min={0}
-          max={100}
-          step={5}
-          unit="%"
-          onChange={(threshold) =>
-            apply({ ...s, profiles: { ...s.profiles, [id]: { ...p, threshold } } })
-          }
-        />
-        <SliderRow
-          label="最多选取"
-          value={p.limit}
-          min={1}
-          max={6}
-          step={1}
-          unit=" 条"
-          onChange={(limit) => apply({ ...s, profiles: { ...s.profiles, [id]: { ...p, limit } } })}
-        />
+        <RangeLockGroup label="语义检索调整" key={id}>
+          <SliderRow
+            label={p.rankUrl ? "重排门槛" : "向量相似度门槛"}
+            value={p.threshold}
+            min={0}
+            max={100}
+            step={5}
+            unit="%"
+            onChange={(threshold) =>
+              apply({ ...s, profiles: { ...s.profiles, [id]: { ...p, threshold } } })
+            }
+          />
+          <SliderRow
+            label="最多选取"
+            value={p.limit}
+            min={1}
+            max={6}
+            step={1}
+            unit=" 条"
+            onChange={(limit) => apply({ ...s, profiles: { ...s.profiles, [id]: { ...p, limit } } })}
+          />
+        </RangeLockGroup>
         <p className="k-hint">
           分数只用于筛选，关键词仍可独立命中。切换模式后需重新开启。
           {id === "custom"

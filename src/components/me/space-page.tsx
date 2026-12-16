@@ -17,8 +17,7 @@
  */
 
 import { useState } from "react";
-import { Lock, SlidersHorizontal } from "lucide-react";
-import { KButton, KFold, KOpt, KOpts, KSlider } from "@/components/ui-kit";
+import { KFold, KOpt, KOpts, KSlider, RangeLockGroup } from "@/components/ui-kit";
 import { materialOf } from "@/lib/material";
 import { useApp } from "@/lib/store";
 import { CHAT_FONT_SIZES } from "@/lib/ux";
@@ -49,8 +48,6 @@ export function SpacePage() {
   const [openFold, setOpenFold] = useState<
     null | "material" | "chat-style" | "bg" | "font" | "motion"
   >(null);
-  // 背景那几个滑杆默认锁住 —— 手机上滑页面太容易误改
-  const [bgUnlocked, setBgUnlocked] = useState(false);
 
   const material = materialOf(settings);
   const materialName = MATERIALS.find((x) => x.id === material)?.label ?? "纯色";
@@ -194,48 +191,33 @@ export function SpacePage() {
             onClear={() => patch({ diaryImage: "", diaryBackgroundFraming: undefined })}
           />
 
-          <div className="k-hstack">
-            <span className="k-hint k-grow">
-              {bgUnlocked ? "正在调整 —— 调完记得锁上" : "已锁定，滑动页面不会误改"}
-            </span>
-            <KButton
-              variant={bgUnlocked ? "primary" : "default"}
-              aria-label={bgUnlocked ? "锁定背景调整" : "解锁背景调整"}
-              onClick={() => setBgUnlocked((v) => !v)}
-            >
-              {bgUnlocked ? <Lock /> : <SlidersHorizontal />}
-              {bgUnlocked ? "锁定" : "调整"}
-            </KButton>
-          </div>
-
-          <KSlider
-            label="模糊"
-            value={background.blur}
-            min={0}
-            max={60}
-            step={1}
-            unit="px"
-            lockedByGroup={!bgUnlocked}
-            onChange={(v) => patch({ background: { ...background, blur: v } })}
-          />
-          <KSlider
-            label="暗化"
-            value={background.dim}
-            min={0}
-            max={0.8}
-            step={0.05}
-            lockedByGroup={!bgUnlocked}
-            onChange={(v) => patch({ background: { ...background, dim: v } })}
-          />
-          <KSlider
-            label="透明度"
-            value={background.opacity}
-            min={0.2}
-            max={1}
-            step={0.05}
-            lockedByGroup={!bgUnlocked}
-            onChange={(v) => patch({ background: { ...background, opacity: v } })}
-          />
+          <RangeLockGroup label="背景调整">
+            <KSlider
+              label="模糊"
+              value={background.blur}
+              min={0}
+              max={60}
+              step={1}
+              unit="px"
+              onChange={(v) => patch({ background: { ...background, blur: v } })}
+            />
+            <KSlider
+              label="暗化"
+              value={background.dim}
+              min={0}
+              max={0.8}
+              step={0.05}
+              onChange={(v) => patch({ background: { ...background, dim: v } })}
+            />
+            <KSlider
+              label="透明度"
+              value={background.opacity}
+              min={0.2}
+              max={1}
+              step={0.05}
+              onChange={(v) => patch({ background: { ...background, opacity: v } })}
+            />
+          </RangeLockGroup>
         </KFold>
       )}
 

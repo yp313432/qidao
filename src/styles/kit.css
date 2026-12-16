@@ -458,25 +458,22 @@
   width: 100%;
 }
 
-/* 只有一个图标的按钮：正方形，边长就是触控下限 */
+/* 单图标按钮在紧凑布局中保留独立空间。 */
 .k-btn--icon {
+  --k-icon-button-size: min(var(--k-tap), calc(var(--k-s-8) + var(--k-s-2)));
+  flex-shrink: 0;
   padding-inline: 0;
-  inline-size: var(--k-tap);
-  min-inline-size: var(--k-tap);
+  inline-size: var(--k-icon-button-size);
+  min-inline-size: var(--k-icon-button-size);
+  block-size: var(--k-icon-button-size);
+  min-block-size: var(--k-icon-button-size);
 }
 
-/* 按钮里的图标统一尺子。
-   lucide 默认 24×24，摆在 13px 字旁边太抢眼、还会把按钮撑高；
-   这里收成跟字号同量级，纯图标按钮再单独放大一档。 */
+/* 按钮里的图标统一尺子。 */
 .k-btn > svg {
   flex: none;
   inline-size: var(--k-t-4);
   block-size: var(--k-t-4);
-}
-
-.k-btn--icon > svg {
-  inline-size: var(--k-t-5);
-  block-size: var(--k-t-5);
 }
 
 /* ── 输入框 ─────────────────────────────────────────────────── */
@@ -1292,6 +1289,20 @@ html[data-keyboard="up"] .k-chat-composer textarea {
   text-align: start;
 }
 
+.k-opt--list {
+  display: block;
+  align-self: stretch;
+  border-color: transparent;
+  border-radius: var(--k-ctl-radius);
+  padding-block: var(--k-s-2);
+  text-align: start;
+}
+
+.k-opt--list[data-active="true"] {
+  border-color: transparent;
+  box-shadow: none;
+}
+
 .k-opt__dot {
   flex: 0 0 auto;
   inline-size: var(--k-t-2);
@@ -1332,6 +1343,12 @@ html[data-keyboard="up"] .k-chat-composer textarea {
 }
 
 /* ── 滑杆行：标签 + 当前值 + 滑杆（触控高度也撑到 44px）────────── */
+.k-range-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-s-3);
+}
+
 .k-field {
   display: flex;
   flex-direction: column;
@@ -2070,8 +2087,6 @@ html[data-motion="off"] {
 }
 
 .k-source-deck__pages > button {
-  min-width: var(--k-tap);
-  min-height: var(--k-tap);
   border-color: transparent;
   background: transparent;
   color: inherit;

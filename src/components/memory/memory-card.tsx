@@ -101,29 +101,30 @@ export function MemoryCard({
 
   return (
     <article className={cn("relative k-card", memory.pinned && "k-card--pinned")}>
-      {/* 钉住：一进来就能看见，不用点开详情 */}
-      <KButton variant="icon" className="absolute right-2.5 top-2.5"
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onTogglePin();
-        }}
-        aria-label={memory.pinned ? "取消钉住" : "钉住这条"}
-        aria-pressed={!!memory.pinned}
-      >
-        <Pin
-          className="size-3.5"
-          strokeWidth={1.8}
-          fill={memory.pinned ? "currentColor" : "none"}
-        />
-      </KButton>
-
       <div className="flex items-start gap-2.5">
         <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", style.dot)} />
         <div className="min-w-0 flex-1">
-          <button type="button" onClick={onOpen} className="block w-full pr-8 text-left">
-            <p className="text-[14px] leading-6 text-fg">{memory.content}</p>
-          </button>
+          <div className="flex items-start gap-2">
+            <button type="button" onClick={onOpen} className="min-w-0 flex-1 break-words text-left">
+              <p className="text-[14px] leading-6 text-fg">{memory.content}</p>
+            </button>
+            {/* 钉住：一进来就能看见，不用点开详情 */}
+            <KButton variant="icon" className="-mt-1"
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePin();
+              }}
+              aria-label={memory.pinned ? "取消钉住" : "钉住这条"}
+              aria-pressed={!!memory.pinned}
+            >
+              <Pin
+                className="size-3.5"
+                strokeWidth={1.8}
+                fill={memory.pinned ? "currentColor" : "none"}
+              />
+            </KButton>
+          </div>
 
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", style.chip)}>

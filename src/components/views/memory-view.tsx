@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { computeContext } from "@/lib/context";
 import { summarizeNow } from "@/lib/summarizer";
+import { RangeLockGroup } from "@/components/ui-kit";
 import { Row, SliderRow } from "@/components/me/me-widgets";
 import { ContextPolicySettings } from "@/components/me/context-policy-settings";
 import { dailyConversation } from "@/lib/story";
@@ -196,16 +197,18 @@ export function MemoryView({ page = "context" }: { page?: "context" | "recall" }
             checked={settings.recallEnabled !== false}
             onChange={(value) => patch({ recallEnabled: value })}
           />
-          <SliderRow
-            label="回忆量"
-            value={settings.recallBudget ?? 800}
-            min={400}
-            max={1600}
-            step={400}
-            unit=" tokens"
-            disabled={settings.recallEnabled === false}
-            onChange={(value) => patch({ recallBudget: value })}
-          />
+          <RangeLockGroup label="回忆量调整" disabled={settings.recallEnabled === false}>
+            <SliderRow
+              label="回忆量"
+              value={settings.recallBudget ?? 800}
+              min={400}
+              max={1600}
+              step={400}
+              unit=" tokens"
+              disabled={settings.recallEnabled === false}
+              onChange={(value) => patch({ recallBudget: value })}
+            />
+          </RangeLockGroup>
           <Row
             label="二次检索"
             hint="遇到「之前那个模板」这类没讲清的说法时，会多查一次旧摘要。关掉可减少无关回忆。"

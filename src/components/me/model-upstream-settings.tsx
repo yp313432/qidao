@@ -23,7 +23,6 @@ import { Check, ChevronRight } from "lucide-react";
 import { probeUpstreamModels } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { Section } from "./me-widgets";
 
 export function ModelUpstreamSettings() {
   const settings = useApp((s) => s.settings);
@@ -241,43 +240,44 @@ export function ModelUpstreamSettings() {
     : [];
   return (
     <>
-      <Section title="模型来源">
-        <div role="group" aria-label="聊天线路">
-          {[
-            {
-              id: "custom",
-              title: "自定义上游",
-              active: !chatGptActive && chanCustom,
-              subtitle: chanCustom ? settings.upstreamModel : "还没配置",
-              select: () => {
-                if (!chanCustom) return openCustom();
-                ++planAttempt.current;
-                setSwitchingPlan(false);
-                patch({ chatGptPlanEnabled: false });
-              },
-              configure: openCustom,
+      <div role="group" aria-label="聊天线路">
+        {[
+          {
+            id: "custom",
+            title: "自定义上游",
+            active: !chatGptActive && chanCustom,
+            subtitle: chanCustom ? settings.upstreamModel : "还没配置",
+            select: () => {
+              if (!chanCustom) return openCustom();
+              ++planAttempt.current;
+              setSwitchingPlan(false);
+              patch({ chatGptPlanEnabled: false });
             },
-            {
-              id: "gpt",
-              title: "ChatGPT 订阅",
-              active: chatGptActive,
-              subtitle: switchingPlan
-                ? "正在检查本机授权…"
-                : chatGptActive
-                  ? chatSelection.label || "未选模型"
-                  : "使用 ChatGPT 订阅额度",
-              select: () => void switchPlan(),
-              configure: () => setOpenChan("gpt"),
-            },
-          ].map(({ id, title, active, subtitle, select, configure }) => (
-            <div key={id} className="flex items-stretch border-b border-line/60 last:border-0">
-              <KOpt active={active} className="min-w-0 flex-1 justify-start"
-                type="button"
-                aria-pressed={active}
-                onClick={select}
-                disabled={id === "gpt" && switchingPlan}
-              >
+            configure: openCustom,
+          },
+          {
+            id: "gpt",
+            title: "ChatGPT 订阅",
+            active: chatGptActive,
+            subtitle: switchingPlan
+              ? "正在检查本机授权…"
+              : chatGptActive
+                ? chatSelection.label || "未选模型"
+                : "使用 ChatGPT 订阅额度",
+            select: () => void switchPlan(),
+            configure: () => setOpenChan("gpt"),
+          },
+        ].map(({ id, title, active, subtitle, select, configure }) => (
+          <div key={id} className="flex items-center gap-2 border-b border-line py-2 last:border-0">
+            <KOpt active={active} className="k-opt--list min-w-0 flex-1"
+              type="button"
+              aria-pressed={active}
+              onClick={select}
+              disabled={id === "gpt" && switchingPlan}
+            >
+              <span className="flex min-w-0 items-center gap-2">
                 <span
+                  aria-hidden="true"
                   className={cn(
                     "grid size-4 shrink-0 place-items-center rounded-full border",
                     active ? "border-fg" : "border-line",
@@ -286,21 +286,21 @@ export function ModelUpstreamSettings() {
                   {active && <span className="size-[7px] rounded-full bg-fg" />}
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-[13px] font-medium">{title}</span>
-                  <span className="mt-0.5 block truncate text-[11px] text-muted">{subtitle}</span>
+                  <span className="block font-medium">{title}</span>
+                  <span className="k-opt__sub mt-0.5 block truncate">{subtitle}</span>
                 </span>
-              </KOpt>
-              <KButton variant="icon"
-                type="button"
-                aria-label={`配置${title}`}
-                onClick={configure}
-              >
-                <ChevronRight className="size-4" />
-              </KButton>
-            </div>
-          ))}
-        </div>
-      </Section>
+              </span>
+            </KOpt>
+            <KButton variant="icon"
+              type="button"
+              aria-label={`配置${title}`}
+              onClick={configure}
+            >
+              <ChevronRight className="size-4" />
+            </KButton>
+          </div>
+        ))}
+      </div>
 
       {openChan === "custom" && draft && (
         <UpstreamSettingsSheet
