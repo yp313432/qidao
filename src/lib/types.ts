@@ -1484,6 +1484,11 @@ export type FeatureId =
    * 不需要无障碍、不需要 Shizuku —— 但也正因为如此，**碰不到别人 App 内部**
    * （点不了它的按钮、读不到它的字）。那部分留给 P2b/P2c。
    */
+  | { kind: "device.readPage" }
+  | { kind: "device.operate"; app: string; operation: "tap" | "input" | "scrollForward" | "scrollBackward"; target?: string; text?: string }
+  | { kind: "device.lockPhone" }
+  | { kind: "device.limitApp"; app: string; minutes: number }
+  | { kind: "device.returnYisle" }
   | { kind: "device.listApps" }
   | { kind: "device.openApp"; app: string }
   | { kind: "device.share"; text: string; title?: string }

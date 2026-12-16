@@ -33,6 +33,7 @@ import { closeFact, planMemoryWrite, guessKind, isLive } from "@/lib/memory";
 import { cancelNative } from "@/lib/notify";
 import { appendVestigium } from "@/lib/garden-trace";
 import { runSenseAction } from "@/lib/sense";
+import { runScreenAction } from "@/lib/screen-control";
 import {
   addCalendarEvent,
   clipboardRead,
@@ -1237,6 +1238,12 @@ const stamp = (t: number): string =>
       return await runSenseAction("sense.screen");
 
     /* ── 动手：零权限（全靠系统 Intent，见 lib/native-device.ts） ── */
+    case "device.readPage":
+    case "device.operate":
+    case "device.lockPhone":
+    case "device.limitApp":
+    case "device.returnYisle":
+      return await runScreenAction(action, useApp.getState().settings.permissions?.app_control === "allow");
     case "device.listApps": {
       const apps = await listLaunchableApps();
       if (!apps.length) return "这台设备上看不到能打开的 App（网页版没有这个能力）";

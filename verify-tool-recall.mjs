@@ -175,6 +175,11 @@ const ACTION_SCHEMA_KIND_GROUP = [
   ["sense.foreground", "感知"],
   ["sense.usage", "感知"],
   ["sense.screen", "感知"],
+  ["device.readPage", "动手"],
+  ["device.operate", "动手"],
+  ["device.lockPhone", "动手"],
+  ["device.limitApp", "动手"],
+  ["device.returnYisle", "动手"],
   ["device.listApps", "动手"],
   ["device.openApp", "动手"],
   ["device.share", "动手"],
@@ -203,7 +208,7 @@ const ACTION_GROUP_OF = Object.fromEntries(ACTION_SCHEMA_KIND_GROUP);
  * → **93**（2026-11 加花圃养护五个 `garden.flower.{plant,water,feed,pick,gift}`）。
  * → **99**（2026-11 加日记/动态/信三读三锁六个 `*.read` / `*.pin`）。
  */
-const EXPECTED_TOTAL = 111;
+const EXPECTED_TOTAL = 116;
 const TOTAL = ALL_KINDS.length;
 
 /** 完全无关键词的句子（D 组用）：一句话不筛，全发，绝不漏。 */

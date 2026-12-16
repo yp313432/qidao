@@ -1,3 +1,4 @@
+import { takeScreenResult } from "./screen-result.ts";
 import { RETIRED_CHAT_TOOLS } from "./tool-directory.ts";
 import type { ActionOrigin } from "./types.ts";
 import { actionTurns } from "./memory-turn.ts";
@@ -301,7 +302,7 @@ export function createTurnActionRunner(execute: typeof runActions = runActions):
 /** 闸门那一侧给我们的最小接口（真实现是 store，验收脚本给假的 —— 所以这里只认这几个口） */
 export type ActionQueue = {
   getState: () => {
-    actionLog: { title: string; result: string; message: string; at: number }[];
+    actionLog: { id?: string; title: string; result: string; message: string; at: number }[];
     requestAction: (a: AppAction, from?: string, origin?: ActionOrigin) => void;
     /**
      * ⚠️ 下面两个是**可选**的：真 store 会给（用来分辨"卡片在等你点"还是"权限是允许、
@@ -633,7 +634,7 @@ async function waitForResolution(
         title: fresh.title,
         notice: `✅ ${kind} · ${fresh.message || "执行了"}`,
         /** 回给模型的话**不重复动作标题**（标题里本来就含着参数，套两层「」很难读） */
-        result: `${fresh.message || "执行了"}（这个动作确实执行了）`,
+        result: `${(kind === "device.readPage" ? takeScreenResult(fresh.id) : undefined) ?? (fresh.message || "执行了")}（这个动作确实执行了）`,
       };
     }
     if (signal?.aborted) return null;

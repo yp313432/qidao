@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { PhoneControlSettings } from "./phone-control-settings";
+import { hasScreenControl } from "@/lib/screen-control";
 import { Row } from "@/components/me/me-widgets";
 import { PageHeader } from "@/components/shared/page-header";
 import { KFold, KOpt, KOpts } from "@/components/ui-kit";
@@ -174,10 +176,15 @@ export function PermissionsView() {
       <div ref={scrollRef} className="k-scroll k-list k-nav-space mt-2 min-h-0 flex-1">
         {isNativeApp() && <AndroidSenseSettings />}
         {GROUPS.map((g) => {
-          const list = permissionsOf(g.id);
+          const screenControlAvailable = hasScreenControl();
+          const list = permissionsOf(g.id).filter((p) =>
+            p.id !== "app_control" && (screenControlAvailable ||
+              !["read_phone_page", "operate_phone", "lock_phone"].includes(p.id)),
+          );
           if (list.length === 0) return null;
           return (
             <KFold key={g.id} title={g.title} className="permission-group">
+              {g.id === "device" && screenControlAvailable && <PhoneControlSettings />}
               {list.map((p) => (
                 <PermissionBlock key={p.id} p={p} />
               ))}

@@ -55,6 +55,7 @@ public class MainActivity extends BridgeActivity {
     // 开 App / 系统分享 / 剪贴板 / 地图导航 / 写日历 —— 全靠 Intent 交给系统做，
     // 不需要无障碍、不需要 Shizuku、不需要任何特殊权限。
     registerPlugin(QidaoDevicePlugin.class);
+    registerPlugin(YisleScreenPlugin.class);
     super.onCreate(savedInstanceState);
 
     /**

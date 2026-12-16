@@ -18,6 +18,8 @@ import {
   X,
 } from "lucide-react";
 import { FileButton } from "@/components/shared/file-button";
+import { captureForChat, hasScreenControl, screenControl } from "@/lib/screen-control";
+import { pushToast } from "@/lib/toast";
 import { attachmentStatus, filesToAttachments, stickerFromFile } from "@/lib/attachments";
 import { stripWhiteBackground } from "@/lib/white-removal";
 import { isOwnApi, QUOTA_LIMIT } from "@/lib/models";
@@ -141,6 +143,8 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
   const [pending, setPending] = useState<Attachment[]>([]);
   const [readingFiles, setReadingFiles] = useState(false);
   const fileConversationId = useApp((state) => state.activeId);
+  const screenshotAllowed = useRef(false);
+  screenshotAllowed.current = !disabled && !editingText;
   const fileTarget = useRef(fileConversationId);
   fileTarget.current = fileConversationId;
   useEffect(() => setPending([]), [fileConversationId]);
@@ -237,6 +241,36 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
     // 所以这里不需要再操心导航的显隐。
     onSend(t, atts.length ? atts : undefined);
     ta.current?.focus({ preventScroll: true });
+  }
+
+  async function captureScreen() {
+    setPlusOpen(false);
+    if (readingFiles || pending.length >= 8) return;
+    const target = fileTarget.current;
+    setReadingFiles(true);
+    try {
+      const status = await screenControl.status();
+      if (!status.connected) {
+        pushToast("请先在「AI 权限 → 手机操作」开启安卓无障碍。");
+        return;
+      }
+      pushToast("切到想截图的页面，再点浮窗里的「截图并发送」。");
+      const result = await captureForChat();
+      if (!mountedRef.current || fileTarget.current !== target) return;
+      if (!result.attachment) {
+        pushToast(result.message);
+      } else if (screenshotAllowed.current) {
+        onSend("", [result.attachment]);
+      } else {
+        const attachment = result.attachment;
+        setPending((items) => [...items, attachment]);
+        pushToast("截图已放入附件，当前操作结束后可以发送。");
+      }
+    } catch {
+      pushToast("截图失败，请检查安卓无障碍授权。");
+    } finally {
+      setReadingFiles(false);
+    }
   }
 
   async function pickFiles(files: File[]) {
@@ -1114,11 +1148,12 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                 >
                   文件
                 </FileButton>
-                {/*
-                  用户 m07644："这个加号里塞了这么多没用的，把录音、表情、附加说明、
-                  插件和 MCP、已保存文档都删了" —— 所以这里只剩图片和文件两件，
-                  别再加回去（录音在右边的语音键、表情在自己的键、文档在工具区）。
-                */}
+                {hasScreenControl() && !editingText && (
+                  <KButton className="w-full justify-start" disabled={disabled || readingFiles || pending.length >= 8}
+                    onClick={() => void captureScreen()}>
+                    截图并发送
+                  </KButton>
+                )}
               </div>
             )}
           </div>

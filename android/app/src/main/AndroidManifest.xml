@@ -83,6 +83,10 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
     </queries>
 
     <application
@@ -156,6 +160,17 @@
           普通 App 之类的外部调用方**不该**能绑上来 —— 权限本身也由
           `BIND_NOTIFICATION_LISTENER_SERVICE` 把住（那是系统签名级权限，只有系统拿得到）。
         -->
+        <service
+            android:name=".YisleScreenService"
+            android:exported="true"
+            android:label="Yisle 手机操作"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/yisle_screen_service" />
+        </service>
+
         <service
             android:name=".QidaoNotificationListener"
             android:label="@string/app_name"

@@ -1,0 +1,327 @@
+package com.yanping.qidao;
+
+import android.accessibilityservice.AccessibilityService;
+import android.app.KeyguardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.PixelFormat;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Base64;
+import android.view.Display;
+import android.view.Gravity;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.Button;
+import android.widget.LinearLayout;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PluginCall;
+import java.io.ByteArrayOutputStream;
+import java.util.Collections;
+
+public class YisleScreenService extends AccessibilityService {
+    static volatile YisleScreenService active;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private LinearLayout captureBar;
+    private PluginCall captureCall;
+    private final Runnable expireCapture = () -> finishCapture(result(false, "截图已取消"));
+    private boolean redirecting;
+
+    static SharedPreferences control(Context context) {
+        return context.getSharedPreferences("yisle_app_control", Context.MODE_PRIVATE);
+    }
+
+    static SharedPreferences limits(Context context) {
+        return context.getSharedPreferences("yisle_app_limits", Context.MODE_PRIVATE);
+    }
+
+    static JSObject result(boolean ok, String message) {
+        return new JSObject().put("ok", ok).put("message", message);
+    }
+
+    @Override protected void onServiceConnected() {
+        active = this;
+    }
+
+    @Override public void onDestroy() {
+        if (active == this) active = null;
+        finishCapture(result(false, "无障碍服务已关闭"));
+        super.onDestroy();
+    }
+
+    @Override public void onInterrupt() {
+        finishCapture(result(false, "截图已取消"));
+    }
+
+    @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || redirecting) return;
+        if (!control(this).getBoolean("enabled", false)) return;
+        if (event.getPackageName() == null) return;
+        String pkg = event.getPackageName().toString();
+        long until = limits(this).getLong(pkg, 0);
+        if (until == 0) return;
+        if (until <= System.currentTimeMillis()) {
+            limits(this).edit().remove(pkg).apply();
+            return;
+        }
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || root.getPackageName() == null || !pkg.contentEquals(root.getPackageName())
+                || protectedPackage(pkg)) return;
+        enforceLimit();
+    }
+
+    void onMain(Runnable task) {
+        main.post(task);
+    }
+
+    void applyLimitToCurrentApp(String pkg) {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (!redirecting && root != null && root.getPackageName() != null
+                && pkg.contentEquals(root.getPackageName()) && !protectedPackage(pkg)
+                && control(this).getBoolean("enabled", false)
+                && limits(this).getLong(pkg, 0) > System.currentTimeMillis()) enforceLimit();
+    }
+
+    JSObject returnIfAllowed() {
+        if (locked() || !control(this).getBoolean("enabled", false)) return result(false, "当前不能返回 Yisle");
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || root.getPackageName() == null) return result(false, "无法识别当前应用");
+        String pkg = root.getPackageName().toString();
+        if (pkg.equals(getPackageName())) return result(true, "已经在 Yisle");
+        if (protectedPackage(pkg)) return result(false, "当前应用不在管控范围内");
+        return openYisle() ? result(true, "已请求返回 Yisle") : result(false, "系统没有调起 Yisle");
+    }
+
+    private void enforceLimit() {
+        redirecting = true;
+        if (performGlobalAction(GLOBAL_ACTION_HOME)) {
+            openYisle();
+            android.widget.Toast.makeText(this, "Yisle 暂时限制了这个应用", android.widget.Toast.LENGTH_SHORT).show();
+        }
+        main.postDelayed(() -> redirecting = false, 750);
+    }
+
+    boolean protectedPackage(String pkg) {
+        return systemPackage(pkg) || control(this).getStringSet("allowlist", Collections.emptySet()).contains(pkg);
+    }
+
+    private boolean systemPackage(String pkg) {
+        android.content.pm.ResolveInfo home = getPackageManager().resolveActivity(
+            new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+        android.telecom.TelecomManager telecom = getSystemService(android.telecom.TelecomManager.class);
+        return pkg.equals(getPackageName()) || pkg.equals("android") || pkg.equals("com.android.systemui")
+            || (home != null && home.activityInfo != null && pkg.equals(home.activityInfo.packageName))
+            || (telecom != null && pkg.equals(telecom.getDefaultDialerPackage()))
+            || pkg.equals("com.android.settings") || pkg.endsWith(".permissioncontroller")
+            || pkg.endsWith(".packageinstaller") || pkg.equals("com.hihonor.systemmanager");
+    }
+
+    private boolean locked() {
+        KeyguardManager keyguard = getSystemService(KeyguardManager.class);
+        return keyguard != null && keyguard.isKeyguardLocked();
+    }
+
+    private boolean openYisle() {
+        try {
+            startActivity(new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private static String label(AccessibilityNodeInfo node) {
+        CharSequence value = node.getText();
+        if (value == null || value.length() == 0) value = node.getContentDescription();
+        if ((value == null || value.length() == 0) && Build.VERSION.SDK_INT >= 26) value = node.getHintText();
+        return value == null ? "" : value.toString().trim();
+    }
+
+    private static boolean sensitive(AccessibilityNodeInfo node) {
+        return node.isPassword() || (Build.VERSION.SDK_INT >= 34 && node.isAccessibilityDataSensitive());
+    }
+
+    private void collect(AccessibilityNodeInfo node, StringBuilder out, int depth, int[] visited) {
+        if (node == null || depth > 18 || visited[0]++ >= 400 || out.length() >= 4000
+                || sensitive(node) || !node.isVisibleToUser()) return;
+        String label = label(node);
+        if (!label.isEmpty()) {
+            out.append(node.isEditable() ? "[输入框] " : node.isClickable() ? "[按钮] " : "");
+            out.append(label.substring(0, Math.min(label.length(), 220))).append('\n');
+        }
+        for (int i = 0; i < node.getChildCount() && visited[0] < 400 && out.length() < 4000; i++)
+            collect(node.getChild(i), out, depth + 1, visited);
+    }
+
+    JSObject readPage() {
+        if (locked()) return result(false, "手机已锁屏");
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || root.getPackageName() == null) return result(false, "当前页不可读取");
+        String pkg = root.getPackageName().toString();
+        if (systemPackage(pkg))
+            return result(false, "请先切到要读取的应用");
+        StringBuilder out = new StringBuilder();
+        collect(root, out, 0, new int[]{0});
+        if (out.length() == 0) return result(false, "当前页没有可读取的文字或控件");
+        return result(true, "已读取当前页").put("packageName", pkg).put("text", out.toString().trim());
+    }
+
+    private void find(AccessibilityNodeInfo node, String target, String operation, int depth,
+                      int[] visited, java.util.List<AccessibilityNodeInfo> matches) {
+        if (node == null || depth > 18 || visited[0]++ >= 400 || matches.size() > 1
+                || sensitive(node) || !node.isVisibleToUser()) return;
+        boolean scroll = operation.equals("scrollForward") || operation.equals("scrollBackward");
+        boolean matchesTarget = target.isEmpty() ? scroll || operation.equals("input") : label(node).equals(target);
+        if (matchesTarget && (scroll ? node.isScrollable() : operation.equals("input") ? node.isEditable() : true)) {
+            AccessibilityNodeInfo candidate = node;
+            if (operation.equals("tap")) {
+                for (int i = 0; i < 5 && candidate != null && !candidate.isClickable(); i++)
+                    candidate = candidate.getParent();
+                if (candidate != null && !candidate.isClickable()) candidate = null;
+            }
+            if (candidate != null && !sensitive(candidate) && !matches.contains(candidate)) matches.add(candidate);
+        }
+        for (int i = 0; i < node.getChildCount() && visited[0] < 400 && matches.size() < 2; i++)
+            find(node.getChild(i), target, operation, depth + 1, visited, matches);
+    }
+
+    JSObject operate(String pkg, String operation, String target, String text) {
+        if (locked()) return result(false, "手机已锁屏");
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || root.getPackageName() == null || !pkg.contentEquals(root.getPackageName())
+                || systemPackage(pkg)) return result(false, "当前应用已变化或不支持代操作");
+        int action;
+        Bundle args = null;
+        switch (operation) {
+            case "tap": action = AccessibilityNodeInfo.ACTION_CLICK; break;
+            case "input":
+                if (text.length() > 3000) return result(false, "输入内容太长");
+                action = AccessibilityNodeInfo.ACTION_SET_TEXT;
+                args = new Bundle();
+                args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+                break;
+            case "scrollForward": action = AccessibilityNodeInfo.ACTION_SCROLL_FORWARD; break;
+            case "scrollBackward": action = AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD; break;
+            default: return result(false, "未知操作");
+        }
+        java.util.List<AccessibilityNodeInfo> matches = new java.util.ArrayList<>();
+        find(root, target, operation, 0, new int[]{0}, matches);
+        if (matches.size() != 1) return result(false, matches.isEmpty() ? "找不到可操作的控件" : "有多个同名控件");
+        return matches.get(0).performAction(action, args) ? result(true, "操作已执行") : result(false, "目标应用没有执行操作");
+    }
+
+    JSObject lockPhone() {
+        if (locked()) return result(true, "手机已经锁屏");
+        return Build.VERSION.SDK_INT >= 28 && performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+            ? result(true, "已锁屏") : result(false, "系统未执行锁屏");
+    }
+
+    void armCapture(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 30) {
+            call.resolve(result(false, "截图需要 Android 11 或更新版本"));
+            return;
+        }
+        finishCapture(result(false, "已被新的截图请求取代"));
+        captureCall = call;
+        LinearLayout bar = new LinearLayout(this);
+        Button take = new Button(this);
+        take.setText("截图并发送");
+        take.setOnClickListener(view -> {
+            if (locked()) {
+                finishCapture(result(false, "手机已锁屏"));
+                return;
+            }
+            removeCaptureBar();
+            main.postDelayed(() -> capture(call), 350);
+        });
+        Button cancel = new Button(this);
+        cancel.setText("取消");
+        cancel.setOnClickListener(view -> {
+            finishCapture(result(false, "截图已取消"));
+            openYisle();
+        });
+        bar.addView(take);
+        bar.addView(cancel);
+        WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        layout.gravity = Gravity.TOP | Gravity.END;
+        layout.y = (int) (64 * getResources().getDisplayMetrics().density);
+        try {
+            getSystemService(WindowManager.class).addView(bar, layout);
+            captureBar = bar;
+            main.postDelayed(expireCapture, 120_000);
+        } catch (RuntimeException e) {
+            finishCapture(result(false, "打不开截图浮窗"));
+        }
+    }
+
+    @android.annotation.TargetApi(30)
+    private void capture(PluginCall call) {
+        if (captureCall != call) return;
+        if (locked()) {
+            finishCapture(result(false, "手机已锁屏"));
+            return;
+        }
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
+                @Override public void onSuccess(ScreenshotResult image) {
+                    String data = null;
+                    Bitmap source = null;
+                    Bitmap scaled = null;
+                    try (android.hardware.HardwareBuffer buffer = image.getHardwareBuffer();
+                         ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+                        if (captureCall != call) return;
+                        source = Bitmap.wrapHardwareBuffer(buffer, image.getColorSpace());
+                        if (source != null) {
+                            float ratio = Math.min(1f, 1800f / Math.max(source.getWidth(), source.getHeight()));
+                            scaled = Bitmap.createScaledBitmap(source, Math.max(1, Math.round(source.getWidth() * ratio)),
+                                Math.max(1, Math.round(source.getHeight() * ratio)), true);
+                            if (scaled.compress(Bitmap.CompressFormat.JPEG, 84, bytes))
+                                data = Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP);
+                        }
+                    } catch (Exception ignored) {
+                        // Protected or unavailable buffers are not sent.
+                    } finally {
+                        if (scaled != null && scaled != source) scaled.recycle();
+                        if (source != null) source.recycle();
+                    }
+                    if (captureCall != call) return;
+                    finishCapture(data == null ? result(false, "无法读取截图") : result(true, "已截图").put("base64", data));
+                    openYisle();
+                }
+                @Override public void onFailure(int code) {
+                    if (captureCall != call) return;
+                    finishCapture(result(false, "当前页面无法截图"));
+                    openYisle();
+                }
+            });
+        } catch (RuntimeException e) {
+            finishCapture(result(false, "当前页面无法截图"));
+            openYisle();
+        }
+    }
+
+    private void removeCaptureBar() {
+        if (captureBar == null) return;
+        LinearLayout bar = captureBar;
+        captureBar = null;
+        if (bar.isAttachedToWindow()) getSystemService(WindowManager.class).removeView(bar);
+    }
+
+    private void finishCapture(JSObject reply) {
+        main.removeCallbacks(expireCapture);
+        removeCaptureBar();
+        PluginCall call = captureCall;
+        captureCall = null;
+        if (call != null) call.resolve(reply);
+    }
+}

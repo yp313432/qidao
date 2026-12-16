@@ -251,7 +251,7 @@ async function readUsage(days: number): Promise<Reading<UsageFacts>> {
     }
   }
 
-async function readScreen(): Promise<Reading<{ interactive: boolean; locked: boolean }>> {
+async function readScreen(): Promise<Reading<{ interactive: boolean; locked: boolean; display?: "on" | "off" | "doze" }>> {
   const n = await nativeSense();
   if (!n) {
     return { ok: false, gap: "web", detail: "屏幕亮没亮只有装了 App 才读得到" };
@@ -260,7 +260,7 @@ async function readScreen(): Promise<Reading<{ interactive: boolean; locked: boo
     const r = await n.api.screen();
     return {
       ok: true,
-      value: { interactive: r.interactive !== false, locked: Boolean(r.locked) },
+      value: { interactive: r.interactive !== false, locked: Boolean(r.locked), display: r.display },
     };
   } catch (e) {
     return { ok: false, gap: "error", detail: errText(e) };

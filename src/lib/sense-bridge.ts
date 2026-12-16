@@ -39,7 +39,7 @@ export type SenseBridgeApi = {
     network?: string;
     online?: boolean | null;
   }>;
-  screen: () => Promise<{ interactive?: boolean; locked?: boolean }>;
+  screen: () => Promise<{ interactive?: boolean; locked?: boolean; display?: "on" | "off" | "doze" }>;
   notifications: () => Promise<{
     enabled?: boolean;
     granted?: boolean;

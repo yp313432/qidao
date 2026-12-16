@@ -26,6 +26,7 @@ export type AwarenessItem = { id: string; title: string; text: string };
 export function modeOf(id: string): "ask" | "allow" | "deny" {
   const m = useApp.getState().settings.permissions?.[id];
   if (m) return m;
+  if (id === "app_control") return "deny";
   return permissionDef(id)?.risk === "L0" ? "allow" : "ask";
 }
 

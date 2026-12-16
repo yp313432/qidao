@@ -492,16 +492,19 @@ export function senseUsage(r: Reading<UsageFacts>): SenseOutcome {
 
 /* ─────────────────────── 7. 屏幕亮着没 ─────────────────────── */
 
-export type ScreenFacts = { interactive: boolean; locked: boolean };
+export type ScreenFacts = { interactive: boolean; locked: boolean; display?: "on" | "off" | "doze" };
 
 export function senseScreen(r: Reading<ScreenFacts>): SenseOutcome {
   if (!r.ok) return gapOutcome(r.gap, r.detail);
   const v = r.value;
-  const what = !v.interactive ? "屏幕黑着" : v.locked ? "屏幕亮着，还锁着" : "屏幕亮着，已解锁";
+  const display = v.display ?? (v.interactive ? "on" : "off");
+  const what = display === "doze" ? "屏幕处于息屏显示"
+    : display === "off" ? "屏幕黑着" : v.locked ? "屏幕亮着，还锁着" : "屏幕亮着，已解锁";
   return {
     ok: true,
     interactive: v.interactive,
     locked: v.locked,
+    ...(v.display && { display: v.display }),
     summary: what,
   };
 }

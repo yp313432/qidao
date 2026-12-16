@@ -173,6 +173,11 @@ export const ACTION_PERMISSION: Partial<Record<AppAction["kind"], PermissionId>>
    * 所以风险按"能不能改变你手机上的东西"分：看一眼与叫出来是 L0/L1，
    * 碰内容和写日历是 L2（默认每次问一下）。见 `lib/native-device.ts`。
    */
+  "device.readPage": "read_phone_page",
+  "device.operate": "operate_phone",
+  "device.lockPhone": "lock_phone",
+  "device.limitApp": "app_control",
+  "device.returnYisle": "app_control",
   "device.listApps": "app_list",
   "device.openApp": "app_open",
   "device.share": "share_out",
@@ -412,6 +417,16 @@ export function actionTitle(action: AppAction): string {
       return "看一眼今天每个 App 用了多久";
     case "sense.screen":
       return "看一眼屏幕状态";
+    case "device.readPage":
+      return "读取手机当前页面";
+    case "device.operate":
+      return `在 ${action.app} 中操作${action.target ? `「${action.target}」` : ""}`;
+    case "device.lockPhone":
+      return "锁定手机屏幕";
+    case "device.limitApp":
+      return `限制「${action.app}」${action.minutes} 分钟`;
+    case "device.returnYisle":
+      return "返回 Yisle";
     case "device.listApps":
       return "看一眼装了哪些 App";
     case "device.openApp":

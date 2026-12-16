@@ -108,7 +108,7 @@ export const PERMISSIONS: PermissionDef[] = [
    * 只读数据（跟 `see_location` 一个口径）。他调的时候会弹一次卡片，
    * 用户点「以后都允许」之后就一路畅通 —— 那也正是"我给你开了权限，你主动用"的姿势。
    */
-  { id: "read_screen", title: "读取屏幕状态", hint: "只读取亮屏和锁屏状态。", risk: "L0", status: "system", group: "sense" },
+  { id: "read_screen", title: "读取屏幕状态", hint: "只读取亮屏和锁屏状态。", risk: "L0", status: "system", group: "device" },
   { id: "read_notifications", title: "读取手机通知", hint: "允许 AI 读取已采集的手机通知。", risk: "L2", status: "system", group: "sense" },
   {
     id: "read_usage",
@@ -227,6 +227,10 @@ export const PERMISSIONS: PermissionDef[] = [
 
   // ---------------- 动手（零权限，交系统做） ----------------
   // 这一组全都靠系统 Intent 完成，不需要无障碍也不需要 Shizuku（见 lib/native-device.ts）。
+  { id: "read_phone_page", title: "读取当前页面", hint: "读取当前应用的文字与控件，内容会交给聊天模型。", risk: "L2", status: "system", group: "device" },
+  { id: "operate_phone", title: "代操作", hint: "允许点击、滚动和填写当前应用的控件。", risk: "L2", status: "system", group: "device" },
+  { id: "lock_phone", title: "锁屏", hint: "", risk: "L2", status: "system", group: "device" },
+  { id: "app_control", title: "应用管控", hint: "允许他自主限制白名单以外的应用，或把你带回 Yisle。", risk: "L2", status: "system", group: "device" },
   { id: "app_list", title: "读取已装应用", hint: "", risk: "L0", status: "ready", group: "sense" },
   { id: "app_open", title: "打开应用", hint: "", risk: "L1", status: "ready", group: "device" },
   { id: "share_out", title: "打开分享面板", hint: "由你选择接收方并确认发送。", risk: "L1", status: "ready", group: "device" },
@@ -253,7 +257,7 @@ export function permissionDef(id: string): PermissionDef | undefined {
 export function defaultPermissions(): Record<string, PermissionMode> {
   const out: Record<string, PermissionMode> = {};
   for (const p of PERMISSIONS) {
-    out[p.id] = p.risk === "L0" ? "allow" : p.risk === "L4" ? "deny" : "ask";
+    out[p.id] = p.risk === "L0" ? "allow" : p.risk === "L4" || p.id === "app_control" ? "deny" : "ask";
   }
   return out;
 }

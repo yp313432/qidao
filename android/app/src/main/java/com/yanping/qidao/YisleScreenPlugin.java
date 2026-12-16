@@ -1,0 +1,142 @@
+package com.yanping.qidao;
+
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ResolveInfo;
+import android.provider.Settings;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
+@CapacitorPlugin(name = "YisleScreen")
+public class YisleScreenPlugin extends Plugin {
+    @PluginMethod public void status(PluginCall call) {
+        SharedPreferences config = YisleScreenService.control(getContext());
+        JSArray list = new JSArray();
+        for (String pkg : config.getStringSet("allowlist", Collections.emptySet())) list.put(pkg);
+        JSArray limits = new JSArray();
+        long now = System.currentTimeMillis();
+        for (java.util.Map.Entry<String, ?> entry : YisleScreenService.limits(getContext()).getAll().entrySet()) {
+            if (entry.getValue() instanceof Long && (Long) entry.getValue() > now)
+                limits.put(new JSObject().put("app", entry.getKey()).put("until", entry.getValue()));
+        }
+        call.resolve(new JSObject().put("connected", YisleScreenService.active != null)
+            .put("enabled", config.getBoolean("enabled", false)).put("allowlist", list).put("limits", limits));
+    }
+
+    @PluginMethod public void openSettings(PluginCall call) {
+        try {
+            getActivity().startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            call.resolve(YisleScreenService.result(true, "已打开系统设置"));
+        } catch (RuntimeException e) {
+            call.resolve(YisleScreenService.result(false, "打不开系统设置"));
+        }
+    }
+
+    @PluginMethod public void setControl(PluginCall call) {
+        SharedPreferences config = YisleScreenService.control(getContext());
+        SharedPreferences.Editor edit = config.edit();
+        Boolean enabled = call.getBoolean("enabled");
+        JSArray items = call.getArray("allowlist");
+        Set<String> list = new HashSet<>();
+        if (items != null) {
+            for (int i = 0; i < items.length(); i++) {
+                String pkg = items.optString(i);
+                if (pkg.matches("[a-zA-Z0-9_.]+")) list.add(pkg);
+            }
+            edit.putStringSet("allowlist", list);
+        }
+        if (enabled != null) edit.putBoolean("enabled", enabled);
+        if (!edit.commit()) {
+            call.resolve(YisleScreenService.result(false, "应用管控设置未保存"));
+            return;
+        }
+        SharedPreferences.Editor limits = YisleScreenService.limits(getContext()).edit();
+        if (Boolean.FALSE.equals(enabled)) limits.clear();
+        else for (String pkg : list) limits.remove(pkg);
+        limits.apply();
+        call.resolve(YisleScreenService.result(true, "已保存"));
+    }
+
+    @PluginMethod public void release(PluginCall call) {
+        String pkg = call.getString("app", "");
+        YisleScreenService.limits(getContext()).edit().remove(pkg).apply();
+        call.resolve(YisleScreenService.result(true, "已解除限制"));
+    }
+
+    @PluginMethod public void limit(PluginCall call) {
+        YisleScreenService service = YisleScreenService.active;
+        if (service == null || !YisleScreenService.control(getContext()).getBoolean("enabled", false)) {
+            call.resolve(YisleScreenService.result(false, "请开启应用管控和安卓无障碍"));
+            return;
+        }
+        String query = call.getString("app", "").trim();
+        Double minutes = call.getDouble("minutes");
+        if (query.isEmpty() || minutes == null || !Double.isFinite(minutes) || minutes <= 0
+                || minutes * 60_000d >= Long.MAX_VALUE - System.currentTimeMillis()) {
+            call.resolve(YisleScreenService.result(false, "请提供应用和有效的限制时长"));
+            return;
+        }
+        Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        Set<String> matches = new HashSet<>();
+        for (ResolveInfo app : getContext().getPackageManager().queryIntentActivities(launcher, 0)) {
+            if (query.equals(app.activityInfo.packageName) ||
+                query.equalsIgnoreCase(app.loadLabel(getContext().getPackageManager()).toString())) matches.add(app.activityInfo.packageName);
+        }
+        if (matches.size() != 1) {
+            call.resolve(YisleScreenService.result(false, "请指定一个已安装应用的准确名称或包名"));
+            return;
+        }
+        String pkg = matches.iterator().next();
+        if (service.protectedPackage(pkg)) {
+            call.resolve(YisleScreenService.result(false, "该应用不在管控范围内"));
+            return;
+        }
+        long until = System.currentTimeMillis() + Math.max(1, Math.round(minutes * 60_000d));
+        YisleScreenService.limits(getContext()).edit().putLong(pkg, until).apply();
+        service.onMain(() -> service.applyLimitToCurrentApp(pkg));
+        call.resolve(YisleScreenService.result(true, "已设置应用限制"));
+    }
+
+    @PluginMethod public void returnHome(PluginCall call) {
+        YisleScreenService service = YisleScreenService.active;
+        if (service == null || !YisleScreenService.control(getContext()).getBoolean("enabled", false)) {
+            call.resolve(YisleScreenService.result(false, "请开启应用管控和安卓无障碍"));
+            return;
+        }
+        service.onMain(() -> call.resolve(service.returnIfAllowed()));
+    }
+
+    @PluginMethod public void readPage(PluginCall call) {
+        YisleScreenService service = YisleScreenService.active;
+        if (service == null) call.resolve(YisleScreenService.result(false, "请开启安卓无障碍"));
+        else service.onMain(() -> call.resolve(service.readPage()));
+    }
+
+    @PluginMethod public void operate(PluginCall call) {
+        YisleScreenService service = YisleScreenService.active;
+        if (service == null) call.resolve(YisleScreenService.result(false, "请开启安卓无障碍"));
+        else service.onMain(() -> call.resolve(service.operate(call.getString("app", ""),
+            call.getString("operation", ""), call.getString("target", ""), call.getString("text", ""))));
+    }
+
+    @PluginMethod public void lockPhone(PluginCall call) {
+        YisleScreenService service = YisleScreenService.active;
+        if (service == null) call.resolve(YisleScreenService.result(false, "请开启安卓无障碍"));
+        else service.onMain(() -> call.resolve(service.lockPhone()));
+    }
+
+    @PluginMethod public void armCapture(PluginCall call) {
+        YisleScreenService service = YisleScreenService.active;
+        if (service == null) call.resolve(YisleScreenService.result(false, "请开启安卓无障碍"));
+        else service.onMain(() -> service.armCapture(call));
+    }
+}

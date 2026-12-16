@@ -195,6 +195,17 @@ public class SenseBridgePlugin extends Plugin {
     } catch (Exception ignored) {
       /* 同上 */
     }
+    android.hardware.display.DisplayManager manager = ctx.getSystemService(android.hardware.display.DisplayManager.class);
+    android.view.Display display = manager == null ? null : manager.getDisplay(android.view.Display.DEFAULT_DISPLAY);
+    if (display != null) {
+      switch (display.getState()) {
+        case android.view.Display.STATE_OFF: ret.put("display", "off"); break;
+        case android.view.Display.STATE_ON: ret.put("display", "on"); break;
+        case android.view.Display.STATE_DOZE:
+        case android.view.Display.STATE_DOZE_SUSPEND: ret.put("display", "doze"); break;
+        default: break;
+      }
+    }
     ret.put("interactive", interactive);
     ret.put("locked", locked);
     call.resolve(ret);

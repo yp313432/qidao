@@ -1,3 +1,4 @@
+import { hasScreenControl, screenControl } from "@/lib/screen-control";
 import { KButton } from "@/components/ui-kit";
 import { redactError } from "@/lib/chat-errors";
 import { useEffect } from "react";
@@ -29,6 +30,12 @@ export function ActionGate() {
   const pending = useApp((s) => s.pendingActions);
   const servers = useApp((s) => s.mcp);
   const permissions = useApp((s) => s.settings.permissions);
+  const hydrated = useApp((s) => s.hydrated);
+  const appControlAllowed = permissions.app_control === "allow";
+  useEffect(() => {
+    if (!hydrated || appControlAllowed || !hasScreenControl()) return;
+    void screenControl.setControl({ enabled: false }).catch(() => {});
+  }, [hydrated, appControlAllowed]);
   const navigate = useNavigate();
 
   const current = pending[0] ?? null;
@@ -47,7 +54,9 @@ export function ActionGate() {
     ? "ask"
     : !current.permission
       ? "allow"
-      : (permissions[current.permission] ?? "ask");
+      : current.permission === "app_control" && permissions.app_control !== "allow"
+        ? "deny"
+        : (permissions[current.permission] ?? "ask");
 
   const go = (p: string) => void navigate({ to: p as unknown as "/" });
 

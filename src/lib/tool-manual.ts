@@ -87,6 +87,7 @@ const actionSpecByKind = new Map<string, ActionTool>(ACTION_SCHEMA.map(({ kind }
 
 function actionVisible(kind: AppAction["kind"], settings: ManualSettings): boolean {
   const permission = ACTION_PERMISSION[kind];
+  if (permission === "app_control" && settings.permissions?.app_control !== "allow") return false;
   return (!permission || (permissionDef(permission)?.risk !== "L4" && settings.permissions?.[permission] !== "deny")) &&
     (kind !== "emotion.report" || settings.emotionReporting !== false) &&
     (kind !== "sticker.send" || settings.aiStickers !== false);

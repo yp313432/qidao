@@ -53,6 +53,7 @@ import { ACTION_PERMISSION, actionTitle } from "./action-meta";
 import { DEFAULT_MCP, normalizeTools, closeMcpSession } from "./mcp";
 import type { SkillPackage } from "./skills";
 import { isOwnApi, QUOTA_LIMIT, QUOTA_WINDOW_MS, type ModelId } from "./models";
+import { holdScreenResult } from "./screen-result";
 import { defaultPermissions, permissionDef } from "./permissions";
 import { kindLabel, parseMusicLink } from "./music-embed";
 import { startOfDay } from "@/lib/days";
@@ -980,12 +981,13 @@ export const useApp = create<AppState>()(
           const item = s.pendingActions.find((p) => p.id === id);
           if (!item) return {};
           const nextMode: PermissionMode = allow ? "allow" : "deny";
+          const logId = uid("log");
           const entry: ActionLogEntry = {
-            id: uid("log"),
+            id: logId,
             title: item.title,
             permission: item.permission,
             result: allow ? (remember ? "auto" : "allowed") : "denied",
-            message,
+            message: item.action.kind === "device.readPage" ? holdScreenResult(logId, message) : message,
             at: Date.now(),
           };
           /** 没有权限的动作不存在"记住这次选择"（`item.permission` 是 undefined） */
