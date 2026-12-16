@@ -28,7 +28,7 @@ const WORD: Record<EnvItem["status"], string> = {
  * 不取决于代码。手机上打不开麦克风时，先来这页看是哪一条卡住了。
  */
 export function EnvView() {
-  useActivity("在看环境自检");
+  useActivity("在看开发自检");
   const scrollRef = useScrollMemory("env");
   const [items, setItems] = useState<EnvItem[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -84,7 +84,7 @@ export function EnvView() {
   return (
     <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-above-nav">
       <PageHeader
-        title="环境自检"
+        title="开发自检"
         right={
           <button
             type="button"
@@ -98,7 +98,7 @@ export function EnvView() {
       />
 
       <section className="mt-2 px-4">
-        <div className="lq-pane rounded-3xl border border-line bg-surface px-4 py-3.5">
+        <div className="k-card">
           {!sum ? (
             <p className="text-[12px] text-subtle">检测中…</p>
           ) : (
@@ -116,7 +116,7 @@ export function EnvView() {
       </section>
 
       <section className="mt-4 px-4">
-        <div className="lq-pane divide-y divide-line rounded-3xl border border-line bg-surface px-4">
+        <div className="k-card divide-y divide-line">
           {(items ?? []).map((it) => (
             <div key={it.id} className="py-3">
               <div className="flex items-start gap-2.5">
@@ -139,7 +139,7 @@ export function EnvView() {
                   </div>
                   <p className="mt-1 break-all text-[11px] leading-4 text-muted">{it.detail}</p>
                   {it.fix && (
-                    <p className="mt-1.5 break-all rounded-xl bg-fg/8 px-2.5 py-1.5 text-[11px] leading-4 text-fg">
+                    <p className="mt-1.5 break-all rounded-[var(--k-card-radius)] bg-fg/8 px-2.5 py-1.5 text-[11px] leading-4 text-fg">
                       怎么办：{it.fix}
                     </p>
                   )}
@@ -157,7 +157,7 @@ export function EnvView() {
                     </button>
                   )}
                   {it.action?.kind === "locateProbe" && probe && (
-                    <div className="mt-2 rounded-xl bg-fg/8 px-2.5 py-2">
+                    <div className="mt-2 rounded-[var(--k-card-radius)] bg-fg/8 px-2.5 py-2">
                       {probe.steps.map((st) => (
                         <p key={st.name} className="mt-1 text-[11px] leading-4 first:mt-0">
                           <span className={st.ok ? "text-ok" : "text-warn"}>
@@ -193,14 +193,14 @@ export function EnvView() {
           ⚠️ 只记"在干什么 + 数字"，不记聊天内容、不记密钥（见 breadcrumbs.ts 的纪律）。
          ───────────────────────────────────────────────────────────── */}
       <section className="mt-4 px-4">
-        <div className="lq-pane rounded-3xl border border-line bg-surface px-4 py-3.5">
+        <div className="k-card">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[13px] font-medium">上次运行痕迹</p>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={reloadRun}
-                className="rounded-full bg-chip px-2.5 py-1 text-[11px] text-muted active:bg-surface"
+                className="k-btn"
               >
                 刷新
               </button>
@@ -210,7 +210,7 @@ export function EnvView() {
                   clearCrumbs();
                   reloadRun();
                 }}
-                className="rounded-full bg-chip px-2.5 py-1 text-[11px] text-muted active:bg-surface"
+                className="k-btn"
               >
                 清空
               </button>
@@ -255,7 +255,7 @@ export function EnvView() {
       </section>
 
       <section className="mt-4 px-4">
-        <div className="lq-pane rounded-3xl border border-line bg-surface px-4 py-3.5">
+        <div className="k-card">
           <p className="text-[13px] font-medium">封装成 APP 之后会怎样</p>
           <ul className="mt-2 space-y-2 text-[11px] leading-4 text-muted">
             <li>

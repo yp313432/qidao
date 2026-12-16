@@ -1,49 +1,34 @@
 import { RemoteMemorySettings } from "@/components/me/remote-memory-settings";
 import { RequestUsage } from "@/components/me/request-usage";
+import { MeSections } from "@/components/me/me-sections";
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/shared/page-header";
-import { computeContext, computeStorage, prettyBytes, type StorageUsage } from "@/lib/context";
+import { computeContext } from "@/lib/context";
 import { summarizeNow } from "@/lib/summarizer";
-import { StorageModeCard } from "@/components/shared/storage-mode-card";
 import { Row, SliderRow } from "@/components/me/me-widgets";
 import { ContextPolicySettings } from "@/components/me/context-policy-settings";
 import { dailyConversation } from "@/lib/story";
 import { SUMMARY_EARLY_TOKENS } from "@/lib/summary";
-import { backupAt, readFailedThisSession, recoveredFromBackup } from "@/lib/idb-storage";
 import { useApp } from "@/lib/store";
 import { useActivity } from "@/lib/use-activity";
 import { useScrollMemory } from "@/lib/ux";
 import { cn } from "@/lib/utils";
 
-export function MemoryView() {
+export function MemoryView({ page = "context" }: { page?: "context" | "recall" }) {
+  const recall = page === "recall";
+  const title = recall ? "记忆与摘要" : "上下文管理";
   const settings = useApp((s) => s.settings);
   const patch = useApp((s) => s.patchSettings);
   const requestLog = useApp((s) => s.requestLog);
   const conversations = useApp((s) => s.conversations);
-  useActivity("在看内存设置");
-  const scrollRef = useScrollMemory("memory");
+  useActivity(`在看${title}`);
+  const scrollRef = useScrollMemory(page === "recall" ? "memory-settings" : "memory");
 
-  const [store, setStore] = useState<StorageUsage | null>(null);
   const [mounted, setMounted] = useState(false);
   /** 「现在就总结一次」那一下在跑 */
   const [summarizing, setSummarizing] = useState(false);
   /** 「现在就总结一次」点完的那句话（成功/没得可摘都要说清） */
   const [summaryMsg, setSummaryMsg] = useState("");
-  /** 存档自动备份的时间（0 = 还没有）—— 见 lib/idb-storage 的"安全网" */
-  const [backupAtMs, setBackupAtMs] = useState(0);
-  useEffect(() => {
-    void backupAt().then(setBackupAtMs);
-  }, []);
-  /** 「多久之前」直接算（`relShort` 在 me-sections 里是局部的，没导出） */
-  const backupWhen = backupAtMs
-    ? (() => {
-        const min = Math.max(0, Math.round((Date.now() - backupAtMs) / 60000));
-        if (min < 1) return "刚刚";
-        if (min < 60) return `${min} 分钟前`;
-        const h = Math.round(min / 60);
-        return h < 24 ? `${h} 小时前` : `${Math.round(h / 24)} 天前`;
-      })()
-    : "";
   /** 当前这条对话的 id —— 摘要是**按对话**存的，所以要有它 */
   const conversationId = useApp((s) => dailyConversation(s)?.id ?? null);
   /** 当前对话那版摘要的正文（卡片里直接摊开，省得用户跑去对话顶部找） */
@@ -52,9 +37,6 @@ export function MemoryView() {
   );
 
   useEffect(() => setMounted(true), []);
-  useEffect(() => {
-    void computeStorage().then(setStore).catch(() => setStore(null));
-  }, [conversations.length]);
 
   // 预览读本地数据，等挂载后再算，避免服务端/客户端不一致
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 后三个依赖不参与闭包，是"数据一变就重算"的触发器
@@ -67,7 +49,10 @@ export function MemoryView() {
       ref={scrollRef}
       className="k-page flex min-h-0 flex-1 flex-col overflow-y-auto pb-above-nav"
     >
-      <PageHeader title="上下文与内存" />
+      <PageHeader title={title} />
+
+      {!recall && <>
+      <MeSections tab="usage" />
 
       {/* 预算 */}
       <section className="mt-2">
@@ -194,7 +179,10 @@ export function MemoryView() {
         </div>
       </section>
 
-      {/* 回忆 */}
+      <RequestUsage entries={requestLog} onClear={() => useApp.getState().clearRequestLog()} />
+      </>}
+
+      {recall && (
       <section className="mt-5">
         <div className="k-card divide-y divide-line">
           <div className="pb-1">
@@ -286,82 +274,7 @@ export function MemoryView() {
         </div>
       </section>
 
-      <RequestUsage entries={requestLog} onClear={() => useApp.getState().clearRequestLog()} />
-
-      {/* 思考链归档已经删掉（回复时当场就能看到，再存一份纯占地方）。
-          老数据在加载时已经清空，这里不再有这一块。 */}
-
-      {/* 存储方式（实验开关，PH3） */}
-      <StorageModeCard />
-
-      {/* 本地存储 */}
-      <section className="mt-5">
-        <div className="k-card">
-          {!store ? (
-            <p className="text-[12px] text-subtle">统计中…</p>
-          ) : (
-            <>
-              <div className="flex items-start justify-between gap-3">
-                <div className="k-row__body">
-                  <p className="k-row__title">网页数据占用</p>
-                  <p className="k-row__meta">
-                    {store.quotaBytes
-                      ? `浏览器给的额度 ${prettyBytes(store.quotaBytes)}`
-                      : "本机浏览器存储"}
-                  </p>
-                </div>
-                <span className="shrink-0 text-[15px] font-medium">
-                  {prettyBytes(store.localBytes + store.musicBytes)}
-                </span>
-              </div>
-              <ul className="mt-3 divide-y divide-line border-t border-line text-[12px]">
-                <li className="flex items-center justify-between gap-3 py-3">
-                  <span className="k-row__title">设置与数据</span>
-                  <span className="shrink-0 text-muted">{prettyBytes(store.localBytes)}</span>
-                </li>
-                <li className="flex items-center justify-between gap-3 py-3">
-                  <span className="k-row__title">本地音乐</span>
-                  <span className="shrink-0 text-muted">
-                    {prettyBytes(store.musicBytes)} · {store.musicTracks} 首
-                  </span>
-                </li>
-                {/*
-                  **存档安全网**的状态（2026-11，起因："数据全没了，我又没卸载过"）。
-                  存档现在是两份轮换 + 读坏自动退备份，这一行让人看得见它有没有在工作。
-                */}
-                <li className="flex items-start justify-between gap-3 py-3">
-                  <span className="k-row__title shrink-0">自动备份</span>
-                  <span className={cn("text-right text-[11px]", backupWhen ? "text-muted" : "text-warn")}>
-                    {backupWhen ? `${backupWhen}（读坏了会自动用它）` : "还没有（下次写入后就有了）"}
-                  </span>
-                </li>
-                {recoveredFromBackup && (
-                  <li className="py-3 text-warn">
-                    ⚠️ 上次是从备份恢复的 —— 主存档当时读不出来（原文件已保留，可去「数据」导出）
-                  </li>
-                )}
-                {readFailedThisSession && (
-                  <li className="py-3 text-warn">
-                    ⚠️ 这次启动**没读到本地存档** —— 已暂停自动保存，免得用空白把它盖掉。
-                    重启一次 App 试试。
-                  </li>
-                )}
-              </ul>
-              {store.breakdown.length > 0 && (
-                <ul className="mt-3 space-y-1 border-t border-line pt-2.5 text-[11px] leading-4 text-subtle">
-                  {store.breakdown.slice(0, 6).map((b) => (
-                    <li key={b.key} className="flex justify-between gap-3">
-                      <span className="truncate font-mono">{b.key}</span>
-                      <span className="shrink-0">{prettyBytes(b.bytes)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
-        </div>
-      </section>
-
+      )}
       <div className="h-6" />
     </div>
   );

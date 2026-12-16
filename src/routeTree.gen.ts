@@ -13,12 +13,15 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAboutRouteImport } from './routes/_app/about'
 import { Route as AppChatSettingsRouteImport } from './routes/_app/chat-settings'
+import { Route as AppConnectionChecksRouteImport } from './routes/_app/connection-checks'
 import { Route as AppCoreRouteImport } from './routes/_app/core'
 import { Route as AppDataRouteImport } from './routes/_app/data'
 import { Route as AppEnvRouteImport } from './routes/_app/env'
 import { Route as AppMeRouteImport } from './routes/_app/me'
 import { Route as AppMemoriesRouteImport } from './routes/_app/memories'
 import { Route as AppMemoryRouteImport } from './routes/_app/memory'
+import { Route as AppMemorySettingsRouteImport } from './routes/_app/memory-settings'
+import { Route as AppModelSupplyRouteImport } from './routes/_app/model-supply'
 import { Route as AppNotifyRouteImport } from './routes/_app/notify'
 import { Route as AppPermissionsRouteImport } from './routes/_app/permissions'
 import { Route as AppPetRouteImport } from './routes/_app/pet'
@@ -96,6 +99,11 @@ const AppChatSettingsRoute = AppChatSettingsRouteImport.update({
   path: '/chat-settings',
   getParentRoute: () => AppRoute,
 } as any)
+const AppConnectionChecksRoute = AppConnectionChecksRouteImport.update({
+  id: '/connection-checks',
+  path: '/connection-checks',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppCoreRoute = AppCoreRouteImport.update({
   id: '/core',
   path: '/core',
@@ -124,6 +132,16 @@ const AppMemoriesRoute = AppMemoriesRouteImport.update({
 const AppMemoryRoute = AppMemoryRouteImport.update({
   id: '/memory',
   path: '/memory',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMemorySettingsRoute = AppMemorySettingsRouteImport.update({
+  id: '/memory-settings',
+  path: '/memory-settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppModelSupplyRoute = AppModelSupplyRouteImport.update({
+  id: '/model-supply',
+  path: '/model-supply',
   getParentRoute: () => AppRoute,
 } as any)
 const AppNotifyRoute = AppNotifyRouteImport.update({
@@ -416,12 +434,15 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/about': typeof AppAboutRoute
   '/chat-settings': typeof AppChatSettingsRoute
+  '/connection-checks': typeof AppConnectionChecksRoute
   '/core': typeof AppCoreRoute
   '/data': typeof AppDataRoute
   '/env': typeof AppEnvRoute
   '/me': typeof AppMeRoute
   '/memories': typeof AppMemoriesRoute
   '/memory': typeof AppMemoryRoute
+  '/memory-settings': typeof AppMemorySettingsRoute
+  '/model-supply': typeof AppModelSupplyRoute
   '/notify': typeof AppNotifyRoute
   '/permissions': typeof AppPermissionsRoute
   '/pet': typeof AppPetRoute
@@ -483,12 +504,15 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/about': typeof AppAboutRoute
   '/chat-settings': typeof AppChatSettingsRoute
+  '/connection-checks': typeof AppConnectionChecksRoute
   '/core': typeof AppCoreRoute
   '/data': typeof AppDataRoute
   '/env': typeof AppEnvRoute
   '/me': typeof AppMeRoute
   '/memories': typeof AppMemoriesRoute
   '/memory': typeof AppMemoryRoute
+  '/memory-settings': typeof AppMemorySettingsRoute
+  '/model-supply': typeof AppModelSupplyRoute
   '/notify': typeof AppNotifyRoute
   '/permissions': typeof AppPermissionsRoute
   '/pet': typeof AppPetRoute
@@ -553,12 +577,15 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/_app/about': typeof AppAboutRoute
   '/_app/chat-settings': typeof AppChatSettingsRoute
+  '/_app/connection-checks': typeof AppConnectionChecksRoute
   '/_app/core': typeof AppCoreRoute
   '/_app/data': typeof AppDataRoute
   '/_app/env': typeof AppEnvRoute
   '/_app/me': typeof AppMeRoute
   '/_app/memories': typeof AppMemoriesRoute
   '/_app/memory': typeof AppMemoryRoute
+  '/_app/memory-settings': typeof AppMemorySettingsRoute
+  '/_app/model-supply': typeof AppModelSupplyRoute
   '/_app/notify': typeof AppNotifyRoute
   '/_app/permissions': typeof AppPermissionsRoute
   '/_app/pet': typeof AppPetRoute
@@ -624,12 +651,15 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/chat-settings'
+    | '/connection-checks'
     | '/core'
     | '/data'
     | '/env'
     | '/me'
     | '/memories'
     | '/memory'
+    | '/memory-settings'
+    | '/model-supply'
     | '/notify'
     | '/permissions'
     | '/pet'
@@ -691,12 +721,15 @@ export interface FileRouteTypes {
   to:
     | '/about'
     | '/chat-settings'
+    | '/connection-checks'
     | '/core'
     | '/data'
     | '/env'
     | '/me'
     | '/memories'
     | '/memory'
+    | '/memory-settings'
+    | '/model-supply'
     | '/notify'
     | '/permissions'
     | '/pet'
@@ -760,12 +793,15 @@ export interface FileRouteTypes {
     | '/_app'
     | '/_app/about'
     | '/_app/chat-settings'
+    | '/_app/connection-checks'
     | '/_app/core'
     | '/_app/data'
     | '/_app/env'
     | '/_app/me'
     | '/_app/memories'
     | '/_app/memory'
+    | '/_app/memory-settings'
+    | '/_app/model-supply'
     | '/_app/notify'
     | '/_app/permissions'
     | '/_app/pet'
@@ -869,6 +905,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppChatSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/connection-checks': {
+      id: '/_app/connection-checks'
+      path: '/connection-checks'
+      fullPath: '/connection-checks'
+      preLoaderRoute: typeof AppConnectionChecksRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/core': {
       id: '/_app/core'
       path: '/core'
@@ -909,6 +952,20 @@ declare module '@tanstack/react-router' {
       path: '/memory'
       fullPath: '/memory'
       preLoaderRoute: typeof AppMemoryRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/memory-settings': {
+      id: '/_app/memory-settings'
+      path: '/memory-settings'
+      fullPath: '/memory-settings'
+      preLoaderRoute: typeof AppMemorySettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/model-supply': {
+      id: '/_app/model-supply'
+      path: '/model-supply'
+      fullPath: '/model-supply'
+      preLoaderRoute: typeof AppModelSupplyRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/notify': {
@@ -1387,12 +1444,15 @@ const AppPlayRouteWithChildren =
 interface AppRouteChildren {
   AppAboutRoute: typeof AppAboutRoute
   AppChatSettingsRoute: typeof AppChatSettingsRoute
+  AppConnectionChecksRoute: typeof AppConnectionChecksRoute
   AppCoreRoute: typeof AppCoreRoute
   AppDataRoute: typeof AppDataRoute
   AppEnvRoute: typeof AppEnvRoute
   AppMeRoute: typeof AppMeRoute
   AppMemoriesRoute: typeof AppMemoriesRoute
   AppMemoryRoute: typeof AppMemoryRoute
+  AppMemorySettingsRoute: typeof AppMemorySettingsRoute
+  AppModelSupplyRoute: typeof AppModelSupplyRoute
   AppNotifyRoute: typeof AppNotifyRoute
   AppPermissionsRoute: typeof AppPermissionsRoute
   AppPetRoute: typeof AppPetRoute
@@ -1416,12 +1476,15 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAboutRoute: AppAboutRoute,
   AppChatSettingsRoute: AppChatSettingsRoute,
+  AppConnectionChecksRoute: AppConnectionChecksRoute,
   AppCoreRoute: AppCoreRoute,
   AppDataRoute: AppDataRoute,
   AppEnvRoute: AppEnvRoute,
   AppMeRoute: AppMeRoute,
   AppMemoriesRoute: AppMemoriesRoute,
   AppMemoryRoute: AppMemoryRoute,
+  AppMemorySettingsRoute: AppMemorySettingsRoute,
+  AppModelSupplyRoute: AppModelSupplyRoute,
   AppNotifyRoute: AppNotifyRoute,
   AppPermissionsRoute: AppPermissionsRoute,
   AppPetRoute: AppPetRoute,

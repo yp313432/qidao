@@ -11,6 +11,7 @@
 
 [data-material="liquid"] {
   --k-health-wave: color-mix(in oklab, var(--aster-surface) 82%, var(--aster-accent));
+  --k-settings-surface: color-mix(in oklab, var(--aster-bg) 62%, transparent);
   --k-health-card-bg: var(--k-surface);
   --k-health-card-rim: var(--k-idbar-line);
   --k-font-ui: var(--k-font-sans);

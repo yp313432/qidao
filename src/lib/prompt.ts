@@ -494,11 +494,10 @@ export function perceptionBlock(input: PromptInput): string {
       : "",
     ctx.now ? `客户端时间：${ctx.now}。` : "",
     ctx.userMessageTiming ? `最近用户消息的发送时间（手机本地时间）：${ctx.userMessageTiming}。` : "",
-    ctx.activity ? `用户此刻在做：${ctx.activity}。` : "",
     // 天气跟时间和"在做什么"并列 —— 属于"此刻"，不是资料
     ctx.weather ? `用户那边的天气：${ctx.weather}。` : "",
     ctx.nowPlaying ? `用户当前的音乐播放：${ctx.nowPlaying}。` : "",
-    ctx.recent && ctx.recent.length > 1
+    ctx.recent?.length
       ? `最近的活动轨迹（新→旧）：${ctx.recent.join(" → ")}。`
       : "",
     input.unifiedManual ? "" : permissionSnapshot(input.permissions),

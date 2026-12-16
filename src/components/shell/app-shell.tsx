@@ -39,6 +39,7 @@ import { isSolid, materialOf } from "@/lib/material";
 const PAPER_SUBPAGES = new Set([
   "/core", "/profile", "/space", "/chat-settings", "/notify",
   "/voice-settings", "/privacy", "/about", "/permissions", "/worldbook", "/data", "/env",
+  "/model-supply", "/connection-checks", "/memory", "/memory-settings",
   "/play/space/diary", "/play/space/letters",
   "/play/days", "/play/todo", "/play/tools/alarms", "/play/tools/tasks",
 ]);

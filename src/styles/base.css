@@ -95,3 +95,24 @@ html.q-app-viewport body {
     scroll-behavior: auto;
   }
 }
+
+/* Permission settings have one fixed-width, vertical scroll pane. */
+.k-page.permissions-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  overscroll-behavior-x: none;
+}
+
+.permissions-page .k-scroll {
+  min-width: 0;
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+  touch-action: pan-y pinch-zoom;
+}
+
+.permissions-page .permission-group {
+  flex-shrink: 0;
+}

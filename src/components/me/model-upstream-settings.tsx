@@ -1,7 +1,6 @@
 import { UpstreamSitePicker } from "./upstream-site-picker";
 import { UpstreamKeySwitch } from "./upstream-key-switch";
 import { UpstreamSettingsSheet } from "./upstream-settings-sheet";
-import { UpstreamNetworkSettings } from "./upstream-network-settings";
 import {
   normalizeUpstreamAddress,
   readLocalUpstreamSites,
@@ -20,7 +19,6 @@ import {
 import { useRef, useState } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { probeUpstreamModels } from "@/lib/platform";
-import { UpstreamDiagnostics } from "./upstream-diagnostics";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Section } from "./me-widgets";
@@ -42,7 +40,7 @@ export function ModelUpstreamSettings() {
   const [modelPickOpen, setModelPickOpen] = useState(false);
   /** 弹层里的搜索词（几十个名字里一个个翻太累） */
   const [modelPickQuery, setModelPickQuery] = useState("");
-  const [openChan, setOpenChan] = useState<"custom" | "gpt" | "network" | "diagnostics" | "">("");
+  const [openChan, setOpenChan] = useState<"custom" | "gpt" | "">("");
   const [sitePicker, setSitePicker] = useState(false);
   const [rememberKey, setRememberKey] = useState(false);
   const [siteError, setSiteError] = useState("");
@@ -241,7 +239,7 @@ export function ModelUpstreamSettings() {
     : [];
   return (
     <>
-      <Section title="用哪个">
+      <Section title="模型来源">
         <div role="group" aria-label="聊天线路">
           {[
             {
@@ -259,7 +257,7 @@ export function ModelUpstreamSettings() {
             },
             {
               id: "gpt",
-              title: "ChatGPT 计划",
+              title: "ChatGPT 订阅",
               active: chatGptActive,
               subtitle: switchingPlan
                 ? "正在检查本机授权…"
@@ -511,30 +509,6 @@ export function ModelUpstreamSettings() {
       {openChan === "gpt" && (
         <UpstreamSettingsSheet title="ChatGPT 计划" onClose={() => setOpenChan("")}>
           <ChatGptPlanSettings onUse={() => setOpenChan("")} />
-        </UpstreamSettingsSheet>
-      )}
-      <Section title="网络">
-        <button
-          type="button"
-          className="k-row flex w-full justify-between"
-          onClick={() => setOpenChan("network")}
-        >
-          网络环境
-          <ChevronRight className="size-4" />
-        </button>
-        <button
-          type="button"
-          className="k-row flex w-full justify-between"
-          onClick={() => setOpenChan("diagnostics")}
-        >
-          中转站质量检测
-          <ChevronRight className="size-4" />
-        </button>
-      </Section>
-      {openChan === "diagnostics" && <UpstreamDiagnostics onClose={() => setOpenChan("")} />}
-      {openChan === "network" && (
-        <UpstreamSettingsSheet title="网络环境" onClose={() => setOpenChan("")}>
-          <UpstreamNetworkSettings />
         </UpstreamSettingsSheet>
       )}
     </>

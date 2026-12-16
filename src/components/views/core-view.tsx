@@ -13,7 +13,7 @@ import { FileButton } from "@/components/shared/file-button";
 import { readImageFile } from "@/lib/image-file";
 import { PageHeader } from "@/components/shared/page-header";
 import { useApp } from "@/lib/store";
-import { GROUPS, PERMISSIONS, permissionSummary } from "@/lib/permissions";
+import { permissionSummary } from "@/lib/permissions";
 import { resolveAiName } from "@/lib/branding";
 import { CollapsingIdentityLayout } from "@/components/me/identity-card";
 
@@ -38,8 +38,8 @@ import { CollapsingIdentityLayout } from "@/components/me/identity-card";
 const ENTRIES: { to: string; label: string; hint: string; icon: LucideIcon }[] = [
   {
     to: "/permissions",
-    label: "感知权限",
-    hint: `${PERMISSIONS.length} 项能力，按 ${GROUPS.length} 组收着`,
+    label: "AI 权限",
+    hint: "查看和调整 AI 能读取与操作的内容",
     icon: ShieldCheck,
   },
   {
@@ -158,10 +158,9 @@ export function CoreView() {
         {/* 三个入口：跟工具页那排卡同一副骨架（.k-row + .k-tile） */}
         <section className="mt-5">
           <div className="k-sect">
-            <p className="k-sect__title">往下看</p>
-            <span className="k-sect__act">{String(ENTRIES.length).padStart(2, "0")}</span>
+            <p className="k-sect__title">AI 设置</p>
           </div>
-          <div className="flex flex-col gap-2">
+          <div className="paper-settings-list settings-directory">
             {ENTRIES.map((it) => {
               const Icon = it.icon;
               return (
@@ -180,7 +179,6 @@ export function CoreView() {
           </div>
         </section>
 
-        <p className="k-hint mt-6 px-1">点名字能改、点头像能换；其他设置点上面那三项进去改。</p>
       </CollapsingIdentityLayout>
     </div>
   );

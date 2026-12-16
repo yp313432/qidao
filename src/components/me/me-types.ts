@@ -10,4 +10,4 @@
  * 新页面都跑通之后整块删掉。
  */
 export type MeTab =
-  "space" | "chat" | "active" | "voice" | "privacy" | "about" | "usage" | "data" | "system";
+  "space" | "chat" | "active" | "voice" | "privacy" | "about" | "usage" | "data" | "system" | "supply" | "connection";

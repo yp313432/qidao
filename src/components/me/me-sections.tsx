@@ -4,6 +4,8 @@ import { foregroundResponseOn } from "@/lib/foreground-response-settings";
 import { BackgroundAutonomySetting } from "./background-autonomy-setting";
 import { MessageCapsuleSettings } from "./message-capsule-settings";
 import { ModelUpstreamSettings } from "./model-upstream-settings";
+import { ConnectionSettings } from "./connection-settings";
+import { StorageSettings } from "./storage-settings";
 import { usesChatGptPlan } from "@/lib/chatgpt-plan";
 import { ChatMessageSettings } from "./chat-message-settings";
 import { ChatDeliverySettings, ChatStickerSettings } from "./chat-delivery-settings";
@@ -222,7 +224,6 @@ export function MeSections({ tab }: { tab: MeTab }) {
 
   const usageSections = (
     <>
-      <ModelUpstreamSettings />
       <Section title={chatGptActive ? "今天的 ChatGPT 用量" : "今天用掉的"}>
         <div className="flex flex-col gap-1 py-1">
           {usageToday ? (
@@ -247,33 +248,18 @@ export function MeSections({ tab }: { tab: MeTab }) {
           </p>
         </div>
       </Section>
+    </>
+  );
 
-
-      <Section title="上下文与内存">
-        <Link
-          to="/memory"
-          className="flex items-center justify-between gap-3 rounded-[var(--k-card-radius)] px-3.5 py-3"
-        >
-          <span className="min-w-0">
-            <span className="block text-[13px] font-medium">预算 · 缓存 · 存储</span>
-            <span className="mt-0.5 block text-[11px] text-muted">
-              上下文 {settings.contextBudget} tokens · 保留最近 {settings.keepRecent} 条
-            </span>
-            <span className="mt-0.5 block text-[11px] text-subtle">
-              缓存命中率、思考链保留、本地占用都在这一页
-            </span>
-          </span>
-          <ChevronRight className="size-4 shrink-0 text-muted" />
-        </Link>
-      </Section>
-
-      {/* 工具调用探测：下一版要用原生 tools 干活，先得知道这把上游认不认 */}
-      <Section title="工具调用（原生 tools）">
+  const diagnosticSections = (
+    <>
+      <ConnectionSettings />
+      <Section title="工具调用检测">
         <p className="mb-2 text-[12px] leading-5 text-muted">
           Yisle 用「原生工具调用」干活 —— 但这件事实在取决于上游：有的中转会把工具调用
           吞掉、变成一坨普通文字，有的直接报错（还有的只跟流式一起给）。点一下测出来，再决定怎么接。
           <br />
-          用的就是上面那三格（地址 / 密钥 / 模型名），密钥只在本机这次请求里用。
+          使用「模型供应」中已保存的地址、密钥与模型。
         </p>
         {/* 现在到底走哪条通道 —— 不写清楚的话，用户永远不知道自己处在哪个状态 */}
         <div className="mb-2 flex flex-col gap-2">
@@ -1265,14 +1251,21 @@ export function MeSections({ tab }: { tab: MeTab }) {
       <div className="k-list">
         {sysGroups.weather.body}
         {dataSections}
+        <StorageSettings />
       </div>
     );
   }
+  if (tab === "supply") return <ModelUpstreamSettings />;
+  if (tab === "connection") return <div className="k-list">{diagnosticSections}</div>;
   if (tab === "about") {
     return (
       <div className="k-list">
-        {usageSections}
-        {sysGroups.dev.body}
+        <nav className="paper-settings-list settings-directory" aria-label="设置">
+          <Link className="k-row" to="/model-supply">模型供应</Link>
+          <Link className="k-row" to="/connection-checks">环境和检测</Link>
+          <Link className="k-row" to="/memory">上下文管理</Link>
+          <Link className="k-row" to="/env">开发自检</Link>
+        </nav>
       </div>
     );
   }

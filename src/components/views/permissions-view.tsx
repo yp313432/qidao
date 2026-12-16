@@ -1,16 +1,11 @@
 import { useEffect, useState } from "react";
 import { Row } from "@/components/me/me-widgets";
 import { PageHeader } from "@/components/shared/page-header";
-import { KFold, KOpt, KOpts } from "@/components/ui-kit";
+import { KFold } from "@/components/ui-kit";
 import {
   GROUPS,
-  PERMISSIONS,
-  RISK_LABEL,
-  STATUS_LABEL,
   permissionsOf,
-  type PermStatus,
   type PermissionDef,
-  type RiskLevel,
 } from "@/lib/permissions";
 import { isNativeApp } from "@/lib/platform";
 import { nativeSense, openSenseSettings, readSenseSourceSettings, type SenseSource, type SenseSourceSettings } from "@/lib/sense-bridge";
@@ -20,68 +15,46 @@ import { useActivity } from "@/lib/use-activity";
 import { useScrollMemory } from "@/lib/ux";
 import { formatClock } from "@/lib/utils";
 
-/**
- * AI 权限。
- *
- * 2026-11-07 用户点过一遍之后砍掉两块：
- *  · 顶上那个"分级说明"圆角框（L0–L4 图例 + 三句解释）—— 解释话太多，删。风险档位改成
- *    直接写在每条权限的标签里（`L2 写入` 一眼就懂），图例就不需要了；
- *  · 「他现在知道的」整块（感知预览 + 开发者自检，原 400 行）—— "我都能找到，又总结一遍，
- *    很占地方"，删。
- *
- * 现在整页只有两样东西：**按组分开的权限卡**（卡片式，展开看细项）+ 动作记录。
- */
-
 const MODES: { id: PermissionMode; label: string }[] = [
-  { id: "ask", label: "每次问我" },
-  { id: "allow", label: "直接允许" },
-  { id: "deny", label: "直接拒绝" },
+  { id: "allow", label: "允许" },
+  { id: "ask", label: "询问" },
+  { id: "deny", label: "拒绝" },
 ];
 
-/** 高危档位单独上警示色，其余用普通标签 —— 一页里只有真正要紧的那几条会跳出来。 */
-function riskTone(risk: RiskLevel): "warn" | undefined {
-  return risk === "L3" || risk === "L4" ? "warn" : undefined;
-}
+const PASSIVE_PERMISSIONS = new Set([
+  "read_trail", "read_history", "read_docs", "read_emotion", "read_thinking", "read_music",
+  "read_games", "read_garden", "read_learn", "read_settings", "gobang_read",
+]);
 
-function statusTone(status: PermStatus): "warn" | undefined {
-  return status === "forbidden" ? "warn" : undefined;
-}
-
-function PermissionBlock({ p }: { p: PermissionDef }) {
-  const permissions = useApp((s) => s.settings.permissions);
-  const mode = permissions?.[p.id] ?? (p.risk === "L0" ? "allow" : "ask");
+function PermissionBlock({ permission }: { permission: PermissionDef }) {
+  const stored = useApp((state) => state.settings.permissions?.[permission.id]);
+  const passive = PASSIVE_PERMISSIONS.has(permission.id);
+  const mode = stored ?? (permission.risk === "L0" ? "allow" : "ask");
+  const effective = passive && mode === "ask" ? "deny"
+    : permission.risk === "L3" && mode === "allow" ? "ask" : mode;
+  const options = MODES.filter(({ id }) =>
+    (!passive || id !== "ask") && (permission.risk !== "L3" || id !== "allow"),
+  );
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-start justify-between gap-2">
-        <div className="k-row__body">
-          <span className="k-row__title">{p.title}</span>
-          <span className="k-row__meta">{p.hint}</span>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-          <span className="k-stat" data-tone={riskTone(p.risk)}>
-            {p.risk} {RISK_LABEL[p.risk]}
-          </span>
-          <span className="k-stat" data-tone={statusTone(p.status)}>
-            {STATUS_LABEL[p.status]}
-          </span>
-        </div>
-      </div>
-
-      {p.status === "forbidden" ? (
-        <p className="k-hint">这类永远不交给模型，只能你自己在界面上操作。</p>
+    <div className="flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-b-0">
+      <label className="k-row__body" htmlFor={`permission-${permission.id}`}>
+        <span className="k-row__title">{permission.title}</span>
+        {permission.hint && <span className="k-row__meta">{permission.hint}</span>}
+      </label>
+      {permission.status === "forbidden" ? (
+        <span className="k-hint shrink-0">仅本人操作</span>
       ) : (
-        <KOpts cols={3}>
-          {MODES.map((m) => (
-            <KOpt
-              key={m.id}
-              active={mode === m.id}
-              onClick={() => useApp.getState().setPermission(p.id, m.id)}
-            >
-              {m.label}
-            </KOpt>
-          ))}
-        </KOpts>
+        <select
+          id={`permission-${permission.id}`}
+          className="k-input permission-choice shrink-0"
+          value={effective}
+          onChange={(event) => useApp.getState().setPermission(
+            permission.id, event.target.value as PermissionMode,
+          )}
+        >
+          {options.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+        </select>
       )}
     </div>
   );
@@ -127,12 +100,12 @@ function AndroidSenseSettings() {
   }
 
   return (
-    <KFold title="安卓感知" defaultOpen meta="两项共用系统的通知使用权">
+    <KFold title="安卓系统授权" meta="通知使用权">
       {sources ? (
         <div className="space-y-3">
-          <Row label="识别手机音乐" hint="读取网易云和 QQ 音乐的当前曲目与进度"
+          <Row label="识别手机音乐" hint="支持网易云音乐和 QQ 音乐。"
             checked={sources.music} disabled={saving} onChange={(value) => void update("music", value)} />
-          <Row label="接收普通通知" hint="关闭后清空通知缓存，已生成的动作记录仍可单独清除"
+          <Row label="采集手机通知" hint="关闭后清空通知缓存。"
             checked={sources.notifications} disabled={saving} onChange={(value) => void update("notifications", value)} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="k-hint">{sources.systemGranted ? "安卓通知使用权已开启" : "安卓通知使用权尚未开启"}</p>
@@ -153,20 +126,9 @@ export function PermissionsView() {
   const scrollRef = useScrollMemory("permissions");
   const actionLog = useApp((s) => s.actionLog);
 
-  const usable = PERMISSIONS.filter((p) => p.status === "ready" || p.status === "partial").length;
-
   return (
-    <div className="k-page">
-      <PageHeader
-        title="AI 权限"
-        right={
-          <span className="px-3">
-            <span className="k-stat">
-              {usable}/{PERMISSIONS.length} 可用
-            </span>
-          </span>
-        }
-      />
+    <div className="k-page permissions-page">
+      <PageHeader title="AI 权限" />
 
       <div ref={scrollRef} className="k-scroll k-list k-nav-space mt-2 min-h-0 flex-1">
         {isNativeApp() && <AndroidSenseSettings />}
@@ -174,9 +136,9 @@ export function PermissionsView() {
           const list = permissionsOf(g.id);
           if (list.length === 0) return null;
           return (
-            <KFold key={g.id} title={g.title} meta={g.note}>
+            <KFold key={g.id} title={g.title} className="permission-group">
               {list.map((p) => (
-                <PermissionBlock key={p.id} p={p} />
+                <PermissionBlock key={p.id} permission={p} />
               ))}
             </KFold>
           );
@@ -209,7 +171,7 @@ export function PermissionsView() {
           {actionLog.length === 0 ? (
             <p className="k-hint">还没有记录。他每次请求都会留在这里。</p>
           ) : (
-            <ul className="flex flex-col gap-2">
+            <ul className="flex min-w-0 flex-col gap-2 wrap-anywhere">
               {actionLog.slice(0, 12).map((l) => (
                 <li key={l.id} className="text-[length:var(--k-t-2)] leading-[var(--k-lh-2)]">
                   <span className="k-stat" data-tone={l.result === "denied" ? "warn" : "ok"}>

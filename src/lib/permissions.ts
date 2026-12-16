@@ -41,34 +41,25 @@ export type PermissionDef = {
   group: GroupId;
 };
 
-export const GROUPS: { id: GroupId; title: string; note: string }[] = [
-  { id: "sense", title: "感知 · 他能知道什么", note: "只读，不改变任何东西。" },
-  {
-    id: "device",
-    title: "动手 · 他能替你做什么",
-    note: "都是交给系统做：开 App、分享、剪贴板、地图、日历。碰不到别的 App 里面。",
-  },
-  { id: "ui", title: "界面与外观", note: "他能动你眼前的界面。" },
-  { id: "write", title: "内容写入", note: "他会往你的资料里写东西。" },
-  { id: "media", title: "媒体", note: "音乐与朗读。" },
-  { id: "play", title: "玩乐与陪伴", note: "陪玩、出题、记分。" },
-  { id: "learn", title: "学习", note: "出题批改、生词本、阅读材料。" },
-  { id: "tools", title: "外部工具", note: "另一条通道：走 MCP / HTTP 去调外面的东西。" },
-  {
-    id: "danger",
-    title: "破坏性与高危",
-    note: "L3 即使设成「允许」也会再问你一次；L4 永久禁止交给模型。",
-  },
-  { id: "system", title: "系统级（封装成 App 后）", note: "网页版拿不到，先占位。" },
+export const GROUPS: { id: GroupId; title: string }[] = [
+  { id: "sense", title: "读取与感知" },
+  { id: "ui", title: "界面与对话" },
+  { id: "write", title: "内容、记忆与日程" },
+  { id: "media", title: "音乐、语音与通话" },
+  { id: "play", title: "花园与陪玩" },
+  { id: "learn", title: "学习" },
+  { id: "device", title: "手机操作" },
+  { id: "tools", title: "联网与工具" },
+  { id: "danger", title: "受限操作" },
 ];
 
 export const PERMISSIONS: PermissionDef[] = [
   // ---------------- 感知（L0） ----------------
-  { id: "read_context", title: "知道我在干什么", hint: "当前页面、正在听的歌、在玩什么", risk: "L0", status: "ready", group: "sense" },
-  { id: "read_trail", title: "最近的活动轨迹", hint: "刚才这一段时间你干了什么", risk: "L0", status: "ready", group: "sense" },
-  { id: "read_history", title: "完整对话历史", hint: "不只最近几条，能回溯和检索", risk: "L0", status: "ready", group: "sense" },
-  { id: "read_docs", title: "文档库", hint: "你存过哪些笔记", risk: "L0", status: "ready", group: "sense" },
-  { id: "read_diary", title: "日记", hint: "你的情绪记录（较敏感）", risk: "L0", status: "ready", group: "sense" },
+  { id: "read_context", title: "读取来信与动态", hint: "", risk: "L0", status: "ready", group: "sense" },
+  { id: "read_trail", title: "读取近期活动", hint: "查看你在 Yisle 内最近的 6 条活动。", risk: "L0", status: "ready", group: "sense" },
+  { id: "read_history", title: "读取近期会话", hint: "只读取近期普通会话的标题和消息条数。", risk: "L0", status: "ready", group: "sense" },
+  { id: "read_docs", title: "读取文档目录", hint: "只读取文档标题。", risk: "L0", status: "ready", group: "sense" },
+  { id: "read_diary", title: "读取日记", hint: "", risk: "L0", status: "ready", group: "sense" },
   /**
    * **读回他自己报过的情绪**（2026-10 用户点名要的）。
    *
@@ -84,26 +75,26 @@ export const PERMISSIONS: PermissionDef[] = [
    */
   {
     id: "read_emotion",
-    title: "用户自己报过的情绪",
-    hint: "星屿灵体吃的那份数据：他报过什么、现在什么心情",
+    title: "读取 AI 情绪",
+    hint: "读取 AI 自己上报的情绪。",
     risk: "L0",
     status: "ready",
     group: "sense",
   },
-  { id: "read_thinking", title: "思考档案", hint: "他自己过去的推理记录", risk: "L0", status: "ready", group: "sense" },
-  { id: "read_music", title: "音乐库与听歌统计", hint: "本地音乐库及当前播放。安卓可读取网易云和 QQ 音乐上报的曲目、状态和进度", risk: "L0", status: "ready", group: "sense" },
-  { id: "read_games", title: "游戏战绩", hint: "五子棋输赢、下了几手", risk: "L0", status: "ready", group: "sense" },
+  { id: "read_thinking", title: "读取思考记录", hint: "", risk: "L0", status: "ready", group: "sense" },
+  { id: "read_music", title: "读取音乐信息", hint: "读取音乐库和当前曲目；识别其他 App 需安卓授权。", risk: "L0", status: "ready", group: "media" },
+  { id: "read_games", title: "读取游戏战绩", hint: "", risk: "L0", status: "ready", group: "play" },
   {
     id: "read_garden",
-    title: "花园里的事",
-    hint: "他今天在池塘钓到什么、什么时候在他自己那边玩的（竹篮和踪迹里那份）",
+    title: "读取花园记录",
+    hint: "",
     risk: "L0",
     status: "ready",
-    group: "sense",
+    group: "play",
   },
-  { id: "read_learn", title: "学习进度", hint: "看过哪些词、看了多少次", risk: "L0", status: "ready", group: "sense" },
-  { id: "read_device", title: "设备与环境", hint: "时区、语言、屏幕、在线状态", risk: "L0", status: "ready", group: "sense" },
-  { id: "read_settings", title: "当前设置", hint: "主题、模型、字体等", risk: "L0", status: "ready", group: "sense" },
+  { id: "read_learn", title: "读取学习进度", hint: "", risk: "L0", status: "ready", group: "learn" },
+  { id: "read_device", title: "读取设备信息", hint: "", risk: "L0", status: "ready", group: "sense" },
+  { id: "read_settings", title: "读取应用设置", hint: "", risk: "L0", status: "ready", group: "sense" },
   /**
    * ——— 主动感知那三个"要系统权限"的（2026-10）———
    *
@@ -117,23 +108,23 @@ export const PERMISSIONS: PermissionDef[] = [
    * 只读数据（跟 `see_location` 一个口径）。他调的时候会弹一次卡片，
    * 用户点「以后都允许」之后就一路畅通 —— 那也正是"我给你开了权限，你主动用"的姿势。
    */
-  { id: "read_screen", title: "屏幕状态", hint: "屏幕亮不亮、锁没锁（装了 App 才有）", risk: "L0", status: "system", group: "sense" },
-  { id: "read_notifications", title: "读系统通知", hint: "最近几条通知是谁发的（要系统「通知使用权」）", risk: "L2", status: "system", group: "sense" },
+  { id: "read_screen", title: "读取屏幕状态", hint: "只读取亮屏和锁屏状态。", risk: "L0", status: "system", group: "sense" },
+  { id: "read_notifications", title: "读取手机通知", hint: "允许 AI 读取已采集的手机通知。", risk: "L2", status: "system", group: "sense" },
   {
     id: "read_usage",
-    title: "看你在用哪个 App",
-    hint: "当前前台是哪个应用 / 今天每个 App 用了多久（要系统「使用情况访问」）",
+    title: "读取应用使用情况",
+    hint: "包含前台应用和各 App 的使用时长。",
     risk: "L2",
     status: "system",
     group: "sense",
   },
 
   // ---------------- 界面与外观（L1） ----------------
-  { id: "navigate", title: "切换页面", hint: "它可以带你跳到某个页面", risk: "L1", status: "ready", group: "ui" },
+  { id: "navigate", title: "切换页面", hint: "", risk: "L1", status: "ready", group: "ui" },
   { id: "appearance", title: "改外观", hint: "主题、字体、文字颜色", risk: "L1", status: "ready", group: "ui" },
-  { id: "highlight", title: "高亮 / 聚焦元素", hint: "「看这里」，手把手引导", risk: "L1", status: "ready", group: "ui" },
+  { id: "highlight", title: "高亮元素", hint: "", risk: "L1", status: "ready", group: "ui" },
   { id: "open_panel", title: "打开弹窗 / 面板", hint: "帮你打开歌词面板、对话列表", risk: "L1", status: "ready", group: "ui" },
-  { id: "scroll_to", title: "滚动定位", hint: "滚到某条消息、某段歌词", risk: "L1", status: "ready", group: "ui" },
+  { id: "scroll_to", title: "滚动定位", hint: "", risk: "L1", status: "ready", group: "ui" },
   { id: "switch_model", title: "切模型与回复风格", hint: "改他自己的行为方式", risk: "L1", status: "ready", group: "ui" },
   /**
    * ⚠️ 2026-10：这里原来有一条 `state_report`（「给自己记一笔状态」）。
@@ -152,96 +143,96 @@ export const PERMISSIONS: PermissionDef[] = [
    * 它原来只是「我的 → 定位」里的一个设置，AI 权限页看不到。
    * 现在两处都能管：设置里那个开关是"要不要去拿"，这里是"要不要给他看"。
    */
-  { id: "see_location", title: "知道你在哪", hint: "把当前位置的地名放进「此刻的情况」（会发给你接的那家 AI）", risk: "L2", status: "ready", group: "sense" },
+  { id: "see_location", title: "读取位置", hint: "读取你开启定位后取得的地名。", risk: "L2", status: "ready", group: "sense" },
   { id: "toggle_feature", title: "开关界面功能", hint: "思考链显示、朗读、提醒等", risk: "L1", status: "ready", group: "ui" },
   { id: "rename_chat", title: "重命名 / 置顶对话", hint: "帮你整理对话", risk: "L1", status: "ready", group: "ui" },
 
   // ---------------- 内容写入（L2） ----------------
-  { id: "diary", title: "写日记", hint: "他写下一篇日记（你也能自己写；他写的会挂「他写的」标记）", risk: "L2", status: "ready", group: "write" },
+  { id: "diary", title: "编辑日记", hint: "可新增和修改日记。", risk: "L2", status: "ready", group: "write" },
   { id: "chat", title: "新建对话", hint: "开一个新话题", risk: "L2", status: "ready", group: "write" },
-  { id: "docs_write", title: "新建 / 编辑文档", hint: "帮你写笔记", risk: "L2", status: "ready", group: "write" },
+  { id: "docs_write", title: "生成文档", hint: "生成并保存 Word、PDF 等文档。", risk: "L2", status: "ready", group: "write" },
   { id: "archive_chat", title: "把对话存成文档", hint: "归档一段对话", risk: "L2", status: "ready", group: "write" },
-  { id: "learn_card", title: "生成学习卡片", hint: "给你加生词进词库", risk: "L2", status: "ready", group: "write" },
-  { id: "reminder", title: "创建提醒 / 闹钟", hint: "到点提醒或全屏响铃（可设一次或每天）", risk: "L2", status: "ready", group: "write" },
-  { id: "memory", title: "长期记忆", hint: "记住你说过的偏好与事情；聊天时也会翻旧记忆和旧摘要（只存本机）", risk: "L2", status: "ready", group: "write" },
-  { id: "persona", title: "修改他自己的人设", hint: "改他自己的名字与自述", risk: "L2", status: "ready", group: "write" },
-  { id: "moment_post", title: "发布动态", hint: "在朋友圈里发动态，也能给你点赞、评论", risk: "L2", status: "ready", group: "write" },
-  { id: "letter_write", title: "写信给我", hint: "写一封新的信；我下次进前端时会跳出拆信动画", risk: "L2", status: "ready", group: "write" },
-  { id: "date_add", title: "记住一个重要日子", hint: "生日、纪念日、约好的那天 —— 他记下来并帮你倒数", risk: "L2", status: "ready", group: "write" },
-  { id: "todo_add", title: "帮我记一件待办", hint: "在「小日子 → 待办」里加一条", risk: "L2", status: "ready", group: "write" },
+  { id: "learn_card", title: "添加生词", hint: "", risk: "L2", status: "ready", group: "learn" },
+  { id: "reminder", title: "管理提醒", hint: "可查看、新建、编辑和删除提醒。", risk: "L2", status: "ready", group: "write" },
+  { id: "memory", title: "管理记忆", hint: "可读取、添加、修改和删除长期记忆。", risk: "L2", status: "ready", group: "write" },
+  { id: "persona", title: "修改 AI 人设", hint: "", risk: "L2", status: "ready", group: "ui" },
+  { id: "moment_post", title: "管理动态", hint: "可发布、编辑、删除、点赞和评论。", risk: "L2", status: "ready", group: "write" },
+  { id: "letter_write", title: "管理来信", hint: "可写信、改信和删信。", risk: "L2", status: "ready", group: "write" },
+  { id: "date_add", title: "管理纪念日", hint: "可查看、新建、编辑和删除纪念日。", risk: "L2", status: "ready", group: "write" },
+  { id: "todo_add", title: "管理待办", hint: "可添加、修改、完成和删除待办。", risk: "L2", status: "ready", group: "write" },
 
   // ---------------- 媒体（L1-L2） ----------------
-  { id: "media", title: "播放 / 暂停", hint: "控制当前音乐（全局播放，切页不停）", risk: "L1", status: "ready", group: "media" },
-  { id: "media_track", title: "切歌", hint: "上一首 / 下一首", risk: "L1", status: "ready", group: "media" },
-  { id: "media_volume", title: "调音量", hint: "音量大小", risk: "L1", status: "ready", group: "media" },
-  { id: "media_seek", title: "跳到某个时间点", hint: "「从 1:20 开始放」", risk: "L1", status: "ready", group: "media" },
-  { id: "media_search", title: "搜索 / 筛选音乐", hint: "在他的能力范围内找歌", risk: "L1", status: "ready", group: "media" },
-  { id: "voice_send", title: "发送语音条", hint: "在这段对话发可回放的语音附件", risk: "L2", status: "ready", group: "media" },
-  { id: "call_start", title: "发起应用内来电", hint: "你点接听后才打开语音通话", risk: "L2", status: "ready", group: "media" },
-  { id: "tts", title: "朗读文本", hint: "用系统语音念给你听", risk: "L1", status: "ready", group: "media" },
+  { id: "media", title: "控制播放", hint: "", risk: "L1", status: "ready", group: "media" },
+  { id: "media_track", title: "切歌", hint: "", risk: "L1", status: "ready", group: "media" },
+  { id: "media_volume", title: "调节音量", hint: "", risk: "L1", status: "ready", group: "media" },
+  { id: "media_seek", title: "调节播放进度", hint: "", risk: "L1", status: "ready", group: "media" },
+  { id: "media_search", title: "查找音乐", hint: "", risk: "L1", status: "ready", group: "media" },
+  { id: "voice_send", title: "发送语音", hint: "", risk: "L2", status: "ready", group: "media" },
+  { id: "call_start", title: "发起通话", hint: "你接听后才开始应用内通话。", risk: "L2", status: "ready", group: "media" },
+  { id: "tts", title: "朗读文本", hint: "", risk: "L1", status: "ready", group: "media" },
   { id: "ambience", title: "播放氛围音", hint: "白噪音、垫音那类", risk: "L1", status: "ready", group: "media" },
-  { id: "media_import", title: "导入音乐到库里", hint: "从 http(s) 直链下载一首歌", risk: "L2", status: "ready", group: "media" },
+  { id: "media_import", title: "导入音乐", hint: "", risk: "L2", status: "ready", group: "media" },
 
   // ---------------- 玩乐与陪伴 ----------------
-  { id: "gobang_read", title: "读棋局与牌局", hint: "第几手、谁占优 / 这局塔罗问的是什么", risk: "L0", status: "ready", group: "play" },
-  { id: "gobang_play", title: "陪你下五子棋", hint: "他来执子，可以随时开新局", risk: "L1", status: "ready", group: "play" },
+  { id: "gobang_read", title: "读取棋局与牌局", hint: "", risk: "L0", status: "ready", group: "play" },
+  { id: "gobang_play", title: "下五子棋", hint: "", risk: "L1", status: "ready", group: "play" },
   /**
    * 花园里的两件"他自己玩"的事：下棋与钓鱼。
    *
    * 用户 m02156 的原话：不是程序替他下、替他钓，是**他调动作、他自己决定**。
    * 所以这两项权限放行之后，他可以在后台唤醒时也真的下一手、抛一竿。
    */
-  { id: "pond_play", title: "在池塘钓鱼", hint: "他自己抛竿、收线（收早了空手，拖久了鱼跑）", risk: "L1", status: "ready", group: "play" },
-  { id: "tarot_draw", title: "陪你摆塔罗", hint: "他洗牌、按顺序抽牌，再一张张给你讲", risk: "L1", status: "ready", group: "play" },
+  { id: "pond_play", title: "池塘钓鱼", hint: "", risk: "L1", status: "ready", group: "play" },
+  { id: "tarot_draw", title: "抽塔罗牌", hint: "", risk: "L1", status: "ready", group: "play" },
   {
     id: "flower_tend",
     title: "打理花圃",
-    hint: "他真去种、浇水、施肥、剪花，也会把花放在你门口（都会记进踪跡）",
+    hint: "",
     risk: "L2",
     status: "ready",
     group: "play",
   },
-  { id: "truth_pick", title: "出真心话题目", hint: "替你抽一张", risk: "L1", status: "ready", group: "play" },
+  { id: "truth_pick", title: "抽取真心话", hint: "", risk: "L1", status: "ready", group: "play" },
   { id: "play_banter", title: "陪玩时实时反应", hint: "边玩边吐槽、给提示（要在对话里聊）", risk: "L1", status: "needs_ai", group: "play" },
-  { id: "score", title: "记分 / 战绩", hint: "帮你记一笔输赢", risk: "L2", status: "ready", group: "play" },
+  { id: "score", title: "记录战绩", hint: "", risk: "L2", status: "ready", group: "play" },
 
   // ---------------- 学习 ----------------
-  { id: "pick_reading", title: "挑阅读材料", hint: "从内置文章里替你选一篇", risk: "L1", status: "ready", group: "learn" },
-  { id: "read_aloud", title: "朗读单词", hint: "发音示范（系统语音）", risk: "L1", status: "ready", group: "learn" },
+  { id: "pick_reading", title: "打开阅读材料", hint: "打开学习页里的内置文章。", risk: "L1", status: "ready", group: "learn" },
+  { id: "read_aloud", title: "朗读学习内容", hint: "", risk: "L1", status: "ready", group: "learn" },
   { id: "quiz", title: "出题 / 批改", hint: "考你、给你判分（要 AI 出题）", risk: "L2", status: "needs_ai", group: "learn" },
-  { id: "wordbook", title: "增删生词本", hint: "加词、移词", risk: "L2", status: "ready", group: "learn" },
+  { id: "wordbook", title: "移除生词", hint: "只移除自定义生词。", risk: "L2", status: "ready", group: "learn" },
 
   // ---------------- 外部工具 ----------------
-  { id: "http_tools", title: "调用 HTTP 工具", hint: "你自己配的那些接口", risk: "L2", status: "partial", group: "tools" },
-  { id: "mcp_tools", title: "调用 MCP 工具", hint: "你配置的外部工具，含已启用的 Termux 命令", risk: "L2", status: "partial", group: "tools" },
+  { id: "http_tools", title: "调用 HTTP 工具", hint: "", risk: "L2", status: "partial", group: "tools" },
+  { id: "mcp_tools", title: "调用 MCP 工具", hint: "", risk: "L2", status: "partial", group: "tools" },
   /**
    * ⚠️ 2026-10：`todo` → `ready`。手机上真的能用了 —— `web.search` / `web.fetch`
    * 走 Capacitor 自带的**原生 HTTP**（绕开 WebView 跨域），所以这条不再是"占位"。
    * 两个联网动作**共用这一项**（理由写在 `action-meta.ts`）。
    */
-  { id: "web_search", title: "网页搜索 / 抓取", hint: "去外面查资料、读某个网页的正文", risk: "L2", status: "ready", group: "tools" },
+  { id: "web_search", title: "搜索与读取网页", hint: "", risk: "L2", status: "ready", group: "tools" },
   { id: "own_api", title: "调用你自己的 API / 代理", hint: "你的自建服务", risk: "L2", status: "todo", group: "tools" },
-  { id: "scheduled_job", title: "定时任务", hint: "让他按时自己开口（App 活着时真的会说；关着靠通知兜底）", risk: "L2", status: "partial", group: "tools" },
+  { id: "scheduled_job", title: "管理定时任务", hint: "可新建、编辑和删除自动执行的任务。", risk: "L2", status: "partial", group: "tools" },
 
   // ---------------- 破坏性与高危 ----------------
   { id: "delete_chat", title: "删除对话", hint: "删掉一个对话及其思考链", risk: "L3", status: "ready", group: "danger" },
   { id: "delete_doc", title: "删除文档", hint: "删掉一条笔记", risk: "L3", status: "ready", group: "danger" },
-  { id: "delete_diary", title: "删除日记", hint: "删掉一条情绪记录", risk: "L3", status: "ready", group: "danger" },
+  { id: "delete_diary", title: "删除日记", hint: "", risk: "L3", status: "ready", group: "danger" },
   { id: "clear_music", title: "清空音乐库", hint: "移除全部本地音乐", risk: "L3", status: "ready", group: "danger" },
   { id: "reset_all", title: "重置设置 / 清空数据", hint: "把一切恢复原样", risk: "L3", status: "ready", group: "danger" },
   { id: "send_as_me", title: "以你的名义对外发消息", hint: "要先有对外通道（邮件 / 接口）", risk: "L3", status: "needs_ai", group: "danger" },
-  { id: "edit_upstream", title: "改上游地址或 API Key", hint: "密钥类操作", risk: "L4", status: "forbidden", group: "danger" },
-  { id: "export_data", title: "导出 / 外传你的数据", hint: "把你的内容送出去", risk: "L4", status: "forbidden", group: "danger" },
-  { id: "upload_files", title: "上传你的文件", hint: "音乐、图片等原始文件", risk: "L4", status: "forbidden", group: "danger" },
+  { id: "edit_upstream", title: "修改上游与密钥", hint: "", risk: "L4", status: "forbidden", group: "danger" },
+  { id: "export_data", title: "导出与外传数据", hint: "", risk: "L4", status: "forbidden", group: "danger" },
+  { id: "upload_files", title: "上传本机文件", hint: "", risk: "L4", status: "forbidden", group: "danger" },
 
   // ---------------- 动手（零权限，交系统做） ----------------
   // 这一组全都靠系统 Intent 完成，不需要无障碍也不需要 Shizuku（见 lib/native-device.ts）。
-  { id: "app_list", title: "看你装了哪些 App", hint: "只知道名字和图标，读不到里面", risk: "L0", status: "ready", group: "device" },
-  { id: "app_open", title: "替你打开 App", hint: "等于点了下桌面图标，进去做什么还得他自己来", risk: "L1", status: "ready", group: "device" },
-  { id: "share_out", title: "把内容分享出去", hint: "弹系统分享面板，发给谁你当场定", risk: "L1", status: "ready", group: "device" },
-  { id: "map_nav", title: "打开地图", hint: "只是把地图叫出来，不读你的位置", risk: "L1", status: "ready", group: "device" },
-  { id: "clipboard", title: "读写剪贴板", hint: "你刚复制的东西 / 让你去粘贴", risk: "L2", status: "ready", group: "device" },
-  { id: "calendar_write", title: "往日历里加日程", hint: "打开系统新建日程页，你按保存才生效", risk: "L2", status: "ready", group: "device" },
+  { id: "app_list", title: "读取已装应用", hint: "", risk: "L0", status: "ready", group: "sense" },
+  { id: "app_open", title: "打开应用", hint: "", risk: "L1", status: "ready", group: "device" },
+  { id: "share_out", title: "打开分享面板", hint: "由你选择接收方并确认发送。", risk: "L1", status: "ready", group: "device" },
+  { id: "map_nav", title: "打开地图", hint: "", risk: "L1", status: "ready", group: "device" },
+  { id: "clipboard", title: "读写剪贴板", hint: "", risk: "L2", status: "ready", group: "device" },
+  { id: "calendar_write", title: "新建系统日程", hint: "打开系统日历，由你确认保存。", risk: "L2", status: "ready", group: "device" },
 
   // ---------------- 系统级（封装后） ----------------
   { id: "sys_notify", title: "后台系统通知", hint: "App 关着也能提醒你", risk: "L2", status: "system", group: "system" },
@@ -271,7 +262,7 @@ export function defaultPermissions(): Record<string, PermissionMode> {
 export function permissionSnapshot(modes: Record<string, PermissionMode> = {}): string {
   const defaults = defaultPermissions();
   const groups: Record<PermissionMode, string[]> = { allow: [], ask: [], deny: [] };
-  for (const permission of PERMISSIONS) {
+  for (const permission of VISIBLE_PERMISSIONS) {
     const configured = modes[permission.id] ?? defaults[permission.id] ?? "ask";
     const effective = permission.risk === "L4" ? "deny"
       : permission.risk === "L3" && configured === "allow" ? "ask" : configured;
@@ -297,8 +288,18 @@ export const STATUS_LABEL: Record<PermStatus, string> = {
   needs_ai: "接AI后",
 };
 
+const INACTIVE_PERMISSIONS = new Set([
+  "appearance", "open_panel", "switch_model", "toggle_feature", "rename_chat", "chat",
+  "archive_chat", "ambience", "delete_chat", "delete_doc", "clear_music", "reset_all",
+]);
+
+export const VISIBLE_PERMISSIONS = PERMISSIONS.filter(
+  (permission) => !INACTIVE_PERMISSIONS.has(permission.id) &&
+    permission.group !== "system" && permission.status !== "todo" && permission.status !== "needs_ai",
+);
+
 export function permissionsOf(group: GroupId): PermissionDef[] {
-  return PERMISSIONS.filter((p) => p.group === group);
+  return VISIBLE_PERMISSIONS.filter((permission) => permission.group === group);
 }
 
 /** 统计各档数量，给入口行显示摘要用。 */
@@ -308,12 +309,14 @@ export function permissionSummary(
   let allow = 0;
   let ask = 0;
   let deny = 0;
-  for (const p of PERMISSIONS) {
-    const m = modes?.[p.id] ?? (p.risk === "L0" ? "allow" : "ask");
+  for (const p of VISIBLE_PERMISSIONS) {
+    if (p.status === "forbidden") continue;
+    const stored = modes?.[p.id] ?? (p.risk === "L0" ? "allow" : "ask");
+    const m = p.risk === "L3" && stored === "allow" ? "ask" : stored;
     if (m === "allow") allow += 1;
     else if (m === "deny") deny += 1;
     else ask += 1;
   }
-  return { allow, ask, deny, total: PERMISSIONS.length };
+  return { allow, ask, deny, total: allow + ask + deny };
 }
 

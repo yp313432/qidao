@@ -2,13 +2,17 @@ import { isSolid } from "@/lib/material";
 import { useEffect } from "react";
 import { Link } from "@tanstack/react-router";
 import {
+  Activity,
   Bell,
+  Brain,
+  Code2,
+  Layers,
+  Package,
   ChevronLeft,
   ChevronRight,
   MessageCircle,
   Mic,
   Palette,
-  Settings2,
   ShieldCheck,
   Sparkles,
   UserRound,
@@ -25,32 +29,6 @@ import { materialOf } from "@/lib/material";
 import { useScrollMemory } from "@/lib/ux";
 import { CollapsingIdentityLayout, IDENTITY_AVATAR_SIZE } from "./identity-card";
 
-/**
- * 「我的」首页：资料卡 + 三组入口 + 版本号。
- *
- * ── 2026-11-07 结构 B（用户定稿）────────────────────────────
- * 用户原话："我的区那个主页也要改，因为它下面不是卡片的…里面有的很乱，
- *           不在一块儿。可以不弄 5 个，给他多分一点。先给图吧。"
- * 看了 `design/me-hub.html` 之后他选了右版："可以就B吧"。
- *
- * 所以这一页从「5 行目录」变成「3 组 8 张纸卡」：
- *   他（1 张）        —— AI 概览：他是谁、能知道什么、记得你什么
- *   我的设置（6 张）  —— 账号与资料 / 外观 / 对话 / 主动与通知 / 语音 / 隐私与数据
- *   关于（1 张）      —— 关于与高级
- *
- * 原来挤在「模型与用量」「系统」两个大杂烩里的东西按主题拆开了：
- *   用量·上下文·自定义上游 → 关于与高级
- *   思考链·回复长短·分段·表情包 → 对话
- *   通知·主动找我 → 主动与通知
- *   天气定位·备份·权限 → 隐私与数据
- *   语音（560 行）→ 独立成页
- *
- * ⚠️ 2026-11-07 用户回头改了主意（m03042）：称呼**留在首页**，做成名字后面那颗符号，
- * 点头像换头像、点名字改名都在卡片里直接办；「账号与资料」页只剩「认识的日子」。
- * 理由是他原话："这几个完全都是小图标…咱们在我的那个首页那个大卡片里面就直接可以设置了，
- * 就不用单列出来，这就是繁琐之一。"
- */
-
 type Entry = { to: string; label: string; hint: string; icon: LucideIcon };
 
 /**
@@ -65,59 +43,32 @@ const GENDER_CYCLE = [
   { value: "男", symbol: "♂", hint: "用「他」" },
 ] as const;
 
-/** 三组入口。分组名和顺序就是用户在图里拍下来的那一版，别随手调。 */
 const GROUPS: { title: string; entries: Entry[] }[] = [
   {
-    title: "他",
+    title: "日常",
     entries: [
-      {
-        to: "/core",
-        label: "AI 概览",
-        hint: "他是谁 · 能知道什么 · 记得你什么",
-        icon: Sparkles,
-      },
-    ],
-  },
-  {
-    title: "我的设置",
-    entries: [
-      {
-        to: "/profile",
-        label: "账号与资料",
-        hint: "认识的日子",
-        icon: UserRound,
-      },
+      { to: "/core", label: "AI 概览", hint: "权限 · 人设 · 记忆库", icon: Sparkles },
+      { to: "/profile", label: "账号与资料", hint: "认识的日子", icon: UserRound },
       { to: "/space", label: "外观", hint: "材质 · 气泡 · 字体 · 背景", icon: Palette },
-      {
-        to: "/chat-settings",
-        label: "对话",
-        hint: "引用 · 分句 · 表情包",
-        icon: MessageCircle,
-      },
-      {
-        to: "/notify",
-        label: "主动与通知",
-        hint: "通知 · 前台主动回应 · 自主活动",
-        icon: Bell,
-      },
-      { to: "/voice-settings", label: "语音", hint: "声音 · 语速 · 朗读 · 转文字", icon: Mic },
-      {
-        to: "/privacy",
-        label: "隐私与数据",
-        hint: "定位 · 记忆 · 备份与导出",
-        icon: ShieldCheck,
-      },
+      { to: "/chat-settings", label: "对话", hint: "引用 · 分句 · 表情包", icon: MessageCircle },
+      { to: "/notify", label: "主动与通知", hint: "通知 · 主动回应 · 自主活动", icon: Bell },
+      { to: "/voice-settings", label: "语音", hint: "声音 · 朗读 · 转文字", icon: Mic },
     ],
   },
   {
-    title: "关于",
+    title: "模型与记忆",
     entries: [
-      {
-        to: "/about",
-        label: "关于与高级",
-        hint: "版本 · 自定义上游 · 用量与诊断",
-        icon: Settings2,
-      },
+      { to: "/model-supply", label: "模型供应", hint: "自定义上游 · 订阅", icon: Package },
+      { to: "/connection-checks", label: "环境和检测", hint: "网络环境 · 中转站质量检测 · 工具调用检测", icon: Activity },
+      { to: "/memory", label: "上下文管理", hint: "用量 · 上下文预估 · 摘要预算", icon: Layers },
+      { to: "/memory-settings", label: "记忆与摘要", hint: "回忆检索 · 本地模型 · 摘要", icon: Brain },
+    ],
+  },
+  {
+    title: "数据与维护",
+    entries: [
+      { to: "/privacy", label: "隐私与数据", hint: "备份 · 存储方式 · 网页占用", icon: ShieldCheck },
+      { to: "/env", label: "开发自检", hint: "环境自检", icon: Code2 },
     ],
   },
 ];
@@ -215,21 +166,13 @@ export function MeHub() {
           ),
         }}
       >
-        {!paper && (
-          <p className="mt-2 px-5 text-center text-subtle text-xs">
-            {settings.userAvatar ? "点头像可以换一张" : "点头像上传一张"} · 点名字可以改 ·
-            名字后面那颗是称呼
-          </p>
-        )}
-
         <div className="mt-5 flex flex-col gap-6 px-5">
           {GROUPS.map((group) => (
             <section key={group.title} className="flex flex-col gap-2">
               <div className="k-sect">
                 <p className="k-sect__title">{group.title}</p>
-                {!paper && <span className="k-sect__act">{String(group.entries.length).padStart(2, "0")}</span>}
               </div>
-              <nav className={paper ? "paper-settings-list" : "flex flex-col gap-2"} aria-label={group.title}>
+              <nav className="paper-settings-list settings-directory" aria-label={group.title}>
                 {group.entries.map((entry) => {
                   const Icon = entry.icon;
                   return (
@@ -251,7 +194,7 @@ export function MeHub() {
         </div>
 
         <div className="px-5 py-8 text-center text-[12px] text-subtle">
-          {APP_NAME} · 思考链保存在这台设备 · {BUILD_TAG}
+          {APP_NAME} · {BUILD_TAG}
         </div>
       </CollapsingIdentityLayout>
     </div>
