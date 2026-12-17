@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { timingSafeEqual } from "node:crypto";
+import { generateKeyPairSync, timingSafeEqual } from "node:crypto";
 import test from "node:test";
 import worker, { Autonomy } from "./worker.mjs";
 
@@ -224,4 +224,61 @@ test("reschedules a timed message on edit and cancels it on delete", async (t) =
   t.mock.timers.tick(60_000);
   await instance.runTimedTask();
   assert.equal(fetcher.mock.callCount(), 0);
+});
+
+function testFcmAccount() {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
+  return JSON.stringify({ type: "service_account", project_id: "testing-project", client_email: "test@testing-project.iam.gserviceaccount.com", private_key: privateKey });
+}
+
+test("Google status and device registration are authenticated; push test works without model calls", async (t) => {
+  const { request, env, data } = setup();
+  const reply = async (...args) => (await request(...args)).json();
+  assert.equal((await reply("/v1/status")).fcmReady, false);
+  env.FCM_SERVICE_ACCOUNT_JSON = testFcmAccount();
+  assert.equal((await reply("/v1/status")).fcmReady, true);
+  assert.equal((await request("/v1/push/device", "PUT", { fcmFid: "device-A" }, "incorrect")).status, 401);
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    calls.push(url);
+    if (url === "https://oauth2.googleapis.com/token") return Response.json({ access_token: "fake" });
+    assert.equal(url, "https://fcm.googleapis.com/v1/projects/testing-project/messages:send");
+    assert.deepEqual(JSON.parse(init.body).message.data, { type: "test" });
+    assert.equal(JSON.parse(init.body).message.fid, "device-A");
+    return Response.json({ name: "projects/testing-project/messages/test" });
+  });
+  assert.equal((await reply("/v1/push/device", "PUT", { fcmFid: "device-A" })).fcmRegistered, true);
+  assert.doesNotMatch(JSON.stringify(data.get("push:fcm")), /device-A/);
+  assert.equal((await reply("/v1/push/device", "PUT", { fcmFid: null, expectedFid: "device-stale" })).fcmRegistered, true);
+  assert.deepEqual(await reply("/v1/push/test", "POST"), { result: "pushed" });
+  assert.deepEqual(await reply("/v1/push/test", "POST"), { result: "busy" });
+  assert.equal(calls.length, 2);
+  assert.equal((await reply("/v1/push/device", "PUT", { fcmFid: null, expectedFid: "device-A" })).fcmRegistered, false);
+});
+
+test("Google dispatch for timed tasks sends once and keeps the message text out of the push", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1760000000000 });
+  const { request, env, instance } = setup();
+  env.FCM_SERVICE_ACCOUNT_JSON = testFcmAccount();
+  const sends = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (url.includes("oauth2.googleapis.com")) return Response.json({ access_token: "fake" });
+    if (url.includes("fcm.googleapis.com")) {
+      sends.push(JSON.parse(init.body).message);
+      return Response.json({ name: "projects/testing-project/messages/test" });
+    }
+    assert.equal(url, "https://api.example.org/v1/chat/completions");
+    return Response.json({ choices: [{ message: { content: "private message content" } }] });
+  });
+  await request("/v1/profile", "PUT", profile("https://api.example.org/v1", "model-key", true));
+  await request("/v1/push/device", "PUT", { fcmFid: "device-B" });
+  const task = { id: "task_google", at: Date.now() + 60_000, conversationId: "chat_target", prompt: "Say good morning" };
+  assert.equal((await request("/v1/tasks", "PUT", { timezone: "Asia/Shanghai", tasks: [task] })).status, 200);
+  t.mock.timers.tick(60_000);
+  await instance.runTimedTask();
+  await instance.runTimedTask();
+  assert.equal(sends.length, 1);
+  const { messages } = await (await request("/v1/messages")).json();
+  assert.equal(messages[0].text, "private message content");
+  assert.deepEqual(sends[0].data, { type: "message", id: messages[0].id });
 });

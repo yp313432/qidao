@@ -1,3 +1,4 @@
+import { fcmCredentials, sendFcm } from "./fcm.mjs";
 import { completionTokenLimit } from "../../src/lib/upstream-compat.ts";
 
 const PERIOD = 2 * 60 * 60_000;
@@ -6,7 +7,9 @@ const RETAIN = 7 * 24 * 60 * 60_000;
 const LIMIT = 48_000;
 const ID = /^[A-Za-z0-9_-]{1,120}$/;
 const TASK_PREFIX = "timed:";
+const FCM_DEVICE = "push:fcm";
 const ROUTES = new Map([
+  ["/v1/push/device", "PUT"], ["/v1/push/test", "POST"],
   ["/v1/profile", "PUT"], ["/v1/status", "GET"], ["/v1/messages", "GET"],
   ["/v1/messages/ack", "POST"], ["/v1/test", "POST"], ["/v1/tasks", "PUT"],
 ]);
@@ -281,6 +284,32 @@ export class Autonomy {
   async fetch(request) {
     const path = new URL(request.url).pathname;
     try {
+      if (path === "/v1/push/device") {
+        const { fcmFid, expectedFid } = await readJson(request) ?? {};
+        if (fcmFid === null) {
+          await this.storage.transaction(async tx => {
+            const previous = await tx.get(FCM_DEVICE);
+            if (!previous) return;
+            if (expectedFid !== undefined && (await this.vault.open(previous.data)).fid !== expectedFid) return;
+            await tx.delete(FCM_DEVICE);
+          });
+        } else {
+          // Registered FIDs are opaque; the separate endpoint distinguishes them from HONOR tokens.
+          const fid = required(fcmFid, 2048);
+          if (/\s/.test(fid) || fid !== fcmFid) throw new RequestError("invalid_config");
+          const data = await this.vault.seal({ fid });
+          await this.storage.transaction(async tx => {
+            const previous = await tx.get(FCM_DEVICE);
+            if (previous && (await this.vault.open(previous.data)).fid === fid) return;
+            await tx.put(FCM_DEVICE, { version: crypto.randomUUID(), data });
+          });
+        }
+        return json(await this.status());
+      }
+      if (path === "/v1/push/test") {
+        if (!await this.reservePushTest()) return json({ result: "busy" });
+        return json({ result: await this.notifyFcm({ type: "test" }) });
+      }
       if (path === "/v1/profile") return await this.updateProfile(checkedProfile(await readJson(request)));
       if (path === "/v1/status") return json(await this.status());
       if (path === "/v1/tasks") return json(await this.updateTimedTasks(checkedTasks(await readJson(request))));
@@ -301,6 +330,37 @@ export class Autonomy {
     }
   }
 
+  async reservePushTest() {
+    return this.storage.transaction(async tx => {
+      const key = "notice:test";
+      const now = Date.now();
+      const previous = await tx.get(key);
+      if (previous && now - previous.at < 15_000) return false;
+      await tx.put(key, { at: now });
+      return true;
+    });
+  }
+
+  async notifyFcm(payload, profileVersion) {
+    const account = fcmCredentials(this.env);
+    if (!account) return "not_configured";
+    try {
+      const entry = await this.storage.get(FCM_DEVICE);
+      if (!entry) return "not_registered";
+      const { fid } = await this.vault.open(entry.data);
+      const current = async () => this.storage.transaction(async tx =>
+        (await tx.get(FCM_DEVICE))?.version === entry.version &&
+        (profileVersion === undefined || (await tx.get("profile"))?.version === profileVersion));
+      const result = await sendFcm(account, fid, payload, current);
+      if (result === "unregistered") {
+        await this.storage.transaction(async tx => {
+          if ((await tx.get(FCM_DEVICE))?.version === entry.version) await tx.delete(FCM_DEVICE);
+        });
+      }
+      return result;
+    } catch { return "push_failed"; }
+  }
+
   async updateProfile(profile) {
     const data = profile.context ? await this.vault.seal(profile.context) : null;
     await this.storage.transaction(async (tx) => {
@@ -315,6 +375,7 @@ export class Autonomy {
   async status() {
     const profile = await this.storage.get("profile");
     return { enabled: profile?.enabled ?? false, configured: Boolean(profile?.data),
+      fcmReady: Boolean(fcmCredentials(this.env)), fcmRegistered: Boolean(await this.storage.get(FCM_DEVICE)),
       timedTasks: true, pushReady: honorConfigured(this.env), last: await this.storage.get("last") ?? null };
   }
 
@@ -374,10 +435,11 @@ export class Autonomy {
     if (!claim) return;
 
     const { key, id, profile, task } = claim;
-    let message, error;
+    let message, error, notify;
     try {
       const spec = await this.vault.open(task.data);
       const context = await this.vault.open(profile.data);
+      notify = context.notify;
       const sameConversation = context.conversationId === spec.conversationId;
       const text = await askModel({ ...context, conversationId: spec.conversationId, timezone: spec.timezone,
         system: sameConversation ? context.system : context.taskSystem ?? "你是 Yisle 的对话助手。只输出一条简短消息。",
@@ -389,7 +451,7 @@ export class Autonomy {
     } catch (failure) {
       error = failure instanceof UpstreamError ? failure : new UpstreamError("request_failed");
     }
-    await this.storage.transaction(async (tx) => {
+    const saved = await this.storage.transaction(async (tx) => {
       const row = await tx.get(key);
       if (row?.lease?.id !== id) return;
       const latest = await tx.get("profile");
@@ -405,7 +467,9 @@ export class Autonomy {
           last: { at: now, result: message ? "saved" : "failed" } });
       }
       await armNextTask(tx);
+      return Boolean(message && latest?.enabled && latest.data && latest.version === profile.version);
     });
+    if (saved && notify) await this.notifyFcm({ type: "message", id }, profile.version);
   }
 
   async run(test) {
@@ -443,6 +507,11 @@ export class Autonomy {
       });
       if (!current) return { result: "configuration_changed" };
       if (!text) return await this.result("idle");
+      if (context.notify && fcmCredentials(this.env) && await this.storage.get(FCM_DEVICE)) {
+        const result = await this.notifyFcm({ type: "message", id }, profile.version);
+        if (result === "pushed") return await this.result("pushed");
+        return await this.result(result === "not_registered" ? "saved" : "push_failed");
+      }
       if (context.notify && context.device && honorConfigured(this.env) &&
           (await this.storage.get("profile"))?.version === profile.version) {
         try {
