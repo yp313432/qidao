@@ -1,4 +1,3 @@
-import { permissionDef } from "./permissions.ts";
 import { takeScreenResult } from "./screen-result.ts";
 import { RETIRED_CHAT_TOOLS } from "./tool-directory.ts";
 import type { ActionOrigin } from "./types.ts";
@@ -444,28 +443,18 @@ async function gateAction(
 
   const resolved = await waitForResolution(app, logBefore, signal, deadline, kind);
   if (!resolved) {
-    /**
-     * ⚠️ 这里有两种**完全不同**的情况，2026-11 之前用同一句话说，把用户带沟里了：
-     *   · 卡片真的在等他点 → 「还在等你点确认」（他去看屏幕能找到那张卡）
-     *   · 权限是"允许"、闸门在后台跑，只是这一轮的时间用完了 → **根本没有卡片**，
-     *     说"等你点确认"会让他去找一张不存在的卡（用户原话："为啥等我点确认呀？
-     *     也没有弹出让我点确认的消息呀"）
-     *
-     * 怎么分：看那个动作挂的权限档位（`ask` = 有卡片；`allow` = 自动跑没有卡片）。
-     * 拿不到设置（验收脚本的假闸门）时**按"等你点确认"处理** —— 宁可按常见情况说，
-     * 也不要把话说成"它还在跑"。
-     */
+    // Remove unfinished approvals when the turn ends. The shared gate then
+    // closes its native or in-app prompt so a stale approval cannot execute.
     const st = app.getState();
     const permId = ACTION_PERMISSION[kind as AppAction["kind"]];
-    const phoneRequest = permId && permissionDef(permId)?.group === "device"
-      && kind !== "device.requestScreenshot";
-    const requestId = phoneRequest ? st.pendingActions?.find((item) => item.action === action)?.id : undefined;
+    const requestId = permId && kind !== "device.requestScreenshot"
+      ? st.pendingActions?.find((item) => item.action === action)?.id : undefined;
     if (requestId && st.resolveAction) {
-      st.resolveAction(requestId, false, false, "这轮手机操作已结束");
+      st.resolveAction(requestId, false, false, "这轮操作已结束");
       return {
         ok: false, category: "skipped", title: actionTitle(action),
-        notice: `⌛ ${kind} · 手机操作请求已结束`,
-        result: "这轮手机操作已结束，未取得结果。需要时请重新发起。",
+        notice: `⌛ ${kind} · 操作请求已结束`,
+        result: "这轮操作已结束，未取得结果。需要时请重新发起。",
       };
     }
     const mode = permId ? (st.settings?.permissions?.[permId] ?? "ask") : "allow";

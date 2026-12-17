@@ -81,7 +81,7 @@ function parseCalendarDate(raw: string): number | undefined {
   if (date.getFullYear() === year && date.getMonth() + 1 === month && date.getDate() === day) return +date;
 }
 
-export type ActionContext = { navigate: (path: string) => void; notifyMomentPost?: boolean; origin?: ActionOrigin; phoneRequestId?: string };
+export type ActionContext = { navigate: (path: string) => void; notifyMomentPost?: boolean; origin?: ActionOrigin };
 
 /** 播放器相关动作的公共前置检查。 */
 function player() {
@@ -1256,7 +1256,7 @@ const stamp = (t: number): string =>
     case "device.lockPhone":
     case "device.limitApp":
     case "device.returnYisle":
-      return await runScreenAction(action, useApp.getState().settings.permissions?.app_control === "allow", ctx.phoneRequestId);
+      return await runScreenAction(action, useApp.getState().settings.permissions?.app_control === "allow");
     case "device.listApps": {
       const apps = await listLaunchableApps();
       if (!apps.length) return "这台设备上看不到能打开的 App（网页版没有这个能力）";

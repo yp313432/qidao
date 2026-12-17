@@ -20,6 +20,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.getcapacitor.JSObject;
@@ -33,8 +34,21 @@ public class YisleScreenService extends AccessibilityService {
     private LinearLayout captureBar;
     private Consumer<JSObject> captureResult;
     private String approvalId;
+    private QueuedApproval queuedApproval;
+
+    private static class QueuedApproval {
+        final String id;
+        final Runnable show;
+        final Consumer<JSObject> deliver;
+
+        QueuedApproval(String id, Runnable show, Consumer<JSObject> deliver) {
+            this.id = id;
+            this.show = show;
+            this.deliver = deliver;
+        }
+    }
     private final Runnable expireCapture = () -> finishCapture(result(false,
-        approvalId == null ? "截图已取消" : "手机操作请求已过期"));
+        approvalId == null ? "截图已取消" : "操作请求已过期"));
     private boolean redirecting;
 
     static SharedPreferences control(Context context) {
@@ -55,12 +69,14 @@ public class YisleScreenService extends AccessibilityService {
 
     @Override public void onDestroy() {
         if (active == this) active = null;
+        dropQueuedApproval("无障碍服务已关闭");
         finishCapture(result(false, "无障碍服务已关闭"));
         super.onDestroy();
     }
 
     @Override public void onInterrupt() {
-        finishCapture(result(false, approvalId == null ? "截图已取消" : "手机操作请求已取消"));
+        dropQueuedApproval("操作请求已取消");
+        finishCapture(result(false, approvalId == null ? "截图已取消" : "操作请求已取消"));
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
@@ -239,7 +255,13 @@ public class YisleScreenService extends AccessibilityService {
             ? result(true, "已锁屏") : result(false, "系统未执行锁屏");
     }
 
-    void approvePhoneAction(String requestId, String title, boolean readPage, Consumer<JSObject> deliver) {
+    void approveAction(String requestId, String title, String details, boolean readPage,
+                       boolean allowRemember, Consumer<JSObject> deliver) {
+        if (captureResult != null && approvalId == null && queuedApproval == null) {
+            queuedApproval = new QueuedApproval(requestId,
+                () -> approveAction(requestId, title, details, readPage, allowRemember, deliver), deliver);
+            return;
+        }
         if (locked()) {
             deliver.accept(result(false, "手机已锁屏"));
             return;
@@ -247,44 +269,89 @@ public class YisleScreenService extends AccessibilityService {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setBackgroundColor(0xfffaf7f2);
+        float density = getResources().getDisplayMetrics().density;
+        int width = Math.min((int) (320 * density), getResources().getDisplayMetrics().widthPixels - (int) (24 * density));
 
         TextView message = new TextView(this);
         message.setTextColor(0xff29241f);
-        message.setMaxWidth((int) (280 * getResources().getDisplayMetrics().density));
-        message.setPadding(16, 12, 16, 0);
-        message.setText(readPage ? "Yisle 请求读屏。切到目标应用后点「读取此页」。" : "Yisle 请求：" + title);
-        bar.addView(message);
+        message.setPadding((int) (12 * density), (int) (10 * density), (int) (12 * density), 0);
+        String description = "Yisle 请求：" + title;
+        if (readPage) description += "\n切到目标应用后点「读取此页」。";
+        message.setText(description);
+        bar.addView(message, new LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        if (!details.isEmpty()) {
+            TextView detail = new TextView(this);
+            detail.setTextColor(0xff29241f);
+            detail.setPadding((int) (12 * density), (int) (4 * density), (int) (12 * density), 0);
+            detail.setText(details);
+            ScrollView scroll = new ScrollView(this) {
+                @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                    super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec((int) (168 * density), MeasureSpec.AT_MOST));
+                }
+            };
+            scroll.addView(detail);
+            bar.addView(scroll, new LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
 
         LinearLayout actions = new LinearLayout(this);
         Button accept = new Button(this);
-        accept.setText(readPage ? "读取此页" : "允许这次");
-        accept.setOnClickListener(view -> {
-            if (!requestId.equals(approvalId) || captureResult == null) return;
-            if (locked()) {
-                finishCapture(result(false, "手机已锁屏"));
-                return;
-            }
-            JSObject reply = readPage ? readPage() : result(true, "已允许");
-            if (reply.optBoolean("needsTarget")) {
-                message.setText("请先切到目标应用，再点「读取此页」。");
-                return;
-            }
-            finishCapture(reply);
-        });
+        accept.setText(readPage ? "读取此页" : "允许一次");
+        accept.setOnClickListener(view -> finishApproval(requestId, readPage, false, message));
         Button cancel = new Button(this);
         cancel.setText("拒绝");
-        cancel.setOnClickListener(view -> finishCapture(result(false, "你拒绝了这次请求").put("denied", true)));
-        actions.addView(accept);
-        actions.addView(cancel);
+        cancel.setOnClickListener(view -> {
+            if (requestId.equals(approvalId))
+                finishCapture(result(false, "你拒绝了这次请求").put("denied", true));
+        });
+        actions.addView(accept, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        actions.addView(cancel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         bar.addView(actions);
+
+        if (allowRemember) {
+            LinearLayout remember = new LinearLayout(this);
+            Button alwaysAllow = new Button(this);
+            alwaysAllow.setText("以后都允许");
+            alwaysAllow.setOnClickListener(view -> finishApproval(requestId, readPage, true, message));
+            Button alwaysDeny = new Button(this);
+            alwaysDeny.setText("以后都拒绝");
+            alwaysDeny.setOnClickListener(view -> {
+                if (requestId.equals(approvalId))
+                    finishCapture(result(false, "你拒绝了这次请求").put("denied", true).put("remember", true));
+            });
+            remember.addView(alwaysAllow, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            remember.addView(alwaysDeny, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            bar.addView(remember);
+        }
 
         JSObject started = showPrompt(bar, deliver, Gravity.BOTTOM | Gravity.END, 40_000);
         if (started.optBoolean("ok")) approvalId = requestId;
-        else deliver.accept(started);
+        else deliver.accept(started.put("unavailable", true));
     }
 
-    void cancelPhoneApproval(String requestId) {
+    private void finishApproval(String requestId, boolean readPage, boolean remember, TextView message) {
+        if (!requestId.equals(approvalId) || captureResult == null) return;
+        if (locked()) {
+            finishCapture(result(false, "手机已锁屏"));
+            return;
+        }
+        JSObject reply = readPage ? readPage() : result(true, "已允许");
+        if (reply.optBoolean("needsTarget")) {
+            message.setText("请先切到目标应用，再点「读取此页」。");
+            return;
+        }
+        finishCapture(reply.put("remember", remember));
+    }
+
+    void cancelActionApproval(String requestId) {
+        if (queuedApproval != null && requestId.equals(queuedApproval.id)) dropQueuedApproval("请求已取消");
         if (requestId.equals(approvalId)) finishCapture(result(false, "请求已取消"));
+    }
+
+    private void dropQueuedApproval(String message) {
+        QueuedApproval next = queuedApproval;
+        queuedApproval = null;
+        if (next != null) next.deliver.accept(result(false, message));
     }
 
     JSObject armCapture(boolean requestedByAi, Consumer<JSObject> deliver) {
@@ -339,7 +406,7 @@ public class YisleScreenService extends AccessibilityService {
             main.postDelayed(expireCapture, timeout);
             return result(true, "请求已显示，等你确认");
         } catch (RuntimeException e) {
-            return result(false, "打不开截图浮窗");
+            return result(false, "打不开请求浮窗");
         }
     }
 
@@ -403,5 +470,8 @@ public class YisleScreenService extends AccessibilityService {
         captureResult = null;
         approvalId = null;
         if (deliver != null) deliver.accept(reply);
+        QueuedApproval next = queuedApproval;
+        queuedApproval = null;
+        if (next != null) next.show.run();
     }
 }

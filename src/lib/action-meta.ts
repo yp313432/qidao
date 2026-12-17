@@ -196,6 +196,11 @@ function speciesZh(id: string): string {
 }
 
 /** 把一个动作翻译成给人看的一句话（审批弹窗 / 日志都用它）。 */
+function recordTarget(action: { query?: string; id?: string }): string {
+  const text = action.query?.trim() || action.id?.trim();
+  return text ? `「${text.slice(0, 24)}」` : "指定条目";
+}
+
 export function actionTitle(action: AppAction): string {
   switch (action.kind) {
     case "docs.generate": return `生成可下载的${action.format === "pdf" ? " PDF " : " Word "}文档`;
@@ -260,9 +265,9 @@ export function actionTitle(action: AppAction): string {
     case "cron.add":
       return `设一个定时任务：${action.prompt.slice(0, 14)}${action.time ? `（每天 ${action.time}）` : ""}`;
     case "cron.update":
-      return `改一个定时任务（按「${action.query.slice(0, 12)}」找）`;
+      return `修改定时任务 ${recordTarget(action)}`;
     case "cron.remove":
-      return `删掉定时任务「${action.query.slice(0, 14)}」`;
+      return `删除定时任务 ${recordTarget(action)}`;
     case "emotion.report": {
       // 词表外的词在 actions.ts 会被退回 —— 这里只负责把那笔写成人话
       const secondary = (action.secondaryEmotions ?? []).slice(0, 2);
@@ -357,9 +362,9 @@ export function actionTitle(action: AppAction): string {
     case "diary.add":
       return `写一条日记：${action.body.slice(0, 18)}${action.body.length > 18 ? "…" : ""}`;
     case "diary.update":
-      return `改一条日记（按「${action.query.slice(0, 12)}」找）`;
+      return `修改日记 ${recordTarget(action)}`;
     case "diary.remove":
-      return `删一条日记（按「${action.query.slice(0, 12)}」找）`;
+      return `删除日记 ${recordTarget(action)}`;
     case "chat.new":
       return "新建一个对话";
     case "memory.update":
@@ -367,23 +372,23 @@ export function actionTitle(action: AppAction): string {
     case "memory.remove":
       return `删掉记忆${action.query ? `「${action.query.slice(0, 14)}」` : "（最近一条）"}`;
     case "reminder.update":
-      return `改闹钟/提醒：${action.query.slice(0, 16)}`;
+      return `修改提醒 ${recordTarget(action)}`;
     case "reminder.remove":
-      return `删掉闹钟/提醒：${action.query.slice(0, 16)}`;
+      return `删除提醒 ${recordTarget(action)}`;
     case "reminder.done":
-      return `把闹钟/提醒标记为完成：${action.query.slice(0, 16)}`;
+      return `完成提醒 ${recordTarget(action)}`;
     case "todo.done":
-      return `完成待办：${action.query.slice(0, 16)}`;
+      return `完成待办 ${recordTarget(action)}`;
     case "todo.remove":
-      return `删掉待办：${action.query.slice(0, 16)}`;
+      return `删除待办 ${recordTarget(action)}`;
     case "date.remove":
-      return `删掉日子：${action.query.slice(0, 16)}`;
+      return `删除日子 ${recordTarget(action)}`;
     case "moment.remove":
-      return `删掉动态${action.query ? `「${action.query.slice(0, 14)}」` : "（最近一条）"}`;
+      return `删除动态 ${recordTarget(action)}`;
     case "letter.remove":
-      return `删掉信${action.query ? `「${action.query.slice(0, 14)}」` : "（最近一封）"}`;
+      return `删除信件 ${recordTarget(action)}`;
     case "letter.update":
-      return `改一封信（按「${action.query.slice(0, 12)}」找）`;
+      return `修改信件 ${recordTarget(action)}`;
     case "diary.read":
       return action.query ? `读日记（找「${action.query.slice(0, 12)}」）` : "读最近的日记";
     case "moment.read":

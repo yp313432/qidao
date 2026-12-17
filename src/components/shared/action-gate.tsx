@@ -1,11 +1,11 @@
-import { confirmPhoneAction, hasScreenControl, phonePageReceipt, screenControl } from "@/lib/screen-control";
+import { hasScreenControl, phonePageReceipt, requestActionApproval, screenControl } from "@/lib/screen-control";
 import { KButton } from "@/components/ui-kit";
 import { redactError } from "@/lib/chat-errors";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { permissionDef } from "@/lib/permissions";
-import type { PermissionMode } from "@/lib/types";
+import type { PendingAction, PermissionMode } from "@/lib/types";
 import { runAction } from "@/lib/actions";
 import { runGuarded } from "@/lib/gate-run";
 import { useApp } from "@/lib/store";
@@ -60,103 +60,87 @@ export function ActionGate() {
           ? (permissions.request_screenshot === "deny" ? "deny" : "allow")
           : (permissions[current.permission] ?? "ask");
 
-  const checkPhoneService = Boolean(current && !critical && mode === "ask" && def?.group === "device" && hasScreenControl());
-  const [phoneService, setPhoneService] = useState<{ id: string; connected: boolean }>();
-  const checkId = checkPhoneService ? current?.id : undefined;
+  const requiresApproval = Boolean(current && mode !== "deny" && (critical || mode === "ask"));
+  const approvalId = current && requiresApproval && hasScreenControl() ? current.id : undefined;
+  const [nativeUnavailable, setNativeUnavailable] = useState<string>();
+  const nativeApproval = approvalId !== undefined && nativeUnavailable !== approvalId;
+  const settledId = useRef<string | undefined>(undefined);
+
+  const settle = useCallback(async (
+    request: PendingAction, allow: boolean, remember: boolean, message?: string, automatic = false,
+  ) => {
+    const state = useApp.getState();
+    if (settledId.current === request.id || !state.pendingActions.some((item) => item.id === request.id)) return;
+    settledId.current = request.id;
+    const keep = remember && (!request.permission || permissionDef(request.permission)?.risk !== "L3");
+    if (!allow) {
+      state.resolveAction(request.id, false, keep, message ?? "你拒绝了这次请求");
+      return;
+    }
+    if (message !== undefined) {
+      state.resolveAction(request.id, true, keep, message);
+      return;
+    }
+    const result = await runGuarded(() => runAction(request.action, {
+      navigate: (path) => void navigate({ to: path as unknown as "/" }),
+      origin: request.origin,
+    }));
+    const prefix = automatic && result.ok
+      ? request.permission ? "按你的授权直接执行：" : "这个动作不用授权，直接执行："
+      : "";
+    useApp.getState().resolveAction(request.id, true, keep, prefix + result.message);
+  }, [navigate]);
+
+  const terminalCommand = typeof terminalArgs?.command === "string" ? redactError(terminalArgs.command, 16000) : "";
+  const terminalCwd = typeof terminalArgs?.cwd === "string" ? terminalArgs.cwd : "Termux HOME";
+  const details = [
+    def?.hint,
+    terminalCommand && `将在 Termux 执行以下命令\n${terminalCommand}\n工作目录 ${terminalCwd}`,
+    critical && "这类操作需要逐次确认。",
+  ].filter(Boolean).join("\n\n");
+
   useEffect(() => {
-    if (!checkId) return;
+    if (!current) return;
+    if (mode === "deny") {
+      void settle(current, false, false, "你之前把这项设为「拒绝」");
+    } else if (!requiresApproval) {
+      void settle(current, true, false, undefined, true);
+    }
+  }, [current, mode, requiresApproval, settle]);
+
+  useEffect(() => {
+    if (!current || !nativeApproval) return;
     let live = true;
-    void screenControl.status().then(
-      ({ connected }) => { if (live) setPhoneService({ id: checkId, connected }); },
-      () => { if (live) setPhoneService({ id: checkId, connected: false }); },
-    );
-    return () => { live = false; };
-  }, [checkId]);
-  const checkingPhoneService = Boolean(checkId && phoneService?.id !== checkId);
-  const phonePrompt = Boolean(checkId && phoneService?.id === checkId && phoneService.connected);
-  const phoneRequestId = hasScreenControl() && def?.group === "device" ? current?.id : undefined;
+    const readPage = current.action.kind === "device.readPage";
+    void requestActionApproval({
+      requestId: current.id,
+      title: current.title,
+      details,
+      readPage,
+      allowRemember: !critical,
+    }).then((reply) => {
+      if (!live) return;
+      if (reply.unavailable) {
+        setNativeUnavailable(current.id);
+        return;
+      }
+      if (reply.denied) return settle(current, false, Boolean(reply.remember), reply.message);
+      if (!reply.ok) return settle(current, true, false, `未执行：${reply.message}`);
+      return settle(current, true, Boolean(reply.remember), readPage ? phonePageReceipt(reply) : undefined);
+    });
+    return () => {
+      live = false;
+      void screenControl.cancelActionApproval({ requestId: current.id }).catch(() => {});
+    };
+  }, [current, nativeApproval, critical, details, settle]);
 
-  useEffect(() => {
-    if (!phoneRequestId) return;
-    return () => { void screenControl.cancelPhoneApproval({ requestId: phoneRequestId }).catch(() => {}); };
-  }, [phoneRequestId, mode]);
-
-  const go = (p: string) => void navigate({ to: p as unknown as "/" });
-
-  /**
-   * ⚠️ **必须走 `runGuarded`**（见 `lib/gate-run.ts` 的文件头）：
-   * 原来这里是裸的 `await runAction(...)`，一旦它抛错或卡住，`resolveAction` 就
-   * 永远不会被调用 → 这笔动作一直占着队头 → **后面所有动作既没有卡片也不动**。
-   * 用户真机原话："明明我已经允许的权限他也卡住了，发出去的动作全挂着。"
-   */
-  useEffect(() => {
-    if (!current || critical || (mode === "ask" && !phonePrompt)) return;
-    const action = current.action;
-    const id = current.id;
-    const permission = current.permission;
-    if (phonePrompt) {
-      let live = true;
-      void (async () => {
-        const readPage = action.kind === "device.readPage";
-        const reply = await confirmPhoneAction(id, current.title, readPage);
-        if (!live || !useApp.getState().pendingActions.some((item) => item.id === id)) return;
-        if (reply.denied) {
-          useApp.getState().resolveAction(id, false, false, reply.message);
-          return;
-        }
-        if (!reply.ok || readPage) {
-          useApp.getState().resolveAction(id, true, false, phonePageReceipt(reply));
-          return;
-        }
-        const r = await runGuarded(() => runAction(action, { navigate: go, origin: current.origin }));
-        if (live) useApp.getState().resolveAction(id, true, false, r.message);
-      })();
-      return () => { live = false; };
-    }
-    if (mode === "allow") {
-      void (async () => {
-        const r = await runGuarded(() => runAction(action, { navigate: go, origin: current.origin, phoneRequestId }));
-        /** 失败/超时那两句自己就是完整的人话，**不加**"按你的授权直接执行"这个前缀（会自相矛盾） */
-        const msg = r.ok
-          ? permission
-            ? `按你的授权直接执行：${r.message}`
-            : `这个动作不用授权，直接执行：${r.message}`
-          : r.message;
-        useApp.getState().resolveAction(id, true, false, msg);
-      })();
-    } else {
-      useApp.getState().resolveAction(id, false, false, "你之前把这项设为「拒绝」");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, critical, mode, phonePrompt, phoneRequestId]);
-
-  /* 提前返回前读取当前弹层材质。 */
   const liquid = useApp((s) => materialOf(s.settings) === "liquid");
+  const cardOpen = requiresApproval && !nativeApproval;
+  useDismissable(cardOpen, () => { if (current) void settle(current, false, false); });
 
-  /*
-    安卓返回键：确认卡开着时先收这张卡，**等于「拒绝」**——
-    跟点空白处同一个安全默认（不会误批，也不会把动作挂死）。
-  */
-  const cardOpen = Boolean(current) && !checkingPhoneService && !phonePrompt && (critical || mode === "ask");
-  useDismissable(cardOpen, () => {
-    if (current) useApp.getState().resolveAction(current.id, false, false, "你拒绝了这次请求");
-  });
-
-  if (!current) return null;
-  // 所有工具的执行进度都归消息的思考链；这里仅负责权限确认。
-  if (checkingPhoneService || phonePrompt || (!critical && mode !== "ask")) return null;
-
-  async function approve(remember: boolean) {
-    if (!current) return;
-    const id = current.id;
-    const r = await runGuarded(() => runAction(current.action, { navigate: go, origin: current.origin }));
-    useApp.getState().resolveAction(id, true, remember, r.message);
-  }
-
-  function deny(remember: boolean) {
-    if (!current) return;
-    useApp.getState().resolveAction(current.id, false, remember, "你拒绝了这次请求");
-  }
+  if (!current || !cardOpen) return null;
+  const approve = (remember: boolean) => void settle(current, true, remember);
+  const deny = (remember: boolean) => void settle(current, false, remember);
 
   return (
     <div className="fixed inset-0 z-80 flex items-center justify-center px-6">
@@ -186,9 +170,9 @@ export function ActionGate() {
         </div>
 
         <p className="mt-3 text-[15px] leading-7 font-medium">{current.title}</p>
-        {typeof terminalArgs?.command === "string" && <div className="k-note" data-testid="termux-command-preview">
-          <p>将在 Termux 执行以下命令：</p><pre className="k-long max-h-48 overflow-y-auto whitespace-pre-wrap break-words">{redactError(terminalArgs.command, 16000)}</pre>
-          <p>工作目录：{typeof terminalArgs.cwd === "string" ? terminalArgs.cwd : "Termux HOME"}</p>
+        {terminalCommand && <div className="k-note" data-testid="termux-command-preview">
+          <p>将在 Termux 执行以下命令：</p><pre className="k-long max-h-48 overflow-y-auto whitespace-pre-wrap break-words">{terminalCommand}</pre>
+          <p>工作目录：{terminalCwd}</p>
         </div>}
 
         <div className="mt-3 rounded-2xl bg-chip px-3.5 py-3">

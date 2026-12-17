@@ -3,7 +3,8 @@ import type { AppAction, Attachment } from "./types";
 
 type Result = { ok: boolean; message: string };
 type PageResult = Result & { packageName?: string; text?: string; needsTarget?: boolean };
-type PhoneApproval = PageResult & { denied?: boolean };
+type ActionApproval = PageResult & { denied?: boolean; remember?: boolean; unavailable?: boolean };
+type ApprovalOptions = { requestId: string; title: string; details: string; readPage: boolean; allowRemember: boolean };
 type CaptureResult = Result & { base64?: string };
 type ConfirmedScreenshot = { conversationId: string; attachment: Attachment };
 type ScreenStatus = {
@@ -19,8 +20,8 @@ export const screenControl = registerPlugin<{
   setControl(config: { enabled?: boolean; allowlist?: string[] }): Promise<Result>;
   release(config: { app: string }): Promise<Result>;
   readPage(): Promise<PageResult>;
-  confirmPhoneAction(options: { requestId: string; title: string; readPage: boolean }): Promise<PhoneApproval>;
-  cancelPhoneApproval(options: { requestId: string }): Promise<void>;
+  requestActionApproval(options: ApprovalOptions): Promise<ActionApproval>;
+  cancelActionApproval(options: { requestId: string }): Promise<void>;
   operate(config: { app: string; operation: string; target?: string; text?: string }): Promise<Result>;
   lockPhone(): Promise<Result>;
   limit(config: { app: string; minutes: number }): Promise<Result>;
@@ -39,11 +40,11 @@ export function phonePageReceipt(page: PageResult): string {
   return JSON.stringify({ ok: true, summary: "已读取当前页", app: page.packageName, pageText: page.text });
 }
 
-export async function confirmPhoneAction(requestId: string, title: string, readPage: boolean): Promise<PhoneApproval> {
+export async function requestActionApproval(options: ApprovalOptions): Promise<ActionApproval> {
   try {
-    return await screenControl.confirmPhoneAction({ requestId, title, readPage });
+    return await screenControl.requestActionApproval(options);
   } catch {
-    return { ok: false, message: "无法显示手机操作请求，请检查安卓无障碍授权" };
+    return { ok: false, unavailable: true, message: "无法显示操作请求，请检查安卓无障碍授权" };
   }
 }
 
@@ -51,17 +52,14 @@ type ScreenAction = Extract<AppAction, { kind:
   "device.readPage" | "device.operate" | "device.lockPhone" | "device.limitApp" | "device.returnYisle"
 }>;
 
-export async function runScreenAction(action: ScreenAction, appControlAllowed: boolean, requestId?: string): Promise<string> {
+export async function runScreenAction(action: ScreenAction, appControlAllowed: boolean): Promise<string> {
   if (!hasScreenControl()) return "未执行：需要支持无障碍的 Yisle 安卓版。";
   if ((action.kind === "device.limitApp" || action.kind === "device.returnYisle") && !appControlAllowed)
     return "未执行：请在「AI 权限 → 手机操作」开启应用管控。";
   let result: Result;
   switch (action.kind) {
     case "device.readPage": {
-      const page = await screenControl.readPage();
-      if (page.needsTarget && requestId)
-        return phonePageReceipt(await confirmPhoneAction(requestId, "读取当前页面", true));
-      return phonePageReceipt(page);
+      return phonePageReceipt(await screenControl.readPage());
     }
     case "device.operate":
       result = await screenControl.operate({ app: action.app, operation: action.operation, target: action.target, text: action.text });
