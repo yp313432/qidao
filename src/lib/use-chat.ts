@@ -59,7 +59,7 @@ import { partsFor } from "@/lib/segment";
 import { createTurnActionRunner, runActions, runToolLoop, type ToolCallOutcome, type ToolRoundRecord, type ToolRoundSend } from "@/lib/tool-loop";
 import { mergeReplyText, canFinishAfterSideEffects } from "@/lib/reply-text";
 import { shouldRecoverThinking } from "@/lib/generation-policy";
-import { fixedDailyActionTools, MANUAL_TOOL, MANUAL_TOOL_NAME, manualCallFeedback, manualCatalog, readHandbook, resolveManualCall, textTurnActionHints } from "@/lib/tool-manual";
+import { chooseTurnActionTools, MANUAL_TOOL, MANUAL_TOOL_NAME, manualCallFeedback, manualCatalog, readHandbook, resolveManualCall, textTurnActionHints } from "@/lib/tool-manual";
 import { parseToolArgs } from "@/lib/tool-wire";
 import { crumb, setPhase } from "@/lib/breadcrumbs";
 import { shouldUseNativeTools } from "@/lib/tool-protocol";
@@ -423,6 +423,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
       const model = useApp.getState().model;
       // 整次回复共用，原生、文本兜底和自动重试都不能重置动作名额。
       let explicitVoice = false;
+      const discoveryReceipts = new Map<string, ToolCallOutcome>();
       const runTurnActions = createTurnActionRunner(async (calls, signal, deadline) => {
         const results: ToolCallOutcome[] = [];
         for (const call of calls) {
@@ -432,18 +433,29 @@ export function useChatStream(opts: UseChatOpts = {}) {
           } else if (kindOfToolName(call.name) === "tool.search" && !signal?.aborted) {
             const { args } = parseToolArgs(call.args);
             const current = useApp.getState();
-            const tools = promptToolsFor(current.enabledTools(), current.httpTools, current.skills);
-            const result = readHandbook(manualCatalog(current.settings, tools, current.skills), {
-              query: typeof args.query === "string" ? args.query : "",
+            const lookup = {
+              query: typeof args.query === "string" ? args.query.trim() : "",
               limit: typeof args.limit === "number" ? args.limit : undefined,
               schemaPath: typeof args.schemaPath === "string" ? args.schemaPath : undefined,
               offset: typeof args.offset === "number" ? args.offset : undefined,
-            }, { permissions: current.settings.permissions });
+            };
+            const cacheKey = JSON.stringify([lookup, current.settings.permissions, current.settings.aiStickers,
+              current.settings.emotionReporting]);
+            const previous = discoveryReceipts.get(cacheKey);
+            if (previous) {
+              results.push({ ...previous, madeProgress: false, notice: "已查过，沿用本轮结果" });
+              continue;
+            }
+            const tools = promptToolsFor(current.enabledTools(), current.httpTools, current.skills);
+            const result = readHandbook(manualCatalog(current.settings, tools, current.skills), lookup,
+              { permissions: current.settings.permissions });
             const receipt = JSON.parse(result);
             const ok = receipt.ok === true;
             const missing = receipt.matches === 0;
-            results.push({ ok, madeProgress: ok && !missing, category: ok ? "ok" : "badargs", title: "查说明书",
-              notice: missing ? "没找到匹配的工具" : ok ? "已查说明书" : "未读到说明", result });
+            const outcome: ToolCallOutcome = { ok, madeProgress: ok && !missing, category: ok ? "ok" : "badargs",
+              title: "查说明书", notice: missing ? "没找到匹配的工具" : ok ? "已查说明书" : "未读到说明", result };
+            if (ok) discoveryReceipts.set(cacheKey, outcome);
+            results.push(outcome);
           } else {
             const kind = kindOfToolName(call.name);
             if (kind === "media.speak" || kind === "voice.sendMessage" || kind === "call.start") explicitVoice = true;
@@ -728,7 +740,9 @@ export function useChatStream(opts: UseChatOpts = {}) {
       const native = !chatGptPlan && (forceProtocolRef.current
         ? forceProtocolRef.current === "native"
         : shouldUseNativeTools(settings));
-      const turnTools = fixedDailyActionTools(st.settings);
+      const toolQuery = last.trim().length <= 12 && /^(?:好[的吧]?|可以|行|嗯|试试|继续|就这样|对|是的|就这个)/.test(last.trim())
+        ? [recent[1], last].filter(Boolean).join("\n") : last;
+      const turnTools = chooseTurnActionTools(toolQuery, st.settings);
       const turnActionHints = textTurnActionHints(turnTools);
 
       // 原生与正文兼容协议共用本地说明书。

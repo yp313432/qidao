@@ -981,7 +981,7 @@ export const useApp = create<AppState>()(
           const item = s.pendingActions.find((p) => p.id === id);
           if (!item) return {};
           const nextMode: PermissionMode = allow ? "allow" : "deny";
-          const logId = uid("log");
+          const logId = item.id;
           const entry: ActionLogEntry = {
             id: logId,
             title: item.title,

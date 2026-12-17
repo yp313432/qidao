@@ -248,6 +248,7 @@ const ABILITIES = (ta: string, emotionReporting: boolean) => `【你能直接操
 
 要几个就放几个块，也可以一个块里放数组。
 
+· 打开某个手机应用并读取它的页面，用 {"kind":"device.readPage","app":"应用名"} 一次完成。
 · 切页面 {"kind":"navigate","path":"..."}
   路径：/play、/play/listen、/play/space、/play/tools、/play/learn、/play/plugins、/play/garden、/me、/voice。
   别自己编路径 —— 不存在的会被拒绝。

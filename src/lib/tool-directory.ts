@@ -10,7 +10,7 @@ export const DAILY_TOOL_CATEGORIES = [
   "系统感知", "系统操作", "应用内", "记忆", "文档", "联网", "自我设置", "情绪上报", "外部工具",
 ] as const;
 export const DAILY_TOOL_CLASSES = DAILY_TOOL_CATEGORIES.join("、");
-export const DAILY_FIXED_KINDS = [
+export const DAILY_COMMON_KINDS = [
   "sticker.send", "sticker.groups", "media.speak", "voice.sendMessage", "call.start", "navigate",
   "media.play", "media.pause", "media.prev", "media.next", "media.playTrack", "media.volume",
   "todo.add", "todo.done", "reminder.add", "cron.add", "schedule.read", "memory.add",

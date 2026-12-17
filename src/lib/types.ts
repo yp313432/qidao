@@ -1485,7 +1485,7 @@ export type FeatureId =
    * （点不了它的按钮、读不到它的字）。那部分留给 P2b/P2c。
    */
   | { kind: "device.requestScreenshot" }
-  | { kind: "device.readPage" }
+  | { kind: "device.readPage"; app?: string }
   | { kind: "device.operate"; app: string; operation: "tap" | "input" | "scrollForward" | "scrollBackward"; target?: string; text?: string }
   | { kind: "device.lockPhone" }
   | { kind: "device.limitApp"; app: string; minutes: number }

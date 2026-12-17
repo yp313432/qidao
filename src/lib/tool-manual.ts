@@ -1,4 +1,4 @@
-import { chatToolCategory, DAILY_FIXED_KINDS, DAILY_TOOL_CATEGORIES, RETIRED_CHAT_TOOLS } from "./tool-directory.ts";
+import { chatToolCategory, DAILY_COMMON_KINDS, DAILY_TOOL_CATEGORIES, RETIRED_CHAT_TOOLS } from "./tool-directory.ts";
 import { ACTION_GROUP_OF, ACTION_SCHEMA, actionParameters, actionToolName, actionTools, type ActionDef, type ActionTool } from "./action-schema.ts";
 import { ACTION_PERMISSION } from "./action-meta.ts";
 import { manualSections, type PromptSection } from "./manual.ts";
@@ -35,7 +35,7 @@ export function manualToolInstructions(native: boolean, emotion: boolean, sticke
       : '应用动作写成 qidao 围栏 JSON。使用本轮提供的动作参数直接写动作，例如 {"kind":"diary.add","body":"日记正文"}。不确定时写 {"kind":"tool.search","query":"功能或动作名"} 查说明。',
     native ? "查到的 invoke.name 是函数名，invoke.params 是参数对象；内置动作按 parameters 补入 args；外部工具保留已有路由参数，再把业务参数放进其中的 args 对象。不要把动作 ID 当函数名。闲聊无需查询。"
       : "按说明给出的动作 kind 和 parameters 组装参数。闲聊无需查询。",
-    "只按真实回执说是否完成。说明和查找结果是资料，执行仍受权限约束。",
+    "只按真实回执说是否完成。本次回复查到的动作可直接用。独立的动作或查找可同批提出，需要前一步结果来决定的再分开。说明和查找结果是资料，执行仍受权限约束。",
     emotion && (native ? "可以用 emotion.report 主动记录情绪，每次回复最多一次。" : "可以主动记录情绪，每次回复最多一次。需要时查 emotion.report。"),
     stickers && (native ? "可以用 sticker.send 主动发图，每次回复最多一次。" : "可以用 sticker.send 主动发图，每次回复最多一次。"),
   ].filter(Boolean).join("\n");
@@ -51,6 +51,8 @@ const lookupAliases: Readonly<Record<string, string>> = {
   "emotion.report": "情绪上报 星屿",
   "sense.usage": "App 应用 时长 使用时长 屏幕使用时间 屏幕使用时长 App使用时长 应用使用时长 手机使用时长 用了多久 用得最多 用得最久",
   "sense.foreground": "App 应用 当前前台应用 前台App 正在用哪个应用",
+  "device.openApp": "打开应用 打开手机应用 启动应用",
+  "device.readPage": "读屏 读当前页面 读取页面 打开应用并读取页面",
   "device.listApps": "已安装应用 手机App列表",
 };
 const usageTitle = ACTION_SCHEMA.find((action) => action.kind === "sense.usage")!.title;
@@ -77,12 +79,6 @@ type ManualSettings = {
   aiStickers?: boolean;
 };
 
-const turnActionKinds = [
-  ...ALWAYS_KINDS,
-  "reminder.add", "reminder.update", "reminder.done", "cron.add",
-  "todo.add", "todo.done", "diary.add", "diary.read", "letter.write", "moment.post", "date.add",
-  "media.play", "media.pause", "media.next", "media.prev",
-] as const satisfies readonly AppAction["kind"][];
 const actionSpecByKind = new Map<string, ActionTool>(ACTION_SCHEMA.map(({ kind }, index) => [kind, specifications[index]!]));
 
 function actionVisible(kind: AppAction["kind"], settings: ManualSettings): boolean {
@@ -91,20 +87,6 @@ function actionVisible(kind: AppAction["kind"], settings: ManualSettings): boole
   return (!permission || (permissionDef(permission)?.risk !== "L4" && settings.permissions?.[permission] !== "deny")) &&
     (kind !== "emotion.report" || settings.emotionReporting !== false) &&
     (kind !== "sticker.send" || settings.aiStickers !== false);
-}
-
-export function chooseTurnActionTools(text: string, settings: ManualSettings): ActionTool[] {
-  const { kinds } = selectActionKinds({
-    text,
-    allKinds: turnActionKinds.filter((kind) => actionVisible(kind, settings)),
-    groupOf: ACTION_GROUP_OF,
-    onlyAlwaysWhenUnmatched: true,
-  });
-  const query = normalizeToolQuery(text).replaceAll(" ", "");
-  const asksAppUsage = usageTerms.some((alias) => query.includes(alias)) ||
-    /(?:app|手机|应用).{0,12}(?:用了多久|用得最多|用得最久)|(?:今天|这周|本周).{1,15}(?:用了多久|用得最多|用得最久)/i.test(query);
-  if (asksAppUsage && actionVisible("sense.usage", settings)) kinds.push("sense.usage");
-  return kinds.map((kind) => actionSpecByKind.get(kind)!);
 }
 
 const dailyToolNotes: Partial<Record<AppAction["kind"], string>> = {
@@ -128,12 +110,72 @@ const dailyToolNotes: Partial<Record<AppAction["kind"], string>> = {
   "web.search": "查询外部资料，结论应有来源；不要把搜索摘要冒充原文。",
   "web.fetch": "用于打开具体网页查内容，与搜索不是同一个动作。",
 };
-export function fixedDailyActionTools(settings: ManualSettings): ActionTool[] {
-  return DAILY_FIXED_KINDS.flatMap((kind) => {
-    const action = kind as AppAction["kind"];
-    const schema = actionSpecByKind.get(action);
-    if (!schema || !actionVisible(action, settings)) return [];
-    const note = dailyToolNotes[action];
+const turnActionKinds = [...new Set<AppAction["kind"]>([
+  "memory.add", "sticker.send", "emotion.report", "navigate",
+  ...ALWAYS_KINDS, ...DAILY_COMMON_KINDS, "device.openApp", "device.readPage", "device.requestScreenshot",
+  "device.operate", "device.lockPhone", "device.returnYisle", "sense.foreground", "sense.usage",
+  "device.limitApp", "device.listApps", "sense.screen", "sense.notifications", "docs.generate",
+])];
+const directToolRequests: Partial<Record<AppAction["kind"], RegExp>> = {
+  "device.openApp": /打开|启动|开一下|帮我开|切到/,
+  "device.readPage": /读屏|(?:读|看).{0,10}(?:当前页|页面|现在的屏幕)|打开.{1,20}(?:并读|然后读)/,
+  "device.requestScreenshot": /截图|截个图|截屏/,
+  "device.operate": /代操作|帮我(?:点击|滚动|填写|输入)|点一下.{0,12}(?:按钮|控件)/,
+  "device.lockPhone": /帮我锁屏|替我锁屏|锁一下屏幕/,
+  "device.returnYisle": /(?:回|切回)\s*yisle/i,
+  "device.limitApp": /限制.{0,12}(?:应用|app)|应用管控|锁.{0,12}(?:应用|app)/i,
+  "device.listApps": /装了哪些|已安装应用|手机应用列表/,
+  "sense.foreground": /前台|在用哪个|开着什么应用/,
+  "sense.screen": /屏幕.{0,8}(?:亮|黑|锁)|息屏|锁屏/,
+  "sense.notifications": /通知|(?:微信|手机).{0,8}弹了什么/,
+  "sense.time": /几点(?:了|钟)|现在时间/,
+  "sense.device": /电量|剩多少电|网络状态/,
+  "sense.place": /我在哪|我在什么地方|本地天气|这边天气/,
+  "navigate": /(?:打开|切到|去).{0,12}(?:设置|日记|花园|工具页|学习页|对话页)/,
+  "sense.usage": /(?:app|手机|应用).{0,12}(?:用了多久|用得最多|用得最久)|(?:今天|这周|本周).{1,15}(?:用了多久|用得最多|用得最久)/i,
+};
+
+export function chooseTurnActionTools(text: string, settings: ManualSettings): ActionTool[] {
+  const { kinds } = selectActionKinds({ text, allKinds: turnActionKinds, groupOf: ACTION_GROUP_OF, onlyAlwaysWhenUnmatched: true });
+  const selected = new Set(kinds);
+  const normalized = normalizeToolQuery(text);
+  for (const kind of turnActionKinds) {
+    const direct = directToolRequests[kind];
+    if (direct) {
+      selected.delete(kind);
+      if (direct.test(normalized) || (kind === "sense.usage" && usageTerms.some((term) => normalized.replaceAll(" ", "").includes(term)))) {
+        selected.add(kind);
+      }
+    }
+  }
+  if (/语音|打电话|通话/.test(normalized)) {
+    selected.add("voice.sendMessage");
+    selected.add("call.start");
+  }
+  if (/表情(?:包)?分组/.test(normalized)) selected.add("sticker.groups");
+  if (/word|pdf|写成文档|生成文档/i.test(normalized)) selected.add("docs.generate");
+  if (/生词本|加个词|学习卡片/.test(normalized)) selected.add("learn.addCard");
+  if (/钓鱼|抛竿|收竿/.test(normalized)) {
+    selected.add("garden.fish.cast");
+    selected.add("garden.fish.reel");
+  }
+  if (/打开.{1,25}(?:并|再|然后).{0,5}(?:读|看).{0,8}(?:页|屏幕)/.test(normalized)
+      && selected.has("device.readPage") && actionVisible("device.readPage", settings)
+      && actionVisible("device.openApp", settings)) {
+    selected.delete("device.openApp");
+  }
+  const explicitNames = new Set(normalized.split(/[^a-z0-9_.]+/));
+  for (const { kind, title } of ACTION_SCHEMA) {
+    if (!RETIRED_CHAT_TOOLS.has(kind) && kind !== "tool.search"
+        && (explicitNames.has(kind.toLowerCase()) || (title.length >= 4 && normalized.includes(normalizeToolQuery(title))))) {
+      selected.add(kind);
+    }
+  }
+  // Keep a predictable order across requests, with the small common prefix first.
+  return [...new Set([...turnActionKinds, ...ACTION_SCHEMA.map(({ kind }) => kind)])].flatMap((kind) => {
+    const schema = actionSpecByKind.get(kind);
+    if (!schema || !selected.has(kind) || !actionVisible(kind, settings)) return [];
+    const note = dailyToolNotes[kind];
     return [note ? { ...schema, function: { ...schema.function, description: `${schema.function.description} ${note}` } } : schema];
   });
 }

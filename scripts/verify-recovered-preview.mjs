@@ -16,12 +16,20 @@ const { assembleMessages } = await import("../src/lib/prompt.ts");
 const { makeDirectRound } = await import("../src/lib/chat-client.ts");
 const { planPromptCache } = await import("../src/lib/prompt-cache.ts");
 const { estimateTokens } = await import("../src/lib/tokens.ts");
-const { MANUAL_TOOL, fixedDailyActionTools, manualCatalog, readHandbook, visibleHandbookSections } = await import("../src/lib/tool-manual.ts");
+const { MANUAL_TOOL, chooseTurnActionTools, manualCatalog, readHandbook, visibleHandbookSections } = await import("../src/lib/tool-manual.ts");
 const { DAILY_TOOL_CLASSES, RETIRED_CHAT_TOOLS } = await import("../src/lib/tool-directory.ts");
-const defs = [MANUAL_TOOL, ...fixedDailyActionTools({})];
+const defs = [MANUAL_TOOL, ...chooseTurnActionTools("午安", {})];
 const budget = estimateTokens(JSON.stringify(defs)) + estimateTokens(DAILY_TOOL_CLASSES);
-console.log("Daily fixed tool and category estimate:", budget);
-assert(budget <= 3000 && defs.length === 25, "agreed fixed tool set must be complete and under budget");
+console.log("Casual chat tool and category estimate:", budget);
+assert(budget <= 1200 && defs.length < 12, "casual chat keeps a small toolset");
+const kinds = (text, permissions = {}) => chooseTurnActionTools(text, { permissions }).map((tool) => tool.function.name);
+const { actionToolName } = await import("../src/lib/action-schema.ts");
+for (const [text, kind] of [
+  ["帮我打开微信并读取当前页面", "device.readPage"], ["我今天手机用了多久", "sense.usage"],
+  ["帮我放歌", "media.playTrack"], ["提醒我七点起床", "reminder.add"], ["网上查一下版本更新", "web.search"],
+]) assert(kinds(text).includes(actionToolName(kind)), text);
+assert(!kinds("帮我读当前页面", { read_phone_page: "deny" }).includes(actionToolName("device.readPage")));
+assert(!kinds("午安").includes(actionToolName("device.readPage")));
 const catalog = manualCatalog({}, [], []);
 console.log("Discoverable built-ins:", catalog.length);
 assert(catalog.every((entry) => !RETIRED_CHAT_TOOLS.has(entry.id)));

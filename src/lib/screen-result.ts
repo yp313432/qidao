@@ -1,3 +1,8 @@
+import type { AppAction } from "./types.ts";
+
+// The package resolved by Android stays attached to this live action only.
+export const phoneActionPackages = new WeakMap<AppAction, string>();
+
 // Page text belongs to the live tool turn, not the persisted action log.
 const pending = new Map<string, string>();
 

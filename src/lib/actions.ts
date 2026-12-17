@@ -1,3 +1,4 @@
+import { phoneActionPackages } from "@/lib/screen-result";
 import { queryRecordPreview } from "@/lib/record-query";
 import { RETIRED_CHAT_TOOLS } from "@/lib/tool-directory";
 import { saveToSystemAlarm } from "@/lib/system-alarm";
@@ -1266,9 +1267,12 @@ const stamp = (t: number): string =>
     }
     case "device.openApp": {
       const r = await openApp(action.app);
-      if (r.ok) return `打开了「${r.label ?? action.app}」`;
+      if (r.ok) {
+        if (r.pkg) phoneActionPackages.set(action, r.pkg);
+        return `已请求打开「${r.label ?? action.app}」`;
+      }
       const near = r.candidates?.length ? `。相近的有：${r.candidates.join("、")}` : "";
-      return `没找到「${action.app}」${r.reason ? `：${r.reason}` : ""}${near}`;
+      return `未执行：没找到「${action.app}」${r.reason ? `：${r.reason}` : ""}${near}`;
     }
     case "device.share": {
       const r = await shareText(action.text, action.title);

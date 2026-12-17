@@ -315,8 +315,8 @@ function StepList({ steps, live, activeStep, translations }: {
           return (
             <div key={`t${i}`} className="flex gap-2.5">
               <Rail first={i === 0} last={last}>
-                <span className="mt-[3px] block size-[15px] rounded-full bg-bg">
-                  <span className="mx-auto mt-[5px] block size-[5px] rounded-full bg-muted" />
+                <span className="grid size-[15px] place-items-center rounded-full bg-bg">
+                  <span className="size-[5px] rounded-full bg-muted" />
                 </span>
               </Rail>
               <button
@@ -354,7 +354,7 @@ function StepList({ steps, live, activeStep, translations }: {
             <Rail first={i === 0} last={last} bad={!step.call.ok}>
               <span
                 className={cn(
-                  "mt-[3px] flex size-[15px] items-center justify-center rounded-full border bg-[rgba(252,248,242,1)]",
+                  "flex size-[15px] items-center justify-center rounded-full border bg-[rgba(252,248,242,1)]",
                   step.call.ok ? "border-line" : "border-warn/50",
                 )}
               >
@@ -428,8 +428,8 @@ function StepList({ steps, live, activeStep, translations }: {
       {live && (
         <div className="flex gap-2.5">
           <Rail first={steps.length === 0} last>
-            <span className="mt-[3px] block size-[15px] rounded-full bg-[rgba(252,248,242,1)]">
-              <span className="mx-auto mt-[5px] block size-[5px] animate-pulse rounded-full bg-accent" />
+            <span className="grid size-[15px] place-items-center rounded-full bg-[rgba(252,248,242,1)]">
+              <span className="size-[5px] animate-pulse rounded-full bg-accent" />
             </span>
           </Rail>
           <span className="pb-2 pt-0.5 text-[12px] text-subtle" role="status">{activeStep || "还在想…"}</span>
@@ -446,7 +446,7 @@ function StepList({ steps, live, activeStep, translations }: {
  * → 原来那条线用的是 `bg-line`（主题里最淡的一档，几乎看不见），而且从行顶开始画，
  *   首行上面会翘出一小截。现在：
  *   · 颜色改用 `bg-fg/15`（深一档，浅底上看得见但不抢字），失败行用暖色；
- *   · 首行从节点中心（11px）起笔、末行收到节点中心，整条线是连续的"从第一个点到最后一个点"。
+ *   · 首行从节点中心（12px）起笔、末行收到节点中心，整条线是连续的"从第一个点到最后一个点"。
  */
 function Rail({
   children,
@@ -463,9 +463,9 @@ function Rail({
     <div className="relative flex w-[15px] shrink-0 flex-col items-center">
       <span
         className={cn("absolute left-1/2 w-px -translate-x-1/2", bad ? "bg-warn/35" : "bg-fg/15")}
-        style={{ top: first ? 11 : 0, bottom: last ? "calc(100% - 11px)" : 0 }}
+        style={{ top: first ? 12 : 0, bottom: last ? "calc(100% - 12px)" : 0 }}
       />
-      <span className="relative z-[1]">{children}</span>
+      <span className="relative z-[1] mt-[4.5px]" aria-hidden="true">{children}</span>
     </div>
   );
 }

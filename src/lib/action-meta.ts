@@ -426,7 +426,7 @@ export function actionTitle(action: AppAction): string {
     case "device.requestScreenshot":
       return "请求截图并发送";
     case "device.readPage":
-      return "读取手机当前页面";
+      return action.app ? `读取「${action.app}」页面` : "读取手机当前页面";
     case "device.operate":
       return `在 ${action.app} 中操作${action.target ? `「${action.target}」` : ""}`;
     case "device.lockPhone":

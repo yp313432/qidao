@@ -1,4 +1,4 @@
-import { takeScreenResult } from "./screen-result.ts";
+import { phoneActionPackages, takeScreenResult } from "./screen-result.ts";
 import { RETIRED_CHAT_TOOLS } from "./tool-directory.ts";
 import type { ActionOrigin } from "./types.ts";
 import { actionTurns } from "./memory-turn.ts";
@@ -416,6 +416,30 @@ export async function runOneAction(
   }
 
   const action = { ...args, kind } as AppAction;
+  if (action.kind === "device.readPage" && Object.hasOwn(args, "app")) {
+    if (typeof action.app !== "string" || !action.app.trim()) {
+      return { ok: false, category: "badargs", title: "读取手机当前页面",
+        notice: "请提供应用名称或包名。", result: "app 必须是非空字符串，只读当前页时省略。" };
+    }
+    const open: AppAction = { kind: "device.openApp", app: action.app.trim() };
+    const opened = await gateAction(open, app, signal, deadline, origin);
+    if (!opened.ok) return opened;
+
+    const targetPackage = phoneActionPackages.get(open);
+    const stopped = () => signal?.aborted || Date.now() >= (deadline ?? Infinity);
+    const foreground = targetPackage && !stopped()
+      ? await import("@/lib/screen-control").then(({ screenControl }) => screenControl.waitForApp({ targetPackage }))
+        .catch(() => ({ ok: false, message: "当前安卓版本无法确认目标应用已到前台。" }))
+      : { ok: false, message: "未确认打开的是哪个应用。" };
+    if (!foreground.ok || !targetPackage || stopped()) {
+      const message = stopped() ? "本轮操作已结束。" : foreground.message;
+      return { ok: false, category: "refused", title: actionTitle(action), notice: message,
+        result: `${opened.result} 读屏未执行：${message}` };
+    }
+    phoneActionPackages.set(action, targetPackage);
+    const page = await gateAction(action, app, signal, deadline, origin);
+    return { ...page, result: `${opened.result} ${page.result}` };
+  }
   if (origin) actionTurns.set(action, { conversationId: origin.conversationId, messageId: origin.replyId });
   return await gateAction(action, app, signal, deadline, origin);
 }
@@ -436,20 +460,23 @@ async function gateAction(
   origin?: ActionOrigin,
 ): Promise<ToolCallOutcome> {
   const kind = action.kind as string;
+  if (signal?.aborted || Date.now() >= (deadline ?? Infinity)) {
+    return { ok: false, category: "skipped", title: actionTitle(action),
+      notice: "本轮操作已结束", result: "本轮操作已结束，未开始这项操作。" };
+  }
   if (RETIRED_CHAT_TOOLS.has(kind)) return { ok: false, category: "refused", title: kind,
     notice: "此工具已退出聊天工具目录", result: "未执行：此工具已退出聊天工具目录。" };
   const logBefore = new Set(app.getState().actionLog.map(stampOf));
   app.getState().requestAction(action, "AI", origin);
 
-  const resolved = await waitForResolution(app, logBefore, signal, deadline, kind);
+  const requestId = app.getState().pendingActions?.find((item) => item.action === action)?.id;
+  const resolved = await waitForResolution(app, logBefore, signal, deadline, kind, requestId);
   if (!resolved) {
     // Remove unfinished approvals when the turn ends. The shared gate then
     // closes its native or in-app prompt so a stale approval cannot execute.
     const st = app.getState();
     const permId = ACTION_PERMISSION[kind as AppAction["kind"]];
-    const requestId = permId && kind !== "device.requestScreenshot"
-      ? st.pendingActions?.find((item) => item.action === action)?.id : undefined;
-    if (requestId && st.resolveAction) {
+    if (requestId && permId && kind !== "device.requestScreenshot" && st.resolveAction) {
       st.resolveAction(requestId, false, false, "这轮操作已结束");
       return {
         ok: false, category: "skipped", title: actionTitle(action),
@@ -558,7 +585,7 @@ export function looksRefused(message: string): boolean {
   const text = (message ?? "").trim();
   if (!text) return false;
   /** ① 结构化：结果自己是 `ok:false`（感知那类 JSON 回执）—— 跟长度无关 */
-  if (saysFailed(text)) return true;
+  if (saysFailed(text) || /^(?:按你的授权直接执行：|这个动作不用授权，直接执行：)?未执行：/.test(text)) return true;
   /**
    * ② **闸门自己报的失败/超时**（`lib/gate-run.ts` 那两句）—— 也跟长度无关。
    *
@@ -593,10 +620,11 @@ async function waitForResolution(
   deadline?: number,
   /** 内部 kind（`ui.highlight` 这种）—— 只用来写那一行回话，界面上一眼能对上是哪个动作 */
   kind = "动作",
+  requestId?: string,
 ): Promise<ToolCallOutcome | null> {
   const until = Math.min(deadline ?? Number.POSITIVE_INFINITY, Date.now() + RESOLVE_TIMEOUT_MS);
   for (;;) {
-    const fresh = store.getState().actionLog.find((e) => !before.has(stampOf(e)));
+    const fresh = store.getState().actionLog.find((e) => requestId ? e.id === requestId : !before.has(stampOf(e)));
     if (fresh) {
       const refused = fresh.result === "denied";
       if (refused) {

@@ -118,7 +118,13 @@ public class YisleScreenPlugin extends Plugin {
     @PluginMethod public void readPage(PluginCall call) {
         YisleScreenService service = YisleScreenService.active;
         if (service == null) call.resolve(YisleScreenService.result(false, "请开启安卓无障碍"));
-        else service.onMain(() -> call.resolve(service.readPage()));
+        else service.onMain(() -> call.resolve(service.readPage(call.getString("targetPackage", ""))));
+    }
+
+    @PluginMethod public void waitForApp(PluginCall call) {
+        YisleScreenService service = YisleScreenService.active;
+        if (service == null) call.resolve(YisleScreenService.result(false, "请开启安卓无障碍"));
+        else service.onMain(() -> service.waitForApp(call.getString("targetPackage", ""), call::resolve));
     }
 
     @PluginMethod public void operate(PluginCall call) {
@@ -149,7 +155,8 @@ public class YisleScreenPlugin extends Plugin {
         }
         service.onMain(() -> service.approveAction(id, title.substring(0, Math.min(title.length(), 240)),
             details.substring(0, Math.min(details.length(), 20000)), Boolean.TRUE.equals(call.getBoolean("readPage", false)),
-            Boolean.TRUE.equals(call.getBoolean("allowRemember", false)), call::resolve));
+            Boolean.TRUE.equals(call.getBoolean("allowRemember", false)),
+            call.getString("targetPackage", ""), call::resolve));
     }
 
     @PluginMethod public void cancelActionApproval(PluginCall call) {

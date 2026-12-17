@@ -1,3 +1,4 @@
+import { phoneActionPackages } from "@/lib/screen-result";
 import { hasScreenControl, phonePageReceipt, requestActionApproval, screenControl } from "@/lib/screen-control";
 import { KButton } from "@/components/ui-kit";
 import { redactError } from "@/lib/chat-errors";
@@ -112,11 +113,17 @@ export function ActionGate() {
     if (!current || !nativeApproval) return;
     let live = true;
     const readPage = current.action.kind === "device.readPage";
+    const targetPackage = readPage ? phoneActionPackages.get(current.action) : undefined;
+    if (current.action.kind === "device.readPage" && current.action.app && !targetPackage) {
+      void settle(current, true, false, "未执行：未确认要读取的目标应用。");
+      return;
+    }
     void requestActionApproval({
       requestId: current.id,
       title: current.title,
       details,
       readPage,
+      targetPackage,
       allowRemember: !critical,
     }).then((reply) => {
       if (!live) return;

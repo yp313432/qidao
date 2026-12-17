@@ -1,10 +1,11 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+import { phoneActionPackages } from "./screen-result";
 import type { AppAction, Attachment } from "./types";
 
 type Result = { ok: boolean; message: string };
 type PageResult = Result & { packageName?: string; text?: string; needsTarget?: boolean };
 type ActionApproval = PageResult & { denied?: boolean; remember?: boolean; unavailable?: boolean };
-type ApprovalOptions = { requestId: string; title: string; details: string; readPage: boolean; allowRemember: boolean };
+type ApprovalOptions = { requestId: string; title: string; details: string; readPage: boolean; allowRemember: boolean; targetPackage?: string };
 type CaptureResult = Result & { base64?: string };
 type ConfirmedScreenshot = { conversationId: string; attachment: Attachment };
 type ScreenStatus = {
@@ -19,7 +20,8 @@ export const screenControl = registerPlugin<{
   openSettings(): Promise<Result>;
   setControl(config: { enabled?: boolean; allowlist?: string[] }): Promise<Result>;
   release(config: { app: string }): Promise<Result>;
-  readPage(): Promise<PageResult>;
+  readPage(options?: { targetPackage: string }): Promise<PageResult>;
+  waitForApp(options: { targetPackage: string }): Promise<Result>;
   requestActionApproval(options: ApprovalOptions): Promise<ActionApproval>;
   cancelActionApproval(options: { requestId: string }): Promise<void>;
   operate(config: { app: string; operation: string; target?: string; text?: string }): Promise<Result>;
@@ -59,7 +61,9 @@ export async function runScreenAction(action: ScreenAction, appControlAllowed: b
   let result: Result;
   switch (action.kind) {
     case "device.readPage": {
-      return phonePageReceipt(await screenControl.readPage());
+      const targetPackage = phoneActionPackages.get(action);
+      if (action.app && !targetPackage) return "未执行：未确认要读取的目标应用。";
+      return phonePageReceipt(await screenControl.readPage(targetPackage ? { targetPackage } : undefined));
     }
     case "device.operate":
       result = await screenControl.operate({ app: action.app, operation: action.operation, target: action.target, text: action.text });

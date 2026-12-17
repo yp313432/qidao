@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Base64;
 import android.view.Display;
 import android.view.Gravity;
@@ -197,12 +198,37 @@ public class YisleScreenService extends AccessibilityService {
         return getRootInActiveWindow();
     }
 
-    JSObject readPage() {
+    void waitForApp(String targetPackage, Consumer<JSObject> deliver) {
+        if (targetPackage.isEmpty() || systemPackage(targetPackage)) {
+            deliver.accept(result(false, "此应用不支持读屏"));
+            return;
+        }
+        waitForApp(targetPackage, SystemClock.uptimeMillis() + 4_000, deliver);
+    }
+
+    private void waitForApp(String targetPackage, long deadline, Consumer<JSObject> deliver) {
+        if (active != this || locked()) {
+            deliver.accept(result(false, "请解锁手机并开启安卓无障碍"));
+            return;
+        }
+        AccessibilityNodeInfo root = focusedAppRoot();
+        if (root != null && targetPackage.contentEquals(root.getPackageName() == null ? "" : root.getPackageName())) {
+            deliver.accept(result(true, "目标应用已到前台"));
+            return;
+        }
+        if (SystemClock.uptimeMillis() >= deadline) {
+            deliver.accept(result(false, "目标应用没有切到前台。可以切到目标应用后重新发起读取。"));
+            return;
+        }
+        main.postDelayed(() -> waitForApp(targetPackage, deadline, deliver), 150);
+    }
+
+    JSObject readPage(String targetPackage) {
         if (locked()) return result(false, "手机已锁屏");
         AccessibilityNodeInfo root = focusedAppRoot();
         if (root == null || root.getPackageName() == null) return result(false, "当前页不可读取");
         String pkg = root.getPackageName().toString();
-        if (systemPackage(pkg))
+        if (systemPackage(pkg) || (!targetPackage.isEmpty() && !targetPackage.equals(pkg)))
             return result(false, "请先切到要读取的应用").put("needsTarget", true);
         StringBuilder out = new StringBuilder();
         collect(root, out, 0, new int[]{0});
@@ -261,10 +287,10 @@ public class YisleScreenService extends AccessibilityService {
     }
 
     void approveAction(String requestId, String title, String details, boolean readPage,
-                       boolean allowRemember, Consumer<JSObject> deliver) {
+                       boolean allowRemember, String targetPackage, Consumer<JSObject> deliver) {
         if (captureResult != null && approvalId == null && queuedApproval == null) {
             queuedApproval = new QueuedApproval(requestId,
-                () -> approveAction(requestId, title, details, readPage, allowRemember, deliver), deliver);
+                () -> approveAction(requestId, title, details, readPage, allowRemember, targetPackage, deliver), deliver);
             return;
         }
         if (locked()) {
@@ -292,14 +318,14 @@ public class YisleScreenService extends AccessibilityService {
         TextView readInstruction = instruction;
         addPromptActions(bar,
             readPage ? "读取此页" : "允许一次",
-            view -> finishApproval(requestId, readPage, false, readInstruction),
+            view -> finishApproval(requestId, readPage, false, targetPackage, readInstruction),
             "拒绝", view -> {
                 if (requestId.equals(approvalId))
                     finishCapture(result(false, "你拒绝了这次请求").put("denied", true));
             }, true);
         if (allowRemember) {
             addPromptActions(bar,
-                "以后都允许", view -> finishApproval(requestId, readPage, true, readInstruction),
+                "以后都允许", view -> finishApproval(requestId, readPage, true, targetPackage, readInstruction),
                 "以后都拒绝", view -> {
                     if (requestId.equals(approvalId))
                         finishCapture(result(false, "你拒绝了这次请求").put("denied", true).put("remember", true));
@@ -311,13 +337,13 @@ public class YisleScreenService extends AccessibilityService {
         else deliver.accept(started.put("unavailable", true));
     }
 
-    private void finishApproval(String requestId, boolean readPage, boolean remember, TextView message) {
+    private void finishApproval(String requestId, boolean readPage, boolean remember, String targetPackage, TextView message) {
         if (!requestId.equals(approvalId) || captureResult == null) return;
         if (locked()) {
             finishCapture(result(false, "手机已锁屏"));
             return;
         }
-        JSObject reply = readPage ? readPage() : result(true, "已允许");
+        JSObject reply = readPage ? readPage(targetPackage) : result(true, "已允许");
         if (reply.optBoolean("needsTarget")) {
             message.setText("请先切到目标应用，再点「读取此页」。");
             return;
