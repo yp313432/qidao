@@ -41,10 +41,6 @@ public class YisleScreenService extends AccessibilityService {
     static volatile YisleScreenService active;
     private final Handler main = new Handler(Looper.getMainLooper());
     private LinearLayout captureBar;
-    private boolean bubbleRequest;
-    private boolean bubbleExpanded;
-    private Button approvalBubble;
-    private boolean capturing;
     private Consumer<JSObject> captureResult;
     private String approvalId;
     private QueuedApproval queuedApproval;
@@ -86,7 +82,6 @@ public class YisleScreenService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         active = this;
         refreshLimitOverlay();
-        refreshApprovalBubble();
     }
 
     @Override public void onDestroy() {
@@ -105,7 +100,6 @@ public class YisleScreenService extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 && event.getEventType() != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return;
-        refreshApprovalBubble();
         if (!control(this).getBoolean("enabled", false) && blockedAppOverlay == null) return;
         refreshLimitOverlay();
         // Some launchers dispatch the event before Android updates the focused window.
@@ -127,6 +121,16 @@ public class YisleScreenService extends AccessibilityService {
             return;
         }
         long now = System.currentTimeMillis();
+        SharedPreferences rules = limits(this);
+        for (java.util.Map.Entry<String, ?> rule : rules.getAll().entrySet()) {
+            if (rule.getValue() instanceof Long && (Long) rule.getValue() <= now) {
+                rules.edit().remove(rule.getKey()).apply();
+            }
+        }
+        if (rules.getAll().isEmpty()) {
+            dismissLimitOverlay();
+            return;
+        }
         if (blockedPackage != null && !restrictedPackage(blockedPackage)) dismissLimitOverlay();
 
         String pkg = foregroundAppPackage();
@@ -134,22 +138,31 @@ public class YisleScreenService extends AccessibilityService {
             // A transient focus loss (for example, while Android composes the lock overlay)
             // does not establish that the restricted app has left the foreground.
             possibleDeparture = null;
-            if (blockedPackage != null) recheckBlock(250);
+            if (blockedPackage != null && blockedAppOverlay == null) {
+                showLimitOverlay(blockedPackage, limits(this).getLong(blockedPackage, 0));
+            }
+            recheckBlock(blockedPackage == null ? 1800 : 350);
             return;
         }
 
         long until = limits(this).getLong(pkg, 0);
         if (until <= now || protectedPackage(pkg)) {
             if (until != 0 && until <= now) limits(this).edit().remove(pkg).apply();
-            if (blockedPackage == null) return;
+            if (blockedPackage == null) {
+                recheckBlock(1800);
+                return;
+            }
             long observed = SystemClock.uptimeMillis();
             if (!pkg.equals(possibleDeparture)) {
                 possibleDeparture = pkg;
                 departureSeenAt = observed;
             }
-            long remaining = 180 - (observed - departureSeenAt);
+            long remaining = 600 - (observed - departureSeenAt);
             if (remaining > 0) recheckBlock(remaining);
-            else dismissLimitOverlay();
+            else {
+                dismissLimitOverlay();
+                recheckBlock(250);
+            }
             return;
         }
 
@@ -158,30 +171,30 @@ public class YisleScreenService extends AccessibilityService {
             dismissLimitOverlay();
             showLimitOverlay(pkg, until);
         }
-        if (until != Long.MAX_VALUE && blockedAppOverlay != null) {
-            recheckBlock(until - System.currentTimeMillis());
-        }
+        recheckBlock(650);
     }
 
     private void recheckBlock(long delay) {
-        if (blockedUntil != Long.MAX_VALUE) {
+        if (blockedUntil > 0 && blockedUntil != Long.MAX_VALUE) {
             delay = Math.min(delay, blockedUntil - System.currentTimeMillis());
         }
         main.postDelayed(refreshBlock, Math.max(1, delay));
     }
 
     private String foregroundAppPackage() {
-        String activeApp = null;
+        // Android orders windows from front to back. An overlay can own focus while
+        // the restricted application remains visible directly underneath it.
         for (AccessibilityWindowInfo window : getWindows()) {
-            if (window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION ||
-                    (!window.isFocused() && !window.isActive())) continue;
+            if (window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
             AccessibilityNodeInfo root = window.getRoot();
-            if (root == null || root.getPackageName() == null) continue;
+            if (root == null || root.getPackageName() == null) {
+                if (blockedPackage != null) return null;
+                continue;
+            }
             String pkg = root.getPackageName().toString();
-            if (window.isFocused()) return pkg;
-            activeApp = pkg;
+            if (pkg.equals(blockedPackage) || window.isFocused() || window.isActive()) return pkg;
         }
-        if (activeApp != null || blockedAppOverlay != null) return activeApp;
+        if (blockedPackage != null) return null;
         AccessibilityNodeInfo root = getRootInActiveWindow();
         return root == null || root.getPackageName() == null ? null : root.getPackageName().toString();
     }
@@ -488,7 +501,7 @@ public class YisleScreenService extends AccessibilityService {
                 }, false);
         }
 
-        JSObject started = showPrompt(bar, deliver, 90_000, execute != null);
+        JSObject started = showPrompt(bar, deliver, 90_000);
         if (started.optBoolean("ok")) {
             approvalId = requestId;
         } else if (attempt < 2) {
@@ -566,18 +579,16 @@ public class YisleScreenService extends AccessibilityService {
                 finishCapture(result(false, "手机已锁屏"));
                 return;
             }
-            boolean returnToChat = !requestedByAi || !bubbleRequest;
-            capturing = true;
+            boolean returnToChat = !requestedByAi;
             removeCaptureBar();
-            refreshApprovalBubble();
             main.postDelayed(() -> capture(deliver, returnToChat), 350);
         }, "取消", view -> {
             finishCapture(result(false, "截图已取消"));
             if (!requestedByAi) openYisle();
         }, true);
-        JSObject started = showPrompt(bar, deliver, 120_000, true);
+        JSObject started = showPrompt(bar, deliver, 120_000);
         return started.optBoolean("ok")
-            ? result(true, bubbleRequest ? "请点悬浮球确认截图" : "截图请求已显示，等你确认")
+            ? result(true, "截图请求已显示，等你确认")
             : started;
     }
 
@@ -661,10 +672,6 @@ public class YisleScreenService extends AccessibilityService {
         return Math.max(1, Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(32)));
     }
 
-    private boolean bubbleEnabled() {
-        return control(this).getBoolean("approvalBubble", false);
-    }
-
     private WindowManager.LayoutParams approvalLayout(int width, int height) {
         WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
             width, height, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -673,83 +680,10 @@ public class YisleScreenService extends AccessibilityService {
         return layout;
     }
 
-    void refreshApprovalBubble() {
-        boolean pending = bubbleRequest && captureBar != null;
-        if (active != this || !bubbleEnabled() || locked() || capturing) {
-            hideApprovalBubble();
-            if (pending && bubbleExpanded) collapseBubblePanel();
-            return;
-        }
-        if (!pending) {
-            String pkg = foregroundAppPackage();
-            if (pkg == null) return;
-            if (systemPackage(pkg)) {
-                hideApprovalBubble();
-                return;
-            }
-        }
-        if (approvalBubble == null) {
-            Button button = promptButton("·", view -> toggleBubblePanel(), true);
-            GradientDrawable surface = promptBackground(0xffe2f2ed, 0xfffbfffd, 25);
-            button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24456f65), surface, null));
-            button.setElevation(dp(4));
-            WindowManager.LayoutParams layout = approvalLayout(dp(48), dp(48));
-            layout.gravity = Gravity.CENTER_VERTICAL | Gravity.END;
-            layout.x = dp(10);
-            try {
-                getSystemService(WindowManager.class).addView(button, layout);
-                approvalBubble = button;
-            } catch (RuntimeException ignored) {
-                return;
-            }
-        }
-        String face = pending ? "●" : "岛";
-        if (!face.contentEquals(approvalBubble.getText())) approvalBubble.setText(face);
-        String description = pending ? "Yisle 有待确认的操作" : "Yisle 跨应用确认";
-        if (!description.equals(approvalBubble.getContentDescription())) approvalBubble.setContentDescription(description);
-    }
-
-    private void toggleBubblePanel() {
-        if (locked()) return;
-        if (!bubbleRequest || captureBar == null) {
-            android.widget.Toast.makeText(this, "暂无待确认的操作", android.widget.Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (bubbleExpanded) {
-            collapseBubblePanel();
-        } else if (attachPrompt(captureBar)) {
-            bubbleExpanded = true;
-        } else {
-            android.widget.Toast.makeText(this, "确认小窗暂时打不开，请再点一次", android.widget.Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void collapseBubblePanel() {
-        detachOverlay(captureBar);
-        bubbleExpanded = false;
-    }
-
-    private void hideApprovalBubble() {
-        Button button = approvalBubble;
-        approvalBubble = null;
-        detachOverlay(button);
-    }
-
     private void detachOverlay(View view) {
         if (view == null) return;
         try { getSystemService(WindowManager.class).removeViewImmediate(view); }
         catch (IllegalArgumentException ignored) {}
-    }
-
-    void applyBubbleSetting() {
-        if (!bubbleEnabled() && bubbleRequest && captureBar != null) {
-            bubbleRequest = false;
-            if (!bubbleExpanded && !attachPrompt(captureBar)) {
-                finishCapture(result(false, "打不开请求浮窗").put("unavailable", true));
-            }
-            bubbleExpanded = false;
-        }
-        refreshApprovalBubble();
     }
 
     private boolean attachPrompt(LinearLayout bar) {
@@ -764,21 +698,13 @@ public class YisleScreenService extends AccessibilityService {
         }
     }
 
-    private JSObject showPrompt(LinearLayout bar, Consumer<JSObject> deliver, long timeout, boolean useBubble) {
+    private JSObject showPrompt(LinearLayout bar, Consumer<JSObject> deliver, long timeout) {
         if (captureResult != null) return result(false, "已有一个请求在等待确认");
+        if (!attachPrompt(bar)) return result(false, "打不开请求浮窗");
         captureBar = bar;
-        bubbleRequest = useBubble && bubbleEnabled();
-        if (bubbleRequest) refreshApprovalBubble();
-        if (!bubbleRequest || approvalBubble == null) {
-            bubbleRequest = false;
-            if (!attachPrompt(bar)) {
-                captureBar = null;
-                return result(false, "打不开请求浮窗");
-            }
-        }
         captureResult = deliver;
         main.postDelayed(expireCapture, timeout);
-        return result(true, bubbleRequest ? "请点悬浮球确认" : "请求已显示，等你确认");
+        return result(true, "请求已显示，等你确认");
     }
 
     @android.annotation.TargetApi(30)
@@ -832,7 +758,6 @@ public class YisleScreenService extends AccessibilityService {
         LinearLayout bar = captureBar;
         captureBar = null;
         detachOverlay(bar);
-        bubbleExpanded = false;
     }
 
     private void finishCapture(JSObject reply) {
@@ -841,10 +766,7 @@ public class YisleScreenService extends AccessibilityService {
         Consumer<JSObject> deliver = captureResult;
         captureResult = null;
         approvalId = null;
-        bubbleRequest = false;
-        capturing = false;
         if (deliver != null) deliver.accept(reply);
         drainApproval();
-        refreshApprovalBubble();
     }
 }

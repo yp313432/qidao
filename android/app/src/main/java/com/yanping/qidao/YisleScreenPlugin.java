@@ -35,19 +35,7 @@ public class YisleScreenPlugin extends Plugin {
         }
         call.resolve(new JSObject().put("connected", YisleScreenService.active != null)
             .put("enabled", config.getBoolean("enabled", false))
-            .put("approvalBubble", config.getBoolean("approvalBubble", false)).put("allowlist", list).put("limits", limits));
-    }
-
-    @PluginMethod public void setApprovalBubble(PluginCall call) {
-        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
-        YisleScreenService service = YisleScreenService.active;
-        if (enabled && service == null) {
-            call.resolve(YisleScreenService.result(false, "请先开启 Yisle 的安卓无障碍服务"));
-            return;
-        }
-        YisleScreenService.control(getContext()).edit().putBoolean("approvalBubble", enabled).apply();
-        if (service != null) service.onMain(service::applyBubbleSetting);
-        call.resolve(YisleScreenService.result(true, "已保存"));
+            .put("allowlist", list).put("limits", limits));
     }
 
     @PluginMethod public void openSettings(PluginCall call) {

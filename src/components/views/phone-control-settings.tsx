@@ -45,23 +45,6 @@ export function PhoneControlSettings() {
     }
   }
 
-  async function setBubble(enabled: boolean) {
-    setBusy(true);
-    setError("");
-    try {
-      const result = await screenControl.setApprovalBubble({ enabled });
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
-      setStatus(await screenControl.status());
-    } catch {
-      setError("无法设置悬浮球。");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function release(app: string) {
     setBusy(true);
     setError("");
@@ -90,15 +73,6 @@ export function PhoneControlSettings() {
             setError("打不开系统设置。");
           }
         }}>系统授权</KButton>
-      </div>
-      <div className="k-hstack items-start justify-between">
-        <span className="k-row__body">
-          <span className="k-row__title">确认悬浮球</span>
-          <span className="k-row__meta">在其他应用里点球确认读屏、代操作或截图。</span>
-        </span>
-        <KSwitch label="确认悬浮球" checked={Boolean(status?.approvalBubble)}
-          disabled={busy || !status || (!status.connected && !status.approvalBubble)}
-          onChange={(enabled) => void setBubble(enabled)} />
       </div>
       <div className="k-hstack items-start justify-between">
         <span className="k-row__body">

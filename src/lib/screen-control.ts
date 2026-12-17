@@ -11,7 +11,6 @@ type ConfirmedScreenshot = { conversationId: string; attachment: Attachment };
 type ScreenStatus = {
   connected: boolean;
   enabled: boolean;
-  approvalBubble?: boolean;
   allowlist: string[];
   limits: { app: string; until?: number }[];
 };
@@ -19,7 +18,6 @@ type ScreenStatus = {
 export const screenControl = registerPlugin<{
   status(): Promise<ScreenStatus>;
   openSettings(): Promise<Result>;
-  setApprovalBubble(options: { enabled: boolean }): Promise<Result>;
   setControl(config: { enabled?: boolean; allowlist?: string[]; assistantName?: string }): Promise<Result>;
   release(config: { app: string }): Promise<Result>;
   readPage(options?: { targetPackage: string }): Promise<PageResult>;
