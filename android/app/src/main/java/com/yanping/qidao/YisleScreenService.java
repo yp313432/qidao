@@ -65,6 +65,7 @@ public class YisleScreenService extends AccessibilityService {
     private long blockedUntil;
     private String possibleDeparture;
     private long departureSeenAt;
+    private long lastHomeAttempt;
     private final Runnable refreshBlock = this::refreshLimitOverlay;
 
     static SharedPreferences control(Context context) {
@@ -101,7 +102,22 @@ public class YisleScreenService extends AccessibilityService {
         if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 && event.getEventType() != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return;
         if (!control(this).getBoolean("enabled", false) && blockedAppOverlay == null) return;
-        refreshLimitOverlay();
+        String entering = null;
+        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                && event.getPackageName() != null) {
+            String pkg = event.getPackageName().toString();
+            if (restrictedPackage(pkg)) {
+                for (AccessibilityWindowInfo window : getWindows()) {
+                    if (window.getId() == event.getWindowId()
+                            && window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION
+                            && (window.isActive() || window.isFocused())) {
+                        entering = pkg;
+                        break;
+                    }
+                }
+            }
+        }
+        refreshLimitOverlay(entering);
         // Some launchers dispatch the event before Android updates the focused window.
         if (blockedAppOverlay == null) {
             main.removeCallbacks(refreshBlock);
@@ -114,6 +130,10 @@ public class YisleScreenService extends AccessibilityService {
     }
 
     void refreshLimitOverlay() {
+        refreshLimitOverlay(null);
+    }
+
+    private void refreshLimitOverlay(String entering) {
         main.removeCallbacks(refreshBlock);
         if (active != this || locked() || !control(this).getBoolean("enabled", false)
                 || limits(this).getAll().isEmpty()) {
@@ -133,7 +153,7 @@ public class YisleScreenService extends AccessibilityService {
         }
         if (blockedPackage != null && !restrictedPackage(blockedPackage)) dismissLimitOverlay();
 
-        String pkg = foregroundAppPackage();
+        String pkg = entering == null ? foregroundAppPackage() : entering;
         if (pkg == null) {
             // A transient focus loss (for example, while Android composes the lock overlay)
             // does not establish that the restricted app has left the foreground.
@@ -152,6 +172,10 @@ public class YisleScreenService extends AccessibilityService {
                 recheckBlock(1800);
                 return;
             }
+            if (blockedAppOverlay != null && isLauncher(pkg)) {
+                recheckBlock(900);
+                return;
+            }
             long observed = SystemClock.uptimeMillis();
             if (!pkg.equals(possibleDeparture)) {
                 possibleDeparture = pkg;
@@ -167,6 +191,11 @@ public class YisleScreenService extends AccessibilityService {
         }
 
         possibleDeparture = null;
+        long elapsed = SystemClock.elapsedRealtime();
+        if (!pkg.equals(blockedPackage) || elapsed - lastHomeAttempt >= 1000) {
+            lastHomeAttempt = elapsed;
+            performGlobalAction(GLOBAL_ACTION_HOME);
+        }
         if (blockedAppOverlay == null || !pkg.equals(blockedPackage) || blockedUntil != until) {
             dismissLimitOverlay();
             showLimitOverlay(pkg, until);
@@ -181,19 +210,34 @@ public class YisleScreenService extends AccessibilityService {
         main.postDelayed(refreshBlock, Math.max(1, delay));
     }
 
+    private boolean isLauncher(String pkg) {
+        android.content.pm.ResolveInfo home = getPackageManager().resolveActivity(
+            new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+            android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+        return home != null && home.activityInfo != null && pkg.equals(home.activityInfo.packageName);
+    }
+
     private String foregroundAppPackage() {
-        // Android orders windows from front to back. An overlay can own focus while
-        // the restricted application remains visible directly underneath it.
+        // A focused floating activity is not proof that the fullscreen app beneath
+        // it has gone away. Only a foreground application covering the display is.
+        String foreground = null;
+        boolean covered = false;
+        android.graphics.Rect bounds = new android.graphics.Rect();
+        android.util.DisplayMetrics display = getResources().getDisplayMetrics();
         for (AccessibilityWindowInfo window : getWindows()) {
             if (window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
             AccessibilityNodeInfo root = window.getRoot();
-            if (root == null || root.getPackageName() == null) {
-                if (blockedPackage != null) return null;
-                continue;
-            }
+            if (root == null || root.getPackageName() == null) continue;
             String pkg = root.getPackageName().toString();
-            if (pkg.equals(blockedPackage) || window.isFocused() || window.isActive()) return pkg;
+            if (pkg.equals(blockedPackage) && !covered) return pkg;
+            if (!window.isFocused() && !window.isActive()) continue;
+            if (foreground == null) foreground = pkg;
+            window.getBoundsInScreen(bounds);
+            if (bounds.contains(display.widthPixels / 2, display.heightPixels / 2)
+                    && bounds.width() >= display.widthPixels * 0.9
+                    && bounds.height() >= display.heightPixels * 0.8) covered = true;
         }
+        if (foreground != null) return foreground;
         if (blockedPackage != null) return null;
         AccessibilityNodeInfo root = getRootInActiveWindow();
         return root == null || root.getPackageName() == null ? null : root.getPackageName().toString();
@@ -224,8 +268,10 @@ public class YisleScreenService extends AccessibilityService {
         addPromptActions(card, returnLabel, view -> {
             if (!openYisle()) performGlobalAction(GLOBAL_ACTION_HOME);
             main.postDelayed(refreshBlock, 200);
-        }, "回桌面", view -> {
-            performGlobalAction(GLOBAL_ACTION_HOME);
+        }, "关闭提示", view -> {
+            String front = foregroundAppPackage();
+            if (front != null && isLauncher(front)) dismissLimitOverlay();
+            else performGlobalAction(GLOBAL_ACTION_HOME);
             main.postDelayed(refreshBlock, 200);
         }, true);
         overlay.addView(card, new FrameLayout.LayoutParams(promptWidth(), WindowManager.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
@@ -514,10 +560,12 @@ public class YisleScreenService extends AccessibilityService {
         JSObject started = showPrompt(bar, deliver, 90_000);
         if (started.optBoolean("ok")) {
             approvalId = requestId;
+            YisleScreenPlugin.trace(requestId, "卡片已挂到屏幕");
         } else if (attempt < 2) {
             queueApproval(requestId, () -> approveAction(requestId, title, details, readPage,
                 allowRemember, execute, deliver, attempt + 1), deliver);
         } else {
+            YisleScreenPlugin.trace(requestId, "浮层挂载失败");
             deliver.accept(started.put("unavailable", true));
         }
     }
@@ -551,6 +599,7 @@ public class YisleScreenService extends AccessibilityService {
             finishCapture(result(false, "手机已锁屏"));
             return;
         }
+        YisleScreenPlugin.trace(requestId, remember ? "以后都允许" : "允许一次");
         JSObject reply = execute == null ? result(true, "已允许") : execute.get();
         if (message != null && reply.optBoolean("needsTarget")) {
             message.setText("请先切到目标应用，再点「读取此页」。");
@@ -573,10 +622,14 @@ public class YisleScreenService extends AccessibilityService {
         main.removeCallbacks(retryApproval);
         QueuedApproval next = queuedApproval;
         queuedApproval = null;
-        if (next != null) next.deliver.accept(result(false, message));
+        if (next != null) {
+            YisleScreenPlugin.trace(next.id, message);
+            next.deliver.accept(result(false, message));
+        }
     }
 
-    JSObject armCapture(boolean requestedByAi, Consumer<JSObject> deliver) {
+    JSObject armCapture(String captureId, Consumer<JSObject> deliver) {
+        boolean requestedByAi = captureId != null;
         if (Build.VERSION.SDK_INT < 30) return result(false, "截图需要 Android 11 或更新版本");
         if (captureResult != null) return result(false, "已有一个截图请求在等待确认");
         if (locked()) return result(false, "手机已锁屏");
@@ -589,14 +642,20 @@ public class YisleScreenService extends AccessibilityService {
                 finishCapture(result(false, "手机已锁屏"));
                 return;
             }
+            if (requestedByAi) YisleScreenPlugin.trace(captureId, "确认截图");
             boolean returnToChat = !requestedByAi;
             removeCaptureBar();
             main.postDelayed(() -> capture(deliver, returnToChat), 350);
         }, "取消", view -> {
+            if (requestedByAi) YisleScreenPlugin.trace(captureId, "已拒绝");
             finishCapture(result(false, "截图已取消"));
             if (!requestedByAi) openYisle();
         }, true);
         JSObject started = showPrompt(bar, deliver, 120_000);
+        if (started.optBoolean("ok") && requestedByAi) {
+            approvalId = captureId;
+            YisleScreenPlugin.trace(captureId, "卡片已挂到屏幕");
+        }
         return started.optBoolean("ok")
             ? result(true, "截图请求已显示，等你确认")
             : started;
@@ -772,6 +831,11 @@ public class YisleScreenService extends AccessibilityService {
 
     private void finishCapture(JSObject reply) {
         main.removeCallbacks(expireCapture);
+        if (approvalId != null) {
+            String stage = reply.optBoolean("denied") ? "已拒绝" : reply.optBoolean("ok") ? "已完成"
+                : "操作请求已过期".equals(reply.optString("message")) ? "确认超时" : "请求结束";
+            YisleScreenPlugin.trace(approvalId, stage);
+        }
         removeCaptureBar();
         Consumer<JSObject> deliver = captureResult;
         captureResult = null;

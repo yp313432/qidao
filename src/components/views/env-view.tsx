@@ -1,5 +1,6 @@
 import { KButton, KFold } from "@/components/ui-kit";
 import { useEffect, useState } from "react";
+import { hasScreenControl, permissionTrace } from "@/lib/screen-control";
 import { RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { clearCrumbs, crumbsReport, flushCrumbs, stampOf, type RunReport } from "@/lib/breadcrumbs";
@@ -32,6 +33,12 @@ export function EnvView() {
   useActivity("在看开发自检");
   const scrollRef = useScrollMemory("env");
   const [items, setItems] = useState<EnvItem[] | null>(null);
+  const [trace, setTrace] = useState<Awaited<ReturnType<typeof permissionTrace>>>([]);
+  const [traceError, setTraceError] = useState(false);
+  async function loadTrace() {
+    try { setTrace(await permissionTrace()); setTraceError(false); }
+    catch { setTraceError(true); }
+  }
   const [busy, setBusy] = useState(false);
   /**
    * 定位自检的结果（点按钮才跑）。
@@ -71,6 +78,7 @@ export function EnvView() {
 
   useEffect(() => {
     void load();
+    if (hasScreenControl()) void loadTrace();
     /**
      * ⚠️ **等一个节拍再读**：面包屑的"这次是不是异常退出"是外壳挂载时才判定并落下来的，
      * 而 React 里**子组件的 effect 先于父组件**跑 —— 这一页直接读会读到上一场的旧结论。
@@ -180,6 +188,17 @@ export function EnvView() {
         </div>
       </section>
 
+      {hasScreenControl() && <section className="mt-4 px-4">
+        <KFold title="权限请求记录" meta="本次运行">
+          <KButton onClick={() => void loadTrace()}>刷新</KButton>
+          {traceError && <p>读取失败，请重试。</p>}
+          {trace.length === 0 && !traceError && <p>暂无记录。</p>}
+          {trace.map((row, index) => <p className="k-hint" key={index}>
+            {new Date(row.at).toLocaleTimeString("zh-CN", { hour12: false })} · {row.stage}
+            {row.id && " · " + row.id.slice(-8)}
+          </p>)}
+        </KFold>
+      </section>}
       <section className="mt-4 px-4">
         <KFold
           title="运行痕迹"

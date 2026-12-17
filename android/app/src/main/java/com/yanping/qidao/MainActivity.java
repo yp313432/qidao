@@ -91,6 +91,7 @@ public class MainActivity extends BridgeActivity {
 
   @Override
   public void onStart() {
+    YisleScreenPlugin.trace("", "回到 Yisle");
     stoppedActivity = null;
     BackgroundAutonomyJob.stopRunning();
     super.onStart();
@@ -99,6 +100,7 @@ public class MainActivity extends BridgeActivity {
 
   @Override
   public void onStop() {
+    YisleScreenPlugin.trace("", "离开 Yisle");
     super.onStop();
     if (!isFinishing()) stoppedActivity = this;
   }

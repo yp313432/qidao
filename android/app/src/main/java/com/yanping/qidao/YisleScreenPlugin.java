@@ -19,6 +19,21 @@ import java.util.function.Supplier;
 
 @CapacitorPlugin(name = "YisleScreen")
 public class YisleScreenPlugin extends Plugin {
+    private static final java.util.ArrayDeque<JSObject> events = new java.util.ArrayDeque<>();
+
+    static synchronized void trace(String id, String stage) {
+        if (events.size() == 100) events.removeFirst();
+        events.addLast(new JSObject().put("at", System.currentTimeMillis()).put("id", id).put("stage", stage));
+    }
+
+    @PluginMethod public void approvalTrace(PluginCall call) {
+        JSArray rows = new JSArray();
+        synchronized (YisleScreenPlugin.class) {
+            for (JSObject event : events) rows.put(event);
+        }
+        call.resolve(new JSObject().put("rows", rows));
+    }
+
     @PluginMethod public void status(PluginCall call) {
         SharedPreferences config = YisleScreenService.control(getContext());
         JSArray list = new JSArray();
@@ -178,16 +193,18 @@ public class YisleScreenPlugin extends Plugin {
     }
 
     @PluginMethod public void requestActionApproval(PluginCall call) {
-        YisleScreenService service = YisleScreenService.active;
-        if (service == null) {
-            call.resolve(YisleScreenService.result(false, "请开启安卓无障碍").put("unavailable", true));
-            return;
-        }
         String id = call.getString("requestId", "");
         String title = call.getString("title", "操作");
         String details = call.getString("details", "");
         if (!id.matches("[a-zA-Z0-9_-]{1,96}")) {
             call.resolve(YisleScreenService.result(false, "无效的操作请求"));
+            return;
+        }
+        trace(id, "安卓收到请求");
+        YisleScreenService service = YisleScreenService.active;
+        if (service == null) {
+            trace(id, "无障碍服务未连接");
+            call.resolve(YisleScreenService.result(false, "请开启安卓无障碍").put("unavailable", true));
             return;
         }
         boolean readPage = Boolean.TRUE.equals(call.getBoolean("readPage", false));
@@ -218,23 +235,25 @@ public class YisleScreenPlugin extends Plugin {
         YisleScreenService service = YisleScreenService.active;
         if (service == null) call.resolve(YisleScreenService.result(false, "请开启安卓无障碍"));
         else service.onMain(() -> {
-            JSObject started = service.armCapture(false, call::resolve);
+            JSObject started = service.armCapture(null, call::resolve);
             if (!started.optBoolean("ok")) call.resolve(started);
         });
     }
 
     @PluginMethod public void requestCapture(PluginCall call) {
-        YisleScreenService service = YisleScreenService.active;
-        if (service == null) {
-            call.resolve(YisleScreenService.result(false, "请开启安卓无障碍"));
-            return;
-        }
         String requestId = call.getString("requestId", "");
         if (!requestId.matches("[a-zA-Z0-9-]{1,64}")) {
             call.resolve(YisleScreenService.result(false, "无效的截图请求"));
             return;
         }
-        service.onMain(() -> call.resolve(service.armCapture(true, reply ->
+        trace(requestId, "安卓收到请求");
+        YisleScreenService service = YisleScreenService.active;
+        if (service == null) {
+            trace(requestId, "无障碍服务未连接");
+            call.resolve(YisleScreenService.result(false, "请开启安卓无障碍"));
+            return;
+        }
+        service.onMain(() -> call.resolve(service.armCapture(requestId, reply ->
             notifyListeners("captureFinished", reply.put("requestId", requestId)))));
     }
 }

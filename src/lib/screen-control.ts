@@ -1,3 +1,4 @@
+import { issued, traceRequest, type TraceRow } from "./permission-trace";
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { phoneActionPackages } from "./screen-result";
 import type { AppAction, Attachment } from "./types";
@@ -16,6 +17,7 @@ type ScreenStatus = {
 };
 
 export const screenControl = registerPlugin<{
+  approvalTrace(): Promise<{ rows: TraceRow[] }>;
   status(): Promise<ScreenStatus>;
   openSettings(): Promise<Result>;
   setControl(config: { enabled?: boolean; allowlist?: string[]; assistantName?: string }): Promise<Result>;
@@ -42,8 +44,14 @@ export function phonePageReceipt(page: PageResult): string {
   return JSON.stringify({ ok: true, summary: "已读取当前页", app: page.packageName, pageText: page.text });
 }
 
+export async function permissionTrace() {
+  const { rows } = await screenControl.approvalTrace();
+  return [...issued, ...rows].sort((a, b) => b.at - a.at).slice(0, 100);
+}
+
 export async function requestActionApproval(options: ApprovalOptions): Promise<ActionApproval> {
   try {
+    traceRequest(options.requestId, "交给安卓");
     return await screenControl.requestActionApproval(options);
   } catch {
     return { ok: false, unavailable: true, message: "无法显示操作请求，请检查安卓无障碍授权" };
@@ -167,6 +175,7 @@ export async function requestScreenshotForChat(
       for (const notify of screenshotListeners) notify();
     });
     timer = setTimeout(cleanup, 125_000);
+    traceRequest(requestId, "发出 · 截图确认");
     const result = await screenControl.requestCapture({ requestId });
     if (!result.ok) cleanup();
     return result;

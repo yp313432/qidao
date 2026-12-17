@@ -1,3 +1,4 @@
+import { traceRequest } from "./permission-trace";
 import type { ActionOrigin } from "./types";
 import { RETIRED_CHAT_TOOLS } from "./tool-directory";
 import { makeDailyRollover } from "@/lib/chat-rollover";
@@ -961,11 +962,13 @@ export const useApp = create<AppState>()(
               ].slice(0, 30),
             };
           }
+          const id = uid("req");
+          if (permission) traceRequest(id, "发出 · " + action.kind);
           return {
             pendingActions: [
               ...s.pendingActions,
               {
-                id: uid("req"),
+                id,
                 action,
                 origin,
                 title: actionTitle(action),
