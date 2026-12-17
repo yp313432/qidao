@@ -1,4 +1,4 @@
-import { KButton } from "@/components/ui-kit";
+import { KButton, KFold } from "@/components/ui-kit";
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
@@ -180,77 +180,31 @@ export function EnvView() {
         </div>
       </section>
 
-      {/* ─────────────────────────────────────────────────────────────
-          **上次运行痕迹**（崩溃面包屑，2026-10 新增）
-
-          用户报的："全都卡住，有思考内容，然后闪退" / "我装的就是最新的，
-          问题就是他卡退了，我不知道问题出在哪，你找找看"。
-
-          手机侧的崩（WebView 渲染进程被杀 / 主线程卡太久被判无响应）在电脑上
-          复现不出来，所以要**让 App 自己把现场留下来**：心跳（堆内存、节点数、在干什么）、
-          主线程堵超过 0.5 秒、报错、聊天每一步。重启后这一块就是"崩之前最后一段时间"。
-          ⚠️ 只记"在干什么 + 数字"，不记聊天内容、不记密钥（见 breadcrumbs.ts 的纪律）。
-         ───────────────────────────────────────────────────────────── */}
       <section className="mt-4 px-4">
-        <div className="k-card">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[13px] font-medium">上次运行痕迹</p>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={reloadRun}
-                className="k-btn"
-              >
-                刷新
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  clearCrumbs();
-                  reloadRun();
-                }}
-                className="k-btn"
-              >
-                清空
-              </button>
-            </div>
+        <KFold
+          title="运行痕迹"
+          meta={run?.dirty ? "检测到上次异常退出" : "卡顿与报错记录"}
+        >
+          <div className="flex flex-wrap gap-2">
+            <KButton onClick={reloadRun}>刷新</KButton>
+            <KButton onClick={() => { clearCrumbs(); reloadRun(); }}>清空</KButton>
           </div>
-          <p className="mt-1 text-[11px] leading-4 text-muted">
-            这页记的是<b>崩之前最后一段时间</b>在干什么（每 15 秒一行心跳、主线程堵超过 0.5
-            秒记一行、报错和聊天每一步也记）。要是又卡退，回来把这这一块**截图**就能定位。
-          </p>
-          {!run ? (
-            <p className="mt-2 text-[11px] text-subtle">读取中…</p>
+          {!run || run.count === 0 ? (
+            <p className="k-hint mt-2">{run ? "暂无记录。" : "读取中…"}</p>
           ) : (
-            <>
-              <p
-                className={cn(
-                  "mt-2 rounded-xl px-2.5 py-1.5 text-[11px]",
-                  run.dirty ? "bg-warn/15 text-warn" : "bg-ok/15 text-ok",
-                )}
-              >
-                {run.dirty
-                  ? "上次是**异常退出**（没走到正常收尾）—— 下面是当时的现场（新→旧）"
-                  : "上次是正常退出。下面是这次运行的现场（新→旧）"}
-              </p>
-              {run.count === 0 ? (
-                <p className="mt-2 text-[11px] text-subtle">（还没有记录）</p>
-              ) : (
-                <div className="mt-2 space-y-0.5 font-mono text-[10.5px] leading-4">
-                  {run.crumbs.map((c, i) => (
-                    <p key={`${c.t}-${i}`} className="flex gap-2">
-                      <span className="shrink-0 text-subtle">
-                        {stampOf(c.t, run.crumbs[run.crumbs.length - 1]?.t ?? c.t)}
-                      </span>
-                      <span className="w-[52px] shrink-0 text-fg">{c.kind}</span>
-                      <span className="min-w-0 break-all text-muted">{c.text}</span>
-                    </p>
-                  ))}
-                </div>
-              )}
-            </>
+            <div className="mt-2 space-y-0.5 font-mono text-[10.5px] leading-4">
+              {run.crumbs.map((c, i) => (
+                <p key={`${c.t}-${i}`} className="flex gap-2">
+                  <span className="shrink-0 text-subtle">
+                    {stampOf(c.t, run.crumbs[run.crumbs.length - 1]?.t ?? c.t)}
+                  </span>
+                  <span className="w-[52px] shrink-0 text-fg">{c.kind}</span>
+                  <span className="min-w-0 break-all text-muted">{c.text}</span>
+                </p>
+              ))}
+            </div>
           )}
-        </div>
+        </KFold>
       </section>
 
       <div className="h-6" />

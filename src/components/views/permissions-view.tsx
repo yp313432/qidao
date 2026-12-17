@@ -3,7 +3,7 @@ import { PhoneControlSettings } from "./phone-control-settings";
 import { hasScreenControl } from "@/lib/screen-control";
 import { Row } from "@/components/me/me-widgets";
 import { PageHeader } from "@/components/shared/page-header";
-import { KFold, KOpt, KOpts } from "@/components/ui-kit";
+import { KButton, KFold, KOpt, KOpts } from "@/components/ui-kit";
 import {
   GROUPS,
   VISIBLE_PERMISSIONS,
@@ -20,7 +20,7 @@ import { useApp } from "@/lib/store";
 import type { PermissionMode } from "@/lib/types";
 import { useActivity } from "@/lib/use-activity";
 import { useScrollMemory } from "@/lib/ux";
-import { formatClock } from "@/lib/utils";
+import { looksRefused } from "@/lib/action-outcome";
 
 /**
  * AI 权限。
@@ -192,45 +192,29 @@ export function PermissionsView() {
           );
         })}
 
-        {/*
-          动作记录 —— 默认收起。
-          ⚠️ 「清空」是卡片头里的按钮：必须 preventDefault + stopPropagation，
-          否则点它会顺带把卡片展开/收起。
-        */}
         <KFold
           title="动作记录"
           meta={`${actionLog.length} 条`}
-          trailing={
-            actionLog.length > 0 ? (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  useApp.getState().clearActionLog();
-                }}
-                className="k-btn"
-              >
-                清空
-              </button>
-            ) : undefined
-          }
+          trailing={actionLog.length > 0
+            ? <KButton onClick={() => useApp.getState().clearActionLog()}>清空</KButton>
+            : undefined}
         >
           {actionLog.length === 0 ? (
-            <p className="k-hint">还没有记录。他每次请求都会留在这里。</p>
+            <p className="k-hint">暂无记录。</p>
           ) : (
-            <ul className="flex min-w-0 flex-col gap-2 wrap-anywhere">
-              {actionLog.slice(0, 12).map((l) => (
-                <li key={l.id} className="text-[length:var(--k-t-2)] leading-[var(--k-lh-2)]">
-                  <span className="k-stat" data-tone={l.result === "denied" ? "warn" : "ok"}>
-                    {l.result === "denied" ? "已拒绝" : l.result === "auto" ? "已记住" : "已允许"}
-                  </span>
-                  <span className="k-hint">
-                    {" "}
-                    {l.title} · {l.message} · {formatClock(l.at)}
-                  </span>
-                </li>
-              ))}
+            <ul className="min-w-0 divide-y divide-line">
+              {actionLog.slice(0, 12).map((entry) => {
+                const skipped = entry.result === "denied";
+                const failed = !skipped && looksRefused(entry.message);
+                return (
+                  <li key={entry.id} className="flex min-w-0 items-center justify-between gap-2 py-2 text-[length:var(--k-t-2)]">
+                    <span className="min-w-0 truncate" title={entry.title}>{entry.title}</span>
+                    <span className="k-stat shrink-0" data-tone={skipped ? undefined : failed ? "warn" : "ok"}>
+                      {skipped ? "未执行" : failed ? "失败" : "成功"}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </KFold>
