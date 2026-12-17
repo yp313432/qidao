@@ -10,6 +10,7 @@ import type { PendingAction, PermissionMode } from "@/lib/types";
 import { runAction } from "@/lib/actions";
 import { runGuarded } from "@/lib/gate-run";
 import { useApp } from "@/lib/store";
+import { resolveAiName } from "@/lib/branding";
 import { isNativeApp } from "@/lib/platform";
 import { materialOf } from "@/lib/material";
 import { useDismissable } from "@/lib/dismiss-stack";
@@ -34,10 +35,13 @@ export function ActionGate() {
   const permissions = useApp((s) => s.settings.permissions);
   const hydrated = useApp((s) => s.hydrated);
   const appControlAllowed = permissions.app_control === "allow";
+  const assistantName = useApp((s) => resolveAiName(s.settings.aiName));
   useEffect(() => {
-    if (!hydrated || appControlAllowed || !hasScreenControl()) return;
-    void screenControl.setControl({ enabled: false }).catch(() => {});
-  }, [hydrated, appControlAllowed]);
+    if (!hydrated || !hasScreenControl()) return;
+    void screenControl.setControl(
+      appControlAllowed ? { assistantName } : { enabled: false, assistantName },
+    ).catch(() => {});
+  }, [hydrated, appControlAllowed, assistantName]);
   const navigate = useNavigate();
 
   const current = pending[0] ?? null;

@@ -18,7 +18,7 @@ type ScreenStatus = {
 export const screenControl = registerPlugin<{
   status(): Promise<ScreenStatus>;
   openSettings(): Promise<Result>;
-  setControl(config: { enabled?: boolean; allowlist?: string[] }): Promise<Result>;
+  setControl(config: { enabled?: boolean; allowlist?: string[]; assistantName?: string }): Promise<Result>;
   release(config: { app: string }): Promise<Result>;
   readPage(options?: { targetPackage: string }): Promise<PageResult>;
   waitForApp(options: { targetPackage: string }): Promise<Result>;

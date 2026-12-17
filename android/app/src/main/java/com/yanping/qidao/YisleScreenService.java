@@ -161,10 +161,13 @@ public class YisleScreenService extends AccessibilityService {
         overlay.setClickable(true);
         LinearLayout card = promptCard();
         addPromptText(card, label + "已锁定", true);
+        String name = control(this).getString("assistantName", "");
+        String returnLabel = name.isEmpty() ? "回 Yisle 解除" : "回 Yisle 找" + name;
+        String unlockHint = name.isEmpty() ? "可以回 Yisle 解除。" : "可以回 Yisle 找" + name + "解除。";
         addPromptText(card, until == Long.MAX_VALUE
-            ? "想继续使用，可以回 Yisle 找 AI 解除。"
-            : "将在 " + limitTime(until) + " 解除。也可以回 Yisle 找 AI 提前解除。", false);
-        addPromptActions(card, "回 Yisle 找 AI", view -> {
+            ? "想继续使用，" + unlockHint
+            : "将在 " + limitTime(until) + " 解除。" + unlockHint, false);
+        addPromptActions(card, returnLabel, view -> {
             if (!openYisle()) performGlobalAction(GLOBAL_ACTION_HOME);
             main.postDelayed(refreshBlock, 200);
         }, "回桌面", view -> {

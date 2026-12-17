@@ -49,6 +49,12 @@ public class YisleScreenPlugin extends Plugin {
         SharedPreferences config = YisleScreenService.control(getContext());
         SharedPreferences.Editor edit = config.edit();
         Boolean enabled = call.getBoolean("enabled");
+        String name = call.getString("assistantName");
+        if (name != null) {
+            String cleanName = name.replaceAll("[\\p{Cntrl}\\p{Zl}\\p{Zp}]+", " ").trim();
+            int end = cleanName.offsetByCodePoints(0, Math.min(24, cleanName.codePointCount(0, cleanName.length())));
+            edit.putString("assistantName", cleanName.substring(0, end));
+        }
         JSArray items = call.getArray("allowlist");
         Set<String> list = new HashSet<>();
         if (items != null) {
