@@ -4,15 +4,14 @@ import { FileButton } from "@/components/shared/file-button";
 import { KButton } from "@/components/ui-kit";
 import {
   applyBackup,
-  countData,
-  currentData,
   downloadBackup,
   parseBackup,
   prettySize,
   type Counts,
   type Parsed,
 } from "@/lib/backup";
-import { useApp } from "@/lib/store";
+import { backupAt, readFailedThisSession, recoveredFromBackup } from "@/lib/idb-storage";
+import { LocalBackupRecovery } from "@/components/shared/local-backup-recovery";
 import { cn } from "@/lib/utils";
 
 /** 把计数说成一句人话。 */
@@ -30,47 +29,37 @@ function describe(c: Counts): string {
   return parts.length ? parts.join(" · ") : "还是空的";
 }
 
-/**
- * 数据备份。
- *
- * 为什么要有：这些内容**只存在这台设备的浏览器里** ——
- * 换手机、清缓存、换网址（比如以后部署到线上），都会"看不见了"。
- * 导出一份存着，什么时候都能搬回来。
- *
- * 2026-11-07 用户 m03368 说「备份的那个卡片还没换，没同步，还是圆形的」——
- * 原来这里是 `aster-card rounded-3xl` + 一堆 `rounded-2xl bg-ink/bg-chip` 的自己画法，
- * 跟别处的纸卡不是一套。现在整块换成标准件：一张 `.k-card k-sub`、
- * 内嵌那块提示用 `.k-inset`、按钮用 `KButton`。形状交给 kit，这里只管摆。
- *
- * `bare`：放进二级页时用（旧 `/data` 页会自己顶一个「数据」标题），只差一点外边距。
- */
 export function BackupSection({ bare = false }: { bare?: boolean } = {}) {
-  const hydrated = useApp((s) => s.hydrated);
-  const [now, setNow] = useState<Counts | null>(null);
+  const [backupTime, setBackupTime] = useState(0);
   const [parsed, setParsed] = useState<(Parsed & { filename: string }) | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    /**
-     * ⚠️ `currentData()` 现在是**异步**的（2026-10）：它要去读真源
-     * （新库 / 老 IndexedDB），不再读那份早就被删掉的 localStorage 副本。
-     */
-    if (!hydrated) return;
-    let alive = true;
-    void currentData().then((d) => {
-      if (alive) setNow(countData(d));
-    });
-    return () => {
-      alive = false;
+    let active = true;
+    const refresh = () => {
+      if (document.hidden) return;
+      void backupAt().then((time) => { if (active) setBackupTime(time); }).catch(() => {});
     };
-  }, [hydrated]);
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
 
   async function doExport() {
-    const r = await downloadBackup();
-    setFlash(
-      `已导出 ${r.filename}（${prettySize(r.bytes)}${r.redacted > 0 ? `，顺手清掉了 ${r.redacted} 处密钥` : ""}）`,
-    );
+    setBusy(true);
+    setFlash(null);
+    try {
+      const { filename, bytes } = await downloadBackup();
+      setFlash(`已导出 ${filename}（${prettySize(bytes)}）`);
+    } catch (error) {
+      setFlash(error instanceof Error ? `导出失败：${error.message}` : "导出失败，请重试。");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function onPick(files: File[]) {
@@ -88,6 +77,19 @@ export function BackupSection({ bare = false }: { bare?: boolean } = {}) {
     }
   }
 
+  async function doImport(backup: NonNullable<Parsed["backup"]>) {
+    setBusy(true);
+    setFlash(null);
+    try {
+      const result = await applyBackup(backup);
+      if (result.ok) return;
+      setFlash(`恢复失败：${result.why ?? "未知原因"}`);
+    } catch {
+      setFlash("暂时无法导入，请重试。");
+    }
+    setBusy(false);
+  }
+
   return (
     <section className={cn("k-card k-sub", !bare && "mt-5")}>
       <div className="k-sect">
@@ -95,14 +97,10 @@ export function BackupSection({ bare = false }: { bare?: boolean } = {}) {
       </div>
 
       <div className="flex flex-col gap-3">
-        <p className="k-row__title">现在有：{now ? describe(now) : "读取中…"}</p>
-        <p className="k-hint">
-          这些东西只存在这台设备的浏览器里 —— 换手机、清缓存、换网址（比如以后部署上线），
-          都会「看不见了」。导出一份存着，随时能搬回来。
-        </p>
+        <p className="k-hint">换手机前可导出一份备份。密钥和本地音乐文件需另行准备。</p>
 
         <div className="k-hstack">
-          <KButton variant="primary" className="k-grow" onClick={() => void doExport()}>
+          <KButton variant="primary" className="k-grow" disabled={busy} onClick={() => void doExport()}>
             <Download aria-hidden="true" />
             导出备份
           </KButton>
@@ -111,6 +109,7 @@ export function BackupSection({ bare = false }: { bare?: boolean } = {}) {
             accept="application/json,.json"
             className="k-btn k-grow"
             onPick={onPick}
+            disabled={busy}
           >
             <Upload aria-hidden="true" />
             {busy ? "读取中…" : "导入备份"}
@@ -123,44 +122,28 @@ export function BackupSection({ bare = false }: { bare?: boolean } = {}) {
             {parsed.ok && parsed.backup ? (
               <>
                 <p className="k-row__title">
-                  这个备份里有：{parsed.counts ? describe(parsed.counts) : "（读不出内容）"}
+                  {parsed.counts ? describe(parsed.counts) : "备份内容已读取"}
                 </p>
                 <p className="k-row__meta">
                   文件：<span className="font-mono">{parsed.filename}</span>
                   {parsed.backup.exportedAt
                     ? ` · 导出于 ${new Date(parsed.backup.exportedAt).toLocaleString("zh-CN")}`
                     : ""}
-                  {parsed.backup.redacted ? ` · 当时清掉了 ${parsed.backup.redacted} 处密钥` : ""}
                 </p>
                 <p className="k-row__meta flex items-start gap-1.5">
                   <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-                  <span>
-                    点下面那个按钮，会
-                    <span className="font-medium">覆盖掉现在这台设备上的全部内容</span>
-                    （不是合并）。
-                  </span>
+                  <span>导入会覆盖现有存档。</span>
                 </p>
                 <div className="k-hstack">
                   <KButton
                     variant="primary"
                     className="k-grow"
-                    onClick={() => {
-                      /**
-                       * ⚠️ 恢复现在是异步的（写真源 + 先留证）。**失败必须说出来** ——
-                       * 以前失败是静默的（写进一个读不到的地方，用户以为恢复了）。
-                       */
-                      setBusy(true);
-                      void applyBackup(parsed.backup!).then((r) => {
-                        if (!r.ok) {
-                          setFlash(`恢复失败：${r.why ?? "未知原因"}（你现在的数据没动）`);
-                          setBusy(false);
-                        }
-                      });
-                    }}
+                    disabled={busy}
+                    onClick={() => { if (parsed.backup) void doImport(parsed.backup); }}
                   >
-                    确认覆盖，用这个备份
+                    确认覆盖
                   </KButton>
-                  <KButton onClick={() => setParsed(null)}>取消</KButton>
+                  <KButton disabled={busy} onClick={() => setParsed(null)}>取消</KButton>
                 </div>
               </>
             ) : (
@@ -177,11 +160,9 @@ export function BackupSection({ bare = false }: { bare?: boolean } = {}) {
 
         {flash && <p className="k-hint">{flash}</p>}
 
-        <p className="k-hint">
-          · 密钥不会进备份（API key、各种 token 会被自动清空，导入后重新填一次就行）
-          <br />· 音乐文件不在备份里（歌太大，存在浏览器另一个库里）—— 换设备后要重新导入，
-          歌单信息会保留
-        </p>
+        {recoveredFromBackup && <p className="k-hint text-warn">本次已从自动备份恢复。</p>}
+        {readFailedThisSession && <p className="k-hint text-warn">存档读取失败，已暂停自动保存。</p>}
+        <LocalBackupRecovery backupTime={backupTime} busy={busy || parsed !== null} onBusyChange={setBusy} />
       </div>
     </section>
   );

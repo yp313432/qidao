@@ -1161,9 +1161,6 @@ export function MeSections({ tab }: { tab: MeTab }) {
                   <span className="mt-0.5 block text-[11px] text-muted">
                     麦克风 / 通知 / 摄像头 这台设备能不能用
                   </span>
-                  <span className="mt-0.5 block text-[11px] text-subtle">
-                    换地址、封装成 APP 之后再来看一次
-                  </span>
                 </span>
                 <ChevronRight className="size-4 shrink-0 text-muted" />
               </Link>

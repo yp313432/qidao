@@ -253,29 +253,6 @@ export function EnvView() {
         </div>
       </section>
 
-      <section className="mt-4 px-4">
-        <div className="k-card">
-          <p className="text-[13px] font-medium">封装成 APP 之后会怎样</p>
-          <ul className="mt-2 space-y-2 text-[11px] leading-4 text-muted">
-            <li>
-              <span className="text-fg">会好的</span>：麦克风、摄像头、通知、Service Worker ——
-              前提是外壳把页面放在**安全地址**上（例如 Capacitor 的{" "}
-              <span className="font-mono">https://localhost</span>，或原生层用 WebViewAssetLoader
-              提供 https 源）。
-            </li>
-            <li>
-              <span className="text-warn">不会好的</span>：如果只是套一个 WebView 直接打开
-              <span className="font-mono"> http://192.168.x.x:8080</span>，WebView
-              跟浏览器守同一条规则， 麦克风照样被拦。
-            </li>
-            <li>
-              <span className="text-fg">另一条路</span>：原生层自己录音（Android
-              MediaRecorder），通过 JS 桥把文件交给网页 —— 完全绕开浏览器限制，但要写原生代码。
-            </li>
-          </ul>
-        </div>
-      </section>
-
       <div className="h-6" />
     </div>
   );

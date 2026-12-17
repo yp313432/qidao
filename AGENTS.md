@@ -162,7 +162,7 @@ WebView 里的 `window.alert / confirm / prompt` 是**系统原生对话框**：
 | 原生 | 换成 |
 | --- | --- |
 | `alert(msg)` | `pushToast(msg)`（`src/lib/toast.ts`，全局 toast 挂在 `app-shell.tsx`） |
-| `confirm(msg)` | **两段式按钮**：第一次点变成"确定…？"，5 秒后自动复原（见 `storage-mode-card.tsx`） |
+| `confirm(msg)` | **两段式按钮**：第一次点变成"确定…？"，5 秒后自动复原（见 `local-backup-recovery.tsx`） |
 | `prompt(title, value)` | `<PromptDialog>`（`src/components/prompt-dialog.tsx`，`defaultValue` **必传**原文） |
 
 **验收**：提交前跑
