@@ -25,8 +25,12 @@ public class YisleScreenPlugin extends Plugin {
         JSArray limits = new JSArray();
         long now = System.currentTimeMillis();
         for (java.util.Map.Entry<String, ?> entry : YisleScreenService.limits(getContext()).getAll().entrySet()) {
-            if (entry.getValue() instanceof Long && (Long) entry.getValue() > now)
-                limits.put(new JSObject().put("app", entry.getKey()).put("until", entry.getValue()));
+            if (entry.getValue() instanceof Long && (Long) entry.getValue() > now) {
+                long until = (Long) entry.getValue();
+                JSObject lock = new JSObject().put("app", entry.getKey());
+                if (until != Long.MAX_VALUE) lock.put("until", until);
+                limits.put(lock);
+            }
         }
         call.resolve(new JSObject().put("connected", YisleScreenService.active != null)
             .put("enabled", config.getBoolean("enabled", false)).put("allowlist", list).put("limits", limits));
@@ -63,13 +67,38 @@ public class YisleScreenPlugin extends Plugin {
         if (Boolean.FALSE.equals(enabled)) limits.clear();
         else for (String pkg : list) limits.remove(pkg);
         limits.apply();
+        refreshLimits();
         call.resolve(YisleScreenService.result(true, "已保存"));
     }
 
+    private void refreshLimits() {
+        YisleScreenService service = YisleScreenService.active;
+        if (service != null) service.onMain(service::refreshLimitOverlay);
+    }
+
+    private String findApp(String query) {
+        if (query.isEmpty()) return null;
+        Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        Set<String> matches = new HashSet<>();
+        for (ResolveInfo app : getContext().getPackageManager().queryIntentActivities(launcher, 0)) {
+            String pkg = app.activityInfo.packageName;
+            if (query.equals(pkg)) return pkg;
+            if (query.equalsIgnoreCase(app.loadLabel(getContext().getPackageManager()).toString())) matches.add(pkg);
+        }
+        return matches.size() == 1 ? matches.iterator().next() : null;
+    }
+
     @PluginMethod public void release(PluginCall call) {
-        String pkg = call.getString("app", "");
-        YisleScreenService.limits(getContext()).edit().remove(pkg).apply();
-        call.resolve(YisleScreenService.result(true, "已解除限制"));
+        SharedPreferences limits = YisleScreenService.limits(getContext());
+        String query = call.getString("app", "").trim();
+        String pkg = limits.contains(query) ? query : findApp(query);
+        if (pkg == null) {
+            call.resolve(YisleScreenService.result(false, "请指定准确应用名称或包名"));
+            return;
+        }
+        limits.edit().remove(pkg).apply();
+        refreshLimits();
+        call.resolve(YisleScreenService.result(true, "已解除应用限制"));
     }
 
     @PluginMethod public void limit(PluginCall call) {
@@ -78,32 +107,32 @@ public class YisleScreenPlugin extends Plugin {
             call.resolve(YisleScreenService.result(false, "请开启应用管控和安卓无障碍"));
             return;
         }
-        String query = call.getString("app", "").trim();
         Double minutes = call.getDouble("minutes");
-        if (query.isEmpty() || minutes == null || !Double.isFinite(minutes) || minutes <= 0
-                || minutes * 60_000d >= Long.MAX_VALUE - System.currentTimeMillis()) {
-            call.resolve(YisleScreenService.result(false, "请提供应用和有效的限制时长"));
+        Double deadline = call.getDouble("untilEpochMs");
+        long now = System.currentTimeMillis();
+        if ((minutes != null && deadline != null)
+                || (call.getData().has("minutes") && minutes == null)
+                || (call.getData().has("untilEpochMs") && deadline == null)
+                || (minutes != null && (!Double.isFinite(minutes) || minutes <= 0 || minutes * 60_000d >= Long.MAX_VALUE - now))
+                || (deadline != null && (!Double.isFinite(deadline) || deadline <= now || deadline >= Long.MAX_VALUE))) {
+            call.resolve(YisleScreenService.result(false, "请输入有效的限制时长或未来的解除时间"));
             return;
         }
-        Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        Set<String> matches = new HashSet<>();
-        for (ResolveInfo app : getContext().getPackageManager().queryIntentActivities(launcher, 0)) {
-            if (query.equals(app.activityInfo.packageName) ||
-                query.equalsIgnoreCase(app.loadLabel(getContext().getPackageManager()).toString())) matches.add(app.activityInfo.packageName);
-        }
-        if (matches.size() != 1) {
+        String pkg = findApp(call.getString("app", "").trim());
+        if (pkg == null) {
             call.resolve(YisleScreenService.result(false, "请指定一个已安装应用的准确名称或包名"));
             return;
         }
-        String pkg = matches.iterator().next();
         if (service.protectedPackage(pkg)) {
             call.resolve(YisleScreenService.result(false, "该应用不在管控范围内"));
             return;
         }
-        long until = System.currentTimeMillis() + Math.max(1, Math.round(minutes * 60_000d));
+        long until = deadline != null ? deadline.longValue()
+            : minutes != null ? now + Math.max(1, Math.round(minutes * 60_000d)) : Long.MAX_VALUE;
         YisleScreenService.limits(getContext()).edit().putLong(pkg, until).apply();
-        service.onMain(() -> service.applyLimitToCurrentApp(pkg));
-        call.resolve(YisleScreenService.result(true, "已设置应用限制"));
+        service.onMain(service::refreshLimitOverlay);
+        call.resolve(YisleScreenService.result(true, until == Long.MAX_VALUE ? "已锁定，等待手动解除"
+            : "已锁定，解除时间为 " + service.limitTime(until)));
     }
 
     @PluginMethod public void returnHome(PluginCall call) {

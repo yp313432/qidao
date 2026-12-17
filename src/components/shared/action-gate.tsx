@@ -10,6 +10,7 @@ import type { PendingAction, PermissionMode } from "@/lib/types";
 import { runAction } from "@/lib/actions";
 import { runGuarded } from "@/lib/gate-run";
 import { useApp } from "@/lib/store";
+import { isNativeApp } from "@/lib/platform";
 import { materialOf } from "@/lib/material";
 import { useDismissable } from "@/lib/dismiss-stack";
 import { cn } from "@/lib/utils";
@@ -143,6 +144,21 @@ export function ActionGate() {
 
   const liquid = useApp((s) => materialOf(s.settings) === "liquid");
   const cardOpen = requiresApproval && !nativeApproval;
+  const notifiedId = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!current || !cardOpen || !isNativeApp()) return;
+    const alertInBackground = () => {
+      if (!document.hidden || notifiedId.current === current.id ||
+          !useApp.getState().pendingActions.some((item) => item.id === current.id)) return;
+      notifiedId.current = current.id;
+      void import("@/lib/notify").then(({ localNotify }) => localNotify(
+        "Yisle 有一项操作待确认", "回到 Yisle 查看。", { headsUp: true, requestPermission: false },
+      ));
+    };
+    alertInBackground();
+    document.addEventListener("visibilitychange", alertInBackground);
+    return () => document.removeEventListener("visibilitychange", alertInBackground);
+  }, [current, cardOpen]);
   useDismissable(cardOpen, () => { if (current) void settle(current, false, false); });
 
   if (!current || !cardOpen) return null;

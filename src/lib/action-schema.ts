@@ -1120,12 +1120,22 @@ export const ACTION_SCHEMA = [
   {
     kind: "device.limitApp",
     group: "动手",
-    title: "暂时限制应用",
-    summary: "应用管控开启后，按对话中约定的方式限制白名单以外的应用。",
+    title: "锁定应用",
+    summary: "锁定白名单以外的应用，支持限时、到点解除或手动解除。",
+    detail: "按聊天中约定的条件锁定。minutes 与 until 任选一项，均省略则锁到手动解除。解除用 device.unlockApp。",
     fields: [
       { name: "app", label: "准确应用名称或包名", type: "string", required: true },
-      { name: "minutes", label: "限制分钟数", type: "number", required: true },
+      { name: "minutes", label: "限制分钟数", type: "number", required: false },
+      { name: "until", label: "解除时间", type: "string", required: false, note: "本机时间 HH:mm（下一次该时刻），或 ISO 日期时间，如 2026-12-17T22:30:00+08:00。" },
     ],
+  },
+  {
+    kind: "device.unlockApp",
+    group: "动手",
+    title: "解除应用限制",
+    summary: "解除指定应用的锁定。",
+    detail: "根据准确应用名称或包名解除应用管控。",
+    fields: [{ name: "app", label: "准确应用名称或包名", type: "string", required: true }],
   },
   {
     kind: "device.returnYisle",

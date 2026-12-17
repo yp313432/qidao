@@ -12,7 +12,7 @@ type ScreenStatus = {
   connected: boolean;
   enabled: boolean;
   allowlist: string[];
-  limits: { app: string; until: number }[];
+  limits: { app: string; until?: number }[];
 };
 
 export const screenControl = registerPlugin<{
@@ -26,7 +26,7 @@ export const screenControl = registerPlugin<{
   cancelActionApproval(options: { requestId: string }): Promise<void>;
   operate(config: { app: string; operation: string; target?: string; text?: string }): Promise<Result>;
   lockPhone(): Promise<Result>;
-  limit(config: { app: string; minutes: number }): Promise<Result>;
+  limit(config: { app: string; minutes?: number; untilEpochMs?: number }): Promise<Result>;
   returnHome(): Promise<Result>;
   armCapture(): Promise<CaptureResult>;
   requestCapture(options: { requestId: string }): Promise<Result>;
@@ -50,13 +50,29 @@ export async function requestActionApproval(options: ApprovalOptions): Promise<A
   }
 }
 
+function parseLimitTime(value: string): number | undefined {
+  if (typeof value !== "string") return undefined;
+  const input = value.trim();
+  const clock = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(input);
+  const now = new Date();
+  if (clock) {
+    const target = new Date(now);
+    target.setHours(Number(clock[1]), Number(clock[2]), 0, 0);
+    if (target <= now) target.setDate(target.getDate() + 1);
+    return target.getTime();
+  }
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?$/.test(input)) return undefined;
+  const target = Date.parse(input);
+  return target > now.getTime() ? target : undefined;
+}
+
 type ScreenAction = Extract<AppAction, { kind:
-  "device.readPage" | "device.operate" | "device.lockPhone" | "device.limitApp" | "device.returnYisle"
+  "device.readPage" | "device.operate" | "device.lockPhone" | "device.limitApp" | "device.unlockApp" | "device.returnYisle"
 }>;
 
 export async function runScreenAction(action: ScreenAction, appControlAllowed: boolean): Promise<string> {
   if (!hasScreenControl()) return "未执行：需要支持无障碍的 Yisle 安卓版。";
-  if ((action.kind === "device.limitApp" || action.kind === "device.returnYisle") && !appControlAllowed)
+  if ((action.kind === "device.limitApp" || action.kind === "device.unlockApp" || action.kind === "device.returnYisle") && !appControlAllowed)
     return "未执行：请在「AI 权限 → 手机操作」开启应用管控。";
   let result: Result;
   switch (action.kind) {
@@ -71,8 +87,16 @@ export async function runScreenAction(action: ScreenAction, appControlAllowed: b
     case "device.lockPhone":
       result = await screenControl.lockPhone();
       break;
-    case "device.limitApp":
-      result = await screenControl.limit({ app: action.app, minutes: action.minutes });
+    case "device.limitApp": {
+      const untilEpochMs = action.until === undefined ? undefined : parseLimitTime(action.until);
+      if (action.until !== undefined && (untilEpochMs === undefined || action.minutes !== undefined)) {
+        return "未执行：请只提供有效的限制时长或解除时间（HH:mm、ISO 日期时间）。";
+      }
+      result = await screenControl.limit({ app: action.app, minutes: action.minutes, untilEpochMs });
+      break;
+    }
+    case "device.unlockApp":
+      result = await screenControl.release({ app: action.app });
       break;
     case "device.returnYisle":
       result = await screenControl.returnHome();

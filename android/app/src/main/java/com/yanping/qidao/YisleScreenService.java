@@ -25,6 +25,7 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -32,6 +33,7 @@ import android.widget.TextView;
 import com.getcapacitor.JSObject;
 import java.io.ByteArrayOutputStream;
 import java.util.Collections;
+import java.util.Date;
 import java.util.function.Consumer;
 
 public class YisleScreenService extends AccessibilityService {
@@ -41,11 +43,13 @@ public class YisleScreenService extends AccessibilityService {
     private Consumer<JSObject> captureResult;
     private String approvalId;
     private QueuedApproval queuedApproval;
+    private final Runnable retryApproval = this::drainApproval;
 
     private static class QueuedApproval {
         final String id;
         final Runnable show;
         final Consumer<JSObject> deliver;
+        final long deadline = SystemClock.elapsedRealtime() + 90_000;
 
         QueuedApproval(String id, Runnable show, Consumer<JSObject> deliver) {
             this.id = id;
@@ -55,7 +59,10 @@ public class YisleScreenService extends AccessibilityService {
     }
     private final Runnable expireCapture = () -> finishCapture(result(false,
         approvalId == null ? "截图已取消" : "操作请求已过期"));
-    private boolean redirecting;
+    private FrameLayout blockedAppOverlay;
+    private String blockedPackage;
+    private long blockedUntil;
+    private final Runnable refreshBlock = this::refreshLimitOverlay;
 
     static SharedPreferences control(Context context) {
         return context.getSharedPreferences("yisle_app_control", Context.MODE_PRIVATE);
@@ -71,47 +78,124 @@ public class YisleScreenService extends AccessibilityService {
 
     @Override protected void onServiceConnected() {
         active = this;
+        refreshLimitOverlay();
     }
 
     @Override public void onDestroy() {
         if (active == this) active = null;
+        main.removeCallbacks(refreshBlock);
+        dismissLimitOverlay();
         dropQueuedApproval("无障碍服务已关闭");
         finishCapture(result(false, "无障碍服务已关闭"));
         super.onDestroy();
     }
 
     @Override public void onInterrupt() {
-        dropQueuedApproval("操作请求已取消");
-        finishCapture(result(false, approvalId == null ? "截图已取消" : "操作请求已取消"));
+        // Android interrupts accessibility feedback independently of pending approvals.
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || redirecting) return;
-        if (!control(this).getBoolean("enabled", false)) return;
-        if (event.getPackageName() == null) return;
-        String pkg = event.getPackageName().toString();
-        long until = limits(this).getLong(pkg, 0);
-        if (until == 0) return;
-        if (until <= System.currentTimeMillis()) {
-            limits(this).edit().remove(pkg).apply();
-            return;
+        if (!control(this).getBoolean("enabled", false) && blockedAppOverlay == null) return;
+        if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                && event.getEventType() != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return;
+        refreshLimitOverlay();
+        // Some launchers dispatch the event before Android updates the focused window.
+        if (blockedAppOverlay == null) {
+            main.removeCallbacks(refreshBlock);
+            main.postDelayed(refreshBlock, 140);
         }
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null || root.getPackageName() == null || !pkg.contentEquals(root.getPackageName())
-                || protectedPackage(pkg)) return;
-        enforceLimit();
     }
 
     void onMain(Runnable task) {
         main.post(task);
     }
 
-    void applyLimitToCurrentApp(String pkg) {
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (!redirecting && root != null && root.getPackageName() != null
-                && pkg.contentEquals(root.getPackageName()) && !protectedPackage(pkg)
-                && control(this).getBoolean("enabled", false)
-                && limits(this).getLong(pkg, 0) > System.currentTimeMillis()) enforceLimit();
+    void refreshLimitOverlay() {
+        main.removeCallbacks(refreshBlock);
+        if (active != this || locked() || !control(this).getBoolean("enabled", false)
+                || limits(this).getAll().isEmpty()) {
+            dismissLimitOverlay();
+            return;
+        }
+        AccessibilityNodeInfo focused = null;
+        for (AccessibilityWindowInfo window : getWindows()) {
+            if (window.isFocused() && window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) {
+                focused = window.getRoot();
+                break;
+            }
+        }
+        if (focused == null && blockedAppOverlay == null) focused = getRootInActiveWindow();
+        if (focused == null || focused.getPackageName() == null) {
+            dismissLimitOverlay();
+            return;
+        }
+        String pkg = focused.getPackageName().toString();
+        long until = limits(this).getLong(pkg, 0);
+        if (until <= System.currentTimeMillis() || protectedPackage(pkg)) {
+            if (until != 0 && until <= System.currentTimeMillis()) limits(this).edit().remove(pkg).apply();
+            dismissLimitOverlay();
+            return;
+        }
+        if (blockedAppOverlay == null || !pkg.equals(blockedPackage) || blockedUntil != until) {
+            dismissLimitOverlay();
+            showLimitOverlay(pkg, until);
+        }
+        if (until != Long.MAX_VALUE && blockedAppOverlay != null) {
+            main.postDelayed(refreshBlock, Math.max(1, until - System.currentTimeMillis()));
+        }
+    }
+
+    String limitTime(long until) {
+        return java.text.DateFormat.getDateTimeInstance(
+            java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(new Date(until));
+    }
+
+    private void showLimitOverlay(String pkg, long until) {
+        String label = pkg;
+        try {
+            label = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString();
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {}
+
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(0xbf203331);
+        overlay.setClickable(true);
+        LinearLayout card = promptCard();
+        addPromptText(card, label + "已锁定", true);
+        addPromptText(card, until == Long.MAX_VALUE
+            ? "想继续使用，可以回 Yisle 找 AI 解除。"
+            : "将在 " + limitTime(until) + " 解除。也可以回 Yisle 找 AI 提前解除。", false);
+        addPromptActions(card, "回 Yisle 找 AI", view -> {
+            if (!openYisle()) performGlobalAction(GLOBAL_ACTION_HOME);
+            main.postDelayed(refreshBlock, 200);
+        }, "回桌面", view -> {
+            performGlobalAction(GLOBAL_ACTION_HOME);
+            main.postDelayed(refreshBlock, 200);
+        }, true);
+        overlay.addView(card, new FrameLayout.LayoutParams(promptWidth(), WindowManager.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        layout.setTitle("Yisle 应用限制");
+        try {
+            getSystemService(WindowManager.class).addView(overlay, layout);
+            blockedAppOverlay = overlay;
+            blockedPackage = pkg;
+            blockedUntil = until;
+        } catch (RuntimeException ignored) {
+            performGlobalAction(GLOBAL_ACTION_HOME);
+        }
+    }
+
+    private void dismissLimitOverlay() {
+        FrameLayout overlay = blockedAppOverlay;
+        blockedAppOverlay = null;
+        blockedPackage = null;
+        blockedUntil = 0;
+        if (overlay != null) {
+            try { getSystemService(WindowManager.class).removeViewImmediate(overlay); }
+            catch (IllegalArgumentException ignored) {}
+        }
     }
 
     JSObject returnIfAllowed() {
@@ -124,13 +208,9 @@ public class YisleScreenService extends AccessibilityService {
         return openYisle() ? result(true, "已请求返回 Yisle") : result(false, "系统没有调起 Yisle");
     }
 
-    private void enforceLimit() {
-        redirecting = true;
-        if (performGlobalAction(GLOBAL_ACTION_HOME)) {
-            openYisle();
-            android.widget.Toast.makeText(this, "Yisle 暂时限制了这个应用", android.widget.Toast.LENGTH_SHORT).show();
-        }
-        main.postDelayed(() -> redirecting = false, 750);
+    private boolean restrictedPackage(String pkg) {
+        return control(this).getBoolean("enabled", false) && !protectedPackage(pkg)
+            && limits(this).getLong(pkg, 0) > System.currentTimeMillis();
     }
 
     boolean protectedPackage(String pkg) {
@@ -230,29 +310,43 @@ public class YisleScreenService extends AccessibilityService {
         String pkg = root.getPackageName().toString();
         if (systemPackage(pkg) || (!targetPackage.isEmpty() && !targetPackage.equals(pkg)))
             return result(false, "请先切到要读取的应用").put("needsTarget", true);
+        if (restrictedPackage(pkg)) return result(false, "应用已锁定，请先解除限制");
         StringBuilder out = new StringBuilder();
         collect(root, out, 0, new int[]{0});
         if (out.length() == 0) return result(false, "当前页没有可读取的文字或控件");
         return result(true, "已读取当前页").put("packageName", pkg).put("text", out.toString().trim());
     }
 
+    private static String normalizeLabel(CharSequence value) {
+        if (value == null) return "";
+        return java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFC)
+            .replaceAll("[\\u200B\\uFEFF]", "").trim();
+    }
+
+    private static boolean canClick(AccessibilityNodeInfo node) {
+        return node.isEnabled() && (node.isClickable() ||
+            node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK));
+    }
+
     private void find(AccessibilityNodeInfo node, String target, String operation, int depth,
-                      int[] visited, java.util.List<AccessibilityNodeInfo> matches) {
+                      int[] visited, java.util.List<AccessibilityNodeInfo> matches, boolean[] labelFound) {
         if (node == null || depth > 18 || visited[0]++ >= 400 || matches.size() > 1
                 || sensitive(node) || !node.isVisibleToUser()) return;
         boolean scroll = operation.equals("scrollForward") || operation.equals("scrollBackward");
-        boolean matchesTarget = target.isEmpty() ? scroll || operation.equals("input") : label(node).equals(target);
+        boolean matchesTarget = target.isEmpty() ? scroll || operation.equals("input")
+            : normalizeLabel(label(node)).equals(target) || normalizeLabel(node.getContentDescription()).equals(target);
+        if (matchesTarget) labelFound[0] = true;
         if (matchesTarget && (scroll ? node.isScrollable() : operation.equals("input") ? node.isEditable() : true)) {
             AccessibilityNodeInfo candidate = node;
             if (operation.equals("tap")) {
-                for (int i = 0; i < 5 && candidate != null && !candidate.isClickable(); i++)
+                for (int i = 0; i < 8 && candidate != null && !canClick(candidate); i++)
                     candidate = candidate.getParent();
-                if (candidate != null && !candidate.isClickable()) candidate = null;
+                if (candidate != null && !canClick(candidate)) candidate = null;
             }
             if (candidate != null && !sensitive(candidate) && !matches.contains(candidate)) matches.add(candidate);
         }
         for (int i = 0; i < node.getChildCount() && visited[0] < 400 && matches.size() < 2; i++)
-            find(node.getChild(i), target, operation, depth + 1, visited, matches);
+            find(node.getChild(i), target, operation, depth + 1, visited, matches, labelFound);
     }
 
     JSObject operate(String pkg, String operation, String target, String text) {
@@ -260,6 +354,7 @@ public class YisleScreenService extends AccessibilityService {
         AccessibilityNodeInfo root = focusedAppRoot();
         if (root == null || root.getPackageName() == null || !pkg.contentEquals(root.getPackageName())
                 || systemPackage(pkg)) return result(false, "当前应用已变化或不支持代操作");
+        if (restrictedPackage(pkg)) return result(false, "应用已锁定，请先解除限制");
         int action;
         Bundle args = null;
         switch (operation) {
@@ -275,8 +370,11 @@ public class YisleScreenService extends AccessibilityService {
             default: return result(false, "未知操作");
         }
         java.util.List<AccessibilityNodeInfo> matches = new java.util.ArrayList<>();
-        find(root, target, operation, 0, new int[]{0}, matches);
-        if (matches.size() != 1) return result(false, matches.isEmpty() ? "找不到可操作的控件" : "有多个同名控件");
+        boolean[] labelFound = {false};
+        find(root, normalizeLabel(target), operation, 0, new int[]{0}, matches, labelFound);
+        if (matches.size() > 1) return result(false, "有多个同名控件");
+        if (matches.isEmpty()) return result(false, labelFound[0] && operation.equals("tap")
+            ? "找到了对应文字，但当前应用未提供可点击控件" : "找不到可操作的控件");
         return matches.get(0).performAction(action, args) ? result(true, "操作已执行") : result(false, "目标应用没有执行操作");
     }
 
@@ -288,13 +386,15 @@ public class YisleScreenService extends AccessibilityService {
 
     void approveAction(String requestId, String title, String details, boolean readPage,
                        boolean allowRemember, String targetPackage, Consumer<JSObject> deliver) {
-        if (captureResult != null && approvalId == null && queuedApproval == null) {
-            queuedApproval = new QueuedApproval(requestId,
-                () -> approveAction(requestId, title, details, readPage, allowRemember, targetPackage, deliver), deliver);
-            return;
-        }
-        if (locked()) {
-            deliver.accept(result(false, "手机已锁屏"));
+        approveAction(requestId, title, details, readPage, allowRemember, targetPackage, deliver, 0);
+    }
+
+    private void approveAction(String requestId, String title, String details, boolean readPage,
+                               boolean allowRemember, String targetPackage, Consumer<JSObject> deliver,
+                               int attempt) {
+        if (locked() || captureResult != null) {
+            queueApproval(requestId, () -> approveAction(requestId, title, details, readPage,
+                allowRemember, targetPackage, deliver, attempt), deliver);
             return;
         }
         LinearLayout bar = promptCard();
@@ -332,9 +432,38 @@ public class YisleScreenService extends AccessibilityService {
                 }, false);
         }
 
-        JSObject started = showPrompt(bar, deliver, 40_000);
-        if (started.optBoolean("ok")) approvalId = requestId;
-        else deliver.accept(started.put("unavailable", true));
+        JSObject started = showPrompt(bar, deliver, 90_000);
+        if (started.optBoolean("ok")) {
+            approvalId = requestId;
+        } else if (attempt < 2) {
+            queueApproval(requestId, () -> approveAction(requestId, title, details, readPage,
+                allowRemember, targetPackage, deliver, attempt + 1), deliver);
+        } else {
+            deliver.accept(started.put("unavailable", true));
+        }
+    }
+
+    private void queueApproval(String id, Runnable show, Consumer<JSObject> deliver) {
+        if (queuedApproval != null) {
+            deliver.accept(result(false, "已有操作等待确认").put("unavailable", true));
+            return;
+        }
+        queuedApproval = new QueuedApproval(id, show, deliver);
+        main.postDelayed(retryApproval, 400);
+    }
+
+    private void drainApproval() {
+        main.removeCallbacks(retryApproval);
+        QueuedApproval next = queuedApproval;
+        if (next == null) return;
+        if (SystemClock.elapsedRealtime() > next.deadline) {
+            dropQueuedApproval("操作请求已过期");
+        } else if (captureResult != null || locked()) {
+            main.postDelayed(retryApproval, 500);
+        } else {
+            queuedApproval = null;
+            next.show.run();
+        }
     }
 
     private void finishApproval(String requestId, boolean readPage, boolean remember, String targetPackage, TextView message) {
@@ -357,6 +486,7 @@ public class YisleScreenService extends AccessibilityService {
     }
 
     private void dropQueuedApproval(String message) {
+        main.removeCallbacks(retryApproval);
         QueuedApproval next = queuedApproval;
         queuedApproval = null;
         if (next != null) next.deliver.accept(result(false, message));
@@ -401,7 +531,10 @@ public class YisleScreenService extends AccessibilityService {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        card.setBackground(promptBackground(0xfffbf8f3, 0xffe4dcd1, 22));
+        GradientDrawable glass = promptBackground(0xf7f7fffc, 0xfff9fffe, 24);
+        glass.setOrientation(GradientDrawable.Orientation.TL_BR);
+        glass.setColors(new int[]{0xf5fafffd, 0xf0e2f2ed, 0xf0d6ebe6});
+        card.setBackground(glass);
         card.setElevation(dp(6));
         TextView brand = promptText("Yisle", false);
         brand.setTextSize(12);
@@ -413,7 +546,7 @@ public class YisleScreenService extends AccessibilityService {
     private TextView promptText(String text, boolean title) {
         TextView label = new TextView(this);
         label.setText(text);
-        label.setTextColor(title ? 0xff29241f : 0xff62594f);
+        label.setTextColor(title ? 0xff233936 : 0xff445c57);
         label.setTextSize(title ? 16 : 13);
         if (title) label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return label;
@@ -429,7 +562,7 @@ public class YisleScreenService extends AccessibilityService {
     private Button promptButton(String text, View.OnClickListener action, boolean primary) {
         Button button = new Button(this);
         button.setText(text);
-        button.setTextColor(0xff29241f);
+        button.setTextColor(0xff2a4540);
         button.setTextSize(13);
         button.setAllCaps(false);
         button.setMinHeight(dp(44));
@@ -437,8 +570,8 @@ public class YisleScreenService extends AccessibilityService {
         button.setPadding(dp(6), dp(4), dp(6), dp(4));
         button.setStateListAnimator(null);
         button.setBackgroundTintList(null);
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22453a2e),
-            promptBackground(primary ? 0xffeee2d3 : 0xfffaf6f0, 0xffe1d7ca, 22), null));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24456f65),
+            promptBackground(primary ? 0xffbddbd2 : 0x99ffffff, 0xfff5fffc, 22), null));
         if (primary) button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         button.setOnClickListener(action);
         return button;
@@ -458,16 +591,18 @@ public class YisleScreenService extends AccessibilityService {
         card.addView(row, rowLayout);
     }
 
+    private int promptWidth() {
+        return Math.max(1, Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(32)));
+    }
+
     private JSObject showPrompt(LinearLayout bar, Consumer<JSObject> deliver, long timeout) {
         if (captureResult != null) return result(false, "已有一个请求在等待确认");
-        int width = Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(32));
         WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
-            width, WindowManager.LayoutParams.WRAP_CONTENT,
+            promptWidth(), WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
-        layout.gravity = Gravity.BOTTOM | Gravity.END;
-        layout.x = dp(16);
-        layout.y = dp(64);
+        layout.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        layout.y = dp(56);
         try {
             getSystemService(WindowManager.class).addView(bar, layout);
             captureResult = deliver;
@@ -539,8 +674,6 @@ public class YisleScreenService extends AccessibilityService {
         captureResult = null;
         approvalId = null;
         if (deliver != null) deliver.accept(reply);
-        QueuedApproval next = queuedApproval;
-        queuedApproval = null;
-        if (next != null) next.show.run();
+        drainApproval();
     }
 }

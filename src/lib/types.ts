@@ -1488,7 +1488,8 @@ export type FeatureId =
   | { kind: "device.readPage"; app?: string }
   | { kind: "device.operate"; app: string; operation: "tap" | "input" | "scrollForward" | "scrollBackward"; target?: string; text?: string }
   | { kind: "device.lockPhone" }
-  | { kind: "device.limitApp"; app: string; minutes: number }
+  | { kind: "device.limitApp"; app: string; minutes?: number; until?: string }
+  | { kind: "device.unlockApp"; app: string }
   | { kind: "device.returnYisle" }
   | { kind: "device.listApps" }
   | { kind: "device.openApp"; app: string }

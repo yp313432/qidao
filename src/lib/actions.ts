@@ -1256,6 +1256,7 @@ const stamp = (t: number): string =>
     case "device.operate":
     case "device.lockPhone":
     case "device.limitApp":
+    case "device.unlockApp":
     case "device.returnYisle":
       return await runScreenAction(action, useApp.getState().settings.permissions?.app_control === "allow");
     case "device.listApps": {

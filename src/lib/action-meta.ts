@@ -178,6 +178,7 @@ export const ACTION_PERMISSION: Partial<Record<AppAction["kind"], PermissionId>>
   "device.operate": "operate_phone",
   "device.lockPhone": "lock_phone",
   "device.limitApp": "app_control",
+  "device.unlockApp": "app_control",
   "device.returnYisle": "app_control",
   "device.listApps": "app_list",
   "device.openApp": "app_open",
@@ -432,7 +433,9 @@ export function actionTitle(action: AppAction): string {
     case "device.lockPhone":
       return "锁定手机屏幕";
     case "device.limitApp":
-      return `限制「${action.app}」${action.minutes} 分钟`;
+      return `锁定「${action.app}」${action.until ? `至 ${action.until}` : action.minutes != null ? ` ${action.minutes} 分钟` : "，手动解除"}`;
+    case "device.unlockApp":
+      return `解除「${action.app}」的限制`;
     case "device.returnYisle":
       return "返回 Yisle";
     case "device.listApps":

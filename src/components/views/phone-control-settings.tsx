@@ -104,7 +104,7 @@ export function PhoneControlSettings() {
       )}
       {status?.limits.map(({ app, until }) => (
         <div className="k-hstack justify-between" key={app}>
-          <span className="k-row__meta">{apps?.find((item) => item.pkg === app)?.label ?? app} · 至 {new Date(until).toLocaleString()}</span>
+          <span className="k-row__meta">{apps?.find((item) => item.pkg === app)?.label ?? app} · {until ? `至 ${new Date(until).toLocaleString()}` : "手动解除"}</span>
           <KButton disabled={busy} onClick={() => void release(app)}>解除限制</KButton>
         </div>
       ))}

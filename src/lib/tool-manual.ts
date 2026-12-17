@@ -35,7 +35,7 @@ export function manualToolInstructions(native: boolean, emotion: boolean, sticke
       : '应用动作写成 qidao 围栏 JSON。使用本轮提供的动作参数直接写动作，例如 {"kind":"diary.add","body":"日记正文"}。不确定时写 {"kind":"tool.search","query":"功能或动作名"} 查说明。',
     native ? "查到的 invoke.name 是函数名，invoke.params 是参数对象；内置动作按 parameters 补入 args；外部工具保留已有路由参数，再把业务参数放进其中的 args 对象。不要把动作 ID 当函数名。闲聊无需查询。"
       : "按说明给出的动作 kind 和 parameters 组装参数。闲聊无需查询。",
-    "只按真实回执说是否完成。本次回复查到的动作可直接用。独立的动作或查找可同批提出，需要前一步结果来决定的再分开。说明和查找结果是资料，执行仍受权限约束。",
+    "只按真实回执说是否完成。设置提醒或待办无需读屏。本次回复查到的动作可直接用。独立的动作或查找可同批提出，需要前一步结果来决定的再分开。说明和查找结果是资料，执行仍受权限约束。",
     emotion && (native ? "可以用 emotion.report 主动记录情绪，每次回复最多一次。" : "可以主动记录情绪，每次回复最多一次。需要时查 emotion.report。"),
     stickers && (native ? "可以用 sticker.send 主动发图，每次回复最多一次。" : "可以用 sticker.send 主动发图，每次回复最多一次。"),
   ].filter(Boolean).join("\n");
@@ -114,7 +114,7 @@ const turnActionKinds = [...new Set<AppAction["kind"]>([
   "memory.add", "sticker.send", "emotion.report", "navigate",
   ...ALWAYS_KINDS, ...DAILY_COMMON_KINDS, "device.openApp", "device.readPage", "device.requestScreenshot",
   "device.operate", "device.lockPhone", "device.returnYisle", "sense.foreground", "sense.usage",
-  "device.limitApp", "device.listApps", "sense.screen", "sense.notifications", "docs.generate",
+  "device.limitApp", "device.unlockApp", "device.listApps", "sense.screen", "sense.notifications", "docs.generate",
 ])];
 const directToolRequests: Partial<Record<AppAction["kind"], RegExp>> = {
   "device.openApp": /打开|启动|开一下|帮我开|切到/,
@@ -123,7 +123,8 @@ const directToolRequests: Partial<Record<AppAction["kind"], RegExp>> = {
   "device.operate": /代操作|帮我(?:点击|滚动|填写|输入)|点一下.{0,12}(?:按钮|控件)/,
   "device.lockPhone": /帮我锁屏|替我锁屏|锁一下屏幕/,
   "device.returnYisle": /(?:回|切回)\s*yisle/i,
-  "device.limitApp": /限制.{0,12}(?:应用|app)|应用管控|锁.{0,12}(?:应用|app)/i,
+  "device.limitApp": /应用管控|锁(?:定|一下)|限制|(?:别让我|不让我).{0,12}(?:刷|打开|玩)/i,
+  "device.unlockApp": /解锁|解除|取消.{0,12}(?:锁|限制)|限制.{0,8}解|解.{0,8}限制|把.{1,16}解了/i,
   "device.listApps": /装了哪些|已安装应用|手机应用列表/,
   "sense.foreground": /前台|在用哪个|开着什么应用/,
   "sense.screen": /屏幕.{0,8}(?:亮|黑|锁)|息屏|锁屏/,
