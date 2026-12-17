@@ -62,6 +62,8 @@ public class YisleScreenService extends AccessibilityService {
     private FrameLayout blockedAppOverlay;
     private String blockedPackage;
     private long blockedUntil;
+    private String possibleDeparture;
+    private long departureSeenAt;
     private final Runnable refreshBlock = this::refreshLimitOverlay;
 
     static SharedPreferences control(Context context) {
@@ -117,32 +119,64 @@ public class YisleScreenService extends AccessibilityService {
             dismissLimitOverlay();
             return;
         }
-        AccessibilityNodeInfo focused = null;
-        for (AccessibilityWindowInfo window : getWindows()) {
-            if (window.isFocused() && window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) {
-                focused = window.getRoot();
-                break;
-            }
-        }
-        if (focused == null && blockedAppOverlay == null) focused = getRootInActiveWindow();
-        if (focused == null || focused.getPackageName() == null) {
-            dismissLimitOverlay();
+        long now = System.currentTimeMillis();
+        if (blockedPackage != null && !restrictedPackage(blockedPackage)) dismissLimitOverlay();
+
+        String pkg = foregroundAppPackage();
+        if (pkg == null) {
+            // A transient focus loss (for example, while Android composes the lock overlay)
+            // does not establish that the restricted app has left the foreground.
+            possibleDeparture = null;
+            if (blockedPackage != null) recheckBlock(250);
             return;
         }
-        String pkg = focused.getPackageName().toString();
+
         long until = limits(this).getLong(pkg, 0);
-        if (until <= System.currentTimeMillis() || protectedPackage(pkg)) {
-            if (until != 0 && until <= System.currentTimeMillis()) limits(this).edit().remove(pkg).apply();
-            dismissLimitOverlay();
+        if (until <= now || protectedPackage(pkg)) {
+            if (until != 0 && until <= now) limits(this).edit().remove(pkg).apply();
+            if (blockedPackage == null) return;
+            long observed = SystemClock.uptimeMillis();
+            if (!pkg.equals(possibleDeparture)) {
+                possibleDeparture = pkg;
+                departureSeenAt = observed;
+            }
+            long remaining = 180 - (observed - departureSeenAt);
+            if (remaining > 0) recheckBlock(remaining);
+            else dismissLimitOverlay();
             return;
         }
+
+        possibleDeparture = null;
         if (blockedAppOverlay == null || !pkg.equals(blockedPackage) || blockedUntil != until) {
             dismissLimitOverlay();
             showLimitOverlay(pkg, until);
         }
         if (until != Long.MAX_VALUE && blockedAppOverlay != null) {
-            main.postDelayed(refreshBlock, Math.max(1, until - System.currentTimeMillis()));
+            recheckBlock(until - System.currentTimeMillis());
         }
+    }
+
+    private void recheckBlock(long delay) {
+        if (blockedUntil != Long.MAX_VALUE) {
+            delay = Math.min(delay, blockedUntil - System.currentTimeMillis());
+        }
+        main.postDelayed(refreshBlock, Math.max(1, delay));
+    }
+
+    private String foregroundAppPackage() {
+        String activeApp = null;
+        for (AccessibilityWindowInfo window : getWindows()) {
+            if (window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION ||
+                    (!window.isFocused() && !window.isActive())) continue;
+            AccessibilityNodeInfo root = window.getRoot();
+            if (root == null || root.getPackageName() == null) continue;
+            String pkg = root.getPackageName().toString();
+            if (window.isFocused()) return pkg;
+            activeApp = pkg;
+        }
+        if (activeApp != null || blockedAppOverlay != null) return activeApp;
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        return root == null || root.getPackageName() == null ? null : root.getPackageName().toString();
     }
 
     String limitTime(long until) {
@@ -180,6 +214,16 @@ public class YisleScreenService extends AccessibilityService {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
         layout.setTitle("Yisle 应用限制");
+        overlay.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {}
+
+            @Override public void onViewDetachedFromWindow(View view) {
+                if (blockedAppOverlay != view) return;
+                blockedAppOverlay = null;
+                main.removeCallbacks(refreshBlock);
+                main.post(refreshBlock);
+            }
+        });
         try {
             getSystemService(WindowManager.class).addView(overlay, layout);
             blockedAppOverlay = overlay;
@@ -195,6 +239,8 @@ public class YisleScreenService extends AccessibilityService {
         blockedAppOverlay = null;
         blockedPackage = null;
         blockedUntil = 0;
+        possibleDeparture = null;
+        departureSeenAt = 0;
         if (overlay != null) {
             try { getSystemService(WindowManager.class).removeViewImmediate(overlay); }
             catch (IllegalArgumentException ignored) {}
