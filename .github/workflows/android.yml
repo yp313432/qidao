@@ -194,7 +194,8 @@ jobs:
       - name: 命名 Yisle APK 并计算 SHA-256
         run: |
           set -euo pipefail
-          src=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)
+          src=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$src"
           mkdir -p out
           apk="Yisle-Android-${GITHUB_RUN_NUMBER}.apk"
           tag="yisle-android-${GITHUB_RUN_NUMBER}"
@@ -216,6 +217,33 @@ jobs:
             echo "- 提交：\`${GITHUB_SHA}\`"
             echo "- 下载：https://github.com/${GITHUB_REPOSITORY}/releases/download/$tag/$apk"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 校验发布文件的安卓签名和升级证书
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_COMMIT: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          verifier=$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -1)
+          expected=753a8e7b04dc774a8db125f5ec94aa4db701166bf30a2d2e90e95779b29d8175
+          verify_apk() {
+            local info
+            info=$("$verifier" verify --print-certs "$1") || return 1
+            grep -Fxq "Signer #1 certificate SHA-256 digest: $expected" <<< "$info"
+          }
+          verify_apk "out/$YISLE_APK_NAME"
+          if [[ "$PREVIOUS_COMMIT" == 9d0dc7aaefd2a4ef7263e8454db9794141408a39 ]]; then
+            for n in 383 384; do
+              gh release download "yisle-android-$n" --pattern "Yisle-Android-$n.apk" --dir "$RUNNER_TEMP"
+              if verify_apk "$RUNNER_TEMP/Yisle-Android-$n.apk"; then
+                echo "Historical APK $n: signature and certificate match"
+              else
+                echo "::warning::Historical APK $n: signature or certificate mismatch"
+                if [[ "$n" == 383 ]]; then exit 1; fi
+              fi
+            done
+          fi
 
       - name: 发成 Release 直链（.apk 原文件，不再发 zip）
         if: github.ref == 'refs/heads/main'
