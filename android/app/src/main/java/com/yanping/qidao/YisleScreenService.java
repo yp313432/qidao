@@ -392,6 +392,16 @@ public class YisleScreenService extends AccessibilityService {
             .replaceAll("[\\u200B\\uFEFF]", "").trim();
     }
 
+    private static boolean matchesLabel(CharSequence value, String target) {
+        String label = normalizeLabel(value);
+        if (label.equals(target)) return true;
+        // Some chat rows expose the contact, preview and time as one multiline label.
+        for (String line : label.split("\\R")) {
+            if (line.trim().equals(target)) return true;
+        }
+        return false;
+    }
+
     private static boolean canClick(AccessibilityNodeInfo node) {
         return node.isEnabled() && (node.isClickable() ||
             node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK));
@@ -403,12 +413,12 @@ public class YisleScreenService extends AccessibilityService {
                 || sensitive(node) || !node.isVisibleToUser()) return;
         boolean scroll = operation.equals("scrollForward") || operation.equals("scrollBackward");
         boolean matchesTarget = target.isEmpty() ? scroll || operation.equals("input")
-            : normalizeLabel(label(node)).equals(target) || normalizeLabel(node.getContentDescription()).equals(target);
+            : matchesLabel(label(node), target) || matchesLabel(node.getContentDescription(), target);
         if (matchesTarget) labelFound[0] = true;
         if (matchesTarget && (scroll ? node.isScrollable() : operation.equals("input") ? node.isEditable() : true)) {
             AccessibilityNodeInfo candidate = node;
             if (operation.equals("tap")) {
-                for (int i = 0; i < 8 && candidate != null && !canClick(candidate); i++)
+                for (int i = 0; i < depth && candidate != null && !sensitive(candidate) && !canClick(candidate); i++)
                     candidate = candidate.getParent();
                 if (candidate != null && !canClick(candidate)) candidate = null;
             }
