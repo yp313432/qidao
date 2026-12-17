@@ -16,6 +16,29 @@ import { materialOf } from "@/lib/material";
 import { useDismissable } from "@/lib/dismiss-stack";
 import { cn } from "@/lib/utils";
 
+const phoneApprovals = new Map<string, ReturnType<typeof requestActionApproval>>();
+
+function startPhoneApproval(request: PendingAction) {
+  const { action, id, title, permission } = request;
+  if (action.kind !== "device.readPage" && action.kind !== "device.operate") return undefined;
+  const existing = phoneApprovals.get(id);
+  if (existing) return existing;
+
+  const readPage = action.kind === "device.readPage";
+  const targetPackage = readPage ? phoneActionPackages.get(action) : undefined;
+  if (readPage && action.app && !targetPackage) return undefined;
+  const operation = action.kind === "device.operate" ? {
+    app: action.app, operation: action.operation, target: action.target, text: action.text,
+  } : undefined;
+  const def = permission ? permissionDef(permission) : undefined;
+  const reply = requestActionApproval({
+    requestId: id, title, readPage, targetPackage, operation,
+    details: def?.hint ?? "", allowRemember: def?.risk !== "L3",
+  });
+  phoneApprovals.set(id, reply);
+  return reply;
+}
+
 /**
  * 动作闸门 —— 最后一道关。
  *
@@ -115,6 +138,32 @@ export function ActionGate() {
   }, [current, mode, requiresApproval, settle]);
 
   useEffect(() => {
+    // Hand off phone approvals when the tool enqueues them, without waiting for a render.
+    function sync(state: ReturnType<typeof useApp.getState>) {
+      const request = state.pendingActions[0];
+      const ask = request?.permission &&
+        (state.settings.permissions[request.permission] ?? "ask") === "ask";
+      const phone = request?.action.kind === "device.readPage" || request?.action.kind === "device.operate";
+      const id = ask && phone && hasScreenControl() ? request.id : undefined;
+      for (const queued of phoneApprovals.keys()) {
+        if (queued === id) continue;
+        phoneApprovals.delete(queued);
+        void screenControl.cancelActionApproval({ requestId: queued }).catch(() => {});
+      }
+      if (id) startPhoneApproval(request);
+    }
+    const off = useApp.subscribe(sync);
+    sync(useApp.getState());
+    return () => {
+      off();
+      for (const id of phoneApprovals.keys()) {
+        void screenControl.cancelActionApproval({ requestId: id }).catch(() => {});
+      }
+      phoneApprovals.clear();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!current || !nativeApproval) return;
     let live = true;
     const readPage = current.action.kind === "device.readPage";
@@ -123,14 +172,15 @@ export function ActionGate() {
       void settle(current, true, false, "未执行：未确认要读取的目标应用。");
       return;
     }
-    void requestActionApproval({
+    const phoneRequest = startPhoneApproval(current);
+    void (phoneRequest ?? requestActionApproval({
       requestId: current.id,
       title: current.title,
       details,
       readPage,
       targetPackage,
       allowRemember: !critical,
-    }).then((reply) => {
+    })).then((reply) => {
       if (!live) return;
       if (reply.unavailable) {
         setNativeUnavailable(current.id);
@@ -138,11 +188,11 @@ export function ActionGate() {
       }
       if (reply.denied) return settle(current, false, Boolean(reply.remember), reply.message);
       if (!reply.ok) return settle(current, true, false, `未执行：${reply.message}`);
-      return settle(current, true, Boolean(reply.remember), readPage ? phonePageReceipt(reply) : undefined);
+      return settle(current, true, Boolean(reply.remember), readPage ? phonePageReceipt(reply) : reply.performed ? reply.message : undefined);
     });
     return () => {
       live = false;
-      void screenControl.cancelActionApproval({ requestId: current.id }).catch(() => {});
+      if (!phoneRequest) void screenControl.cancelActionApproval({ requestId: current.id }).catch(() => {});
     };
   }, [current, nativeApproval, critical, details, settle]);
 

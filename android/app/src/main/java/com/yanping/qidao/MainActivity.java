@@ -105,6 +105,8 @@ public class MainActivity extends BridgeActivity {
 
   @Override
   public void onDestroy() {
+    YisleScreenService screenService = YisleScreenService.active;
+    if (screenService != null && !isChangingConfigurations()) screenService.cancelInteractiveRequests();
     if (stoppedActivity == this) {
       stoppedActivity = null;
       BackgroundAutonomyJob.stopRunning();

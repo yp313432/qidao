@@ -4,13 +4,14 @@ import type { AppAction, Attachment } from "./types";
 
 type Result = { ok: boolean; message: string };
 type PageResult = Result & { packageName?: string; text?: string; needsTarget?: boolean };
-type ActionApproval = PageResult & { denied?: boolean; remember?: boolean; unavailable?: boolean };
-type ApprovalOptions = { requestId: string; title: string; details: string; readPage: boolean; allowRemember: boolean; targetPackage?: string };
+type ActionApproval = PageResult & { denied?: boolean; remember?: boolean; unavailable?: boolean; performed?: boolean };
+type ApprovalOptions = { requestId: string; title: string; details: string; readPage: boolean; allowRemember: boolean; targetPackage?: string; operation?: Omit<Extract<AppAction, { kind: "device.operate" }>, "kind"> };
 type CaptureResult = Result & { base64?: string };
 type ConfirmedScreenshot = { conversationId: string; attachment: Attachment };
 type ScreenStatus = {
   connected: boolean;
   enabled: boolean;
+  approvalBubble?: boolean;
   allowlist: string[];
   limits: { app: string; until?: number }[];
 };
@@ -18,6 +19,7 @@ type ScreenStatus = {
 export const screenControl = registerPlugin<{
   status(): Promise<ScreenStatus>;
   openSettings(): Promise<Result>;
+  setApprovalBubble(options: { enabled: boolean }): Promise<Result>;
   setControl(config: { enabled?: boolean; allowlist?: string[]; assistantName?: string }): Promise<Result>;
   release(config: { app: string }): Promise<Result>;
   readPage(options?: { targetPackage: string }): Promise<PageResult>;

@@ -15,6 +15,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Supplier;
 
 @CapacitorPlugin(name = "YisleScreen")
 public class YisleScreenPlugin extends Plugin {
@@ -33,7 +34,20 @@ public class YisleScreenPlugin extends Plugin {
             }
         }
         call.resolve(new JSObject().put("connected", YisleScreenService.active != null)
-            .put("enabled", config.getBoolean("enabled", false)).put("allowlist", list).put("limits", limits));
+            .put("enabled", config.getBoolean("enabled", false))
+            .put("approvalBubble", config.getBoolean("approvalBubble", false)).put("allowlist", list).put("limits", limits));
+    }
+
+    @PluginMethod public void setApprovalBubble(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        YisleScreenService service = YisleScreenService.active;
+        if (enabled && service == null) {
+            call.resolve(YisleScreenService.result(false, "请先开启 Yisle 的安卓无障碍服务"));
+            return;
+        }
+        YisleScreenService.control(getContext()).edit().putBoolean("approvalBubble", enabled).apply();
+        if (service != null) service.onMain(service::applyBubbleSetting);
+        call.resolve(YisleScreenService.result(true, "已保存"));
     }
 
     @PluginMethod public void openSettings(PluginCall call) {
@@ -188,10 +202,22 @@ public class YisleScreenPlugin extends Plugin {
             call.resolve(YisleScreenService.result(false, "无效的操作请求"));
             return;
         }
+        boolean readPage = Boolean.TRUE.equals(call.getBoolean("readPage", false));
+        String targetPackage = call.getString("targetPackage", "");
+        JSObject operation = call.getObject("operation");
+        Supplier<JSObject> execute = null;
+        if (readPage) {
+            execute = () -> service.readPage(targetPackage);
+        } else if (operation != null) {
+            execute = () -> service.operate(
+                operation.getString("app", ""), operation.getString("operation", ""),
+                operation.getString("target", ""), operation.getString("text", "")
+            ).put("performed", true);
+        }
+        Supplier<JSObject> action = execute;
         service.onMain(() -> service.approveAction(id, title.substring(0, Math.min(title.length(), 240)),
-            details.substring(0, Math.min(details.length(), 20000)), Boolean.TRUE.equals(call.getBoolean("readPage", false)),
-            Boolean.TRUE.equals(call.getBoolean("allowRemember", false)),
-            call.getString("targetPackage", ""), call::resolve));
+            details.substring(0, Math.min(details.length(), 20000)), readPage,
+            Boolean.TRUE.equals(call.getBoolean("allowRemember", false)), action, call::resolve));
     }
 
     @PluginMethod public void cancelActionApproval(PluginCall call) {
