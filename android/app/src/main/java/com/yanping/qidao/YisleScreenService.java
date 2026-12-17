@@ -5,8 +5,12 @@ import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
+import android.graphics.Typeface;
 import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -15,6 +19,7 @@ import android.util.Base64;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.WindowManager;
+import android.view.View;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
@@ -266,65 +271,42 @@ public class YisleScreenService extends AccessibilityService {
             deliver.accept(result(false, "手机已锁屏"));
             return;
         }
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.VERTICAL);
-        bar.setBackgroundColor(0xfffaf7f2);
-        float density = getResources().getDisplayMetrics().density;
-        int width = Math.min((int) (320 * density), getResources().getDisplayMetrics().widthPixels - (int) (24 * density));
-
-        TextView message = new TextView(this);
-        message.setTextColor(0xff29241f);
-        message.setPadding((int) (12 * density), (int) (10 * density), (int) (12 * density), 0);
-        String description = "Yisle 请求：" + title;
-        if (readPage) description += "\n切到目标应用后点「读取此页」。";
-        message.setText(description);
-        bar.addView(message, new LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.WRAP_CONTENT));
-
+        LinearLayout bar = promptCard();
+        addPromptText(bar, title, true);
+        TextView instruction = null;
+        if (readPage) {
+            instruction = addPromptText(bar, "切到目标应用后点「读取此页」。", false);
+        }
         if (!details.isEmpty()) {
-            TextView detail = new TextView(this);
-            detail.setTextColor(0xff29241f);
-            detail.setPadding((int) (12 * density), (int) (4 * density), (int) (12 * density), 0);
-            detail.setText(details);
             ScrollView scroll = new ScrollView(this) {
                 @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                    super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec((int) (168 * density), MeasureSpec.AT_MOST));
+                    super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(dp(168), MeasureSpec.AT_MOST));
                 }
             };
+            TextView detail = promptText(details, false);
+            detail.setPadding(0, dp(6), 0, 0);
             scroll.addView(detail);
-            bar.addView(scroll, new LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.WRAP_CONTENT));
+            bar.addView(scroll);
         }
 
-        LinearLayout actions = new LinearLayout(this);
-        Button accept = new Button(this);
-        accept.setText(readPage ? "读取此页" : "允许一次");
-        accept.setOnClickListener(view -> finishApproval(requestId, readPage, false, message));
-        Button cancel = new Button(this);
-        cancel.setText("拒绝");
-        cancel.setOnClickListener(view -> {
-            if (requestId.equals(approvalId))
-                finishCapture(result(false, "你拒绝了这次请求").put("denied", true));
-        });
-        actions.addView(accept, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        actions.addView(cancel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        bar.addView(actions);
-
-        if (allowRemember) {
-            LinearLayout remember = new LinearLayout(this);
-            Button alwaysAllow = new Button(this);
-            alwaysAllow.setText("以后都允许");
-            alwaysAllow.setOnClickListener(view -> finishApproval(requestId, readPage, true, message));
-            Button alwaysDeny = new Button(this);
-            alwaysDeny.setText("以后都拒绝");
-            alwaysDeny.setOnClickListener(view -> {
+        TextView readInstruction = instruction;
+        addPromptActions(bar,
+            readPage ? "读取此页" : "允许一次",
+            view -> finishApproval(requestId, readPage, false, readInstruction),
+            "拒绝", view -> {
                 if (requestId.equals(approvalId))
-                    finishCapture(result(false, "你拒绝了这次请求").put("denied", true).put("remember", true));
-            });
-            remember.addView(alwaysAllow, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-            remember.addView(alwaysDeny, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-            bar.addView(remember);
+                    finishCapture(result(false, "你拒绝了这次请求").put("denied", true));
+            }, true);
+        if (allowRemember) {
+            addPromptActions(bar,
+                "以后都允许", view -> finishApproval(requestId, readPage, true, readInstruction),
+                "以后都拒绝", view -> {
+                    if (requestId.equals(approvalId))
+                        finishCapture(result(false, "你拒绝了这次请求").put("denied", true).put("remember", true));
+                }, false);
         }
 
-        JSObject started = showPrompt(bar, deliver, Gravity.BOTTOM | Gravity.END, 40_000);
+        JSObject started = showPrompt(bar, deliver, 40_000);
         if (started.optBoolean("ok")) approvalId = requestId;
         else deliver.accept(started.put("unavailable", true));
     }
@@ -357,48 +339,109 @@ public class YisleScreenService extends AccessibilityService {
     JSObject armCapture(boolean requestedByAi, Consumer<JSObject> deliver) {
         if (Build.VERSION.SDK_INT < 30) return result(false, "截图需要 Android 11 或更新版本");
         if (captureResult != null) return result(false, "已有一个截图请求在等待确认");
-        LinearLayout bar = new LinearLayout(this);
-        if (requestedByAi) {
-            bar.setOrientation(LinearLayout.VERTICAL);
-            bar.setBackgroundColor(0xfffaf7f2);
-            TextView title = new TextView(this);
-            title.setText("AI 请求截图");
-            title.setTextColor(0xff29241f);
-            title.setGravity(Gravity.CENTER);
-            bar.addView(title);
-        }
-        LinearLayout actions = new LinearLayout(this);
-        Button take = new Button(this);
-        take.setText("截图并发送");
-        take.setOnClickListener(view -> {
+        if (locked()) return result(false, "手机已锁屏");
+        LinearLayout bar = promptCard();
+        addPromptText(bar, requestedByAi ? "AI 请求截图" : "截取当前屏幕", true);
+        addPromptText(bar, "切到要截图的页面，截图会发到聊天里。", false);
+        addPromptActions(bar, "截图并发送", view -> {
+            if (captureResult != deliver || captureBar != bar) return;
             if (locked()) {
                 finishCapture(result(false, "手机已锁屏"));
                 return;
             }
             removeCaptureBar();
             main.postDelayed(() -> capture(deliver), 350);
-        });
-        Button cancel = new Button(this);
-        cancel.setText("取消");
-        cancel.setOnClickListener(view -> {
+        }, "取消", view -> {
             finishCapture(result(false, "截图已取消"));
             if (!requestedByAi) openYisle();
-        });
-        actions.addView(take);
-        actions.addView(cancel);
-        bar.addView(actions);
-        JSObject started = showPrompt(bar, deliver, Gravity.TOP | Gravity.END, 120_000);
+        }, true);
+        JSObject started = showPrompt(bar, deliver, 120_000);
         return started.optBoolean("ok") ? result(true, "截图请求已显示，等你确认") : started;
     }
 
-    private JSObject showPrompt(LinearLayout bar, Consumer<JSObject> deliver, int gravity, long timeout) {
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable promptBackground(int fill, int stroke, int radius) {
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(fill);
+        background.setCornerRadius(dp(radius));
+        background.setStroke(dp(1), stroke);
+        return background;
+    }
+
+    private LinearLayout promptCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.setBackground(promptBackground(0xfffbf8f3, 0xffe4dcd1, 22));
+        card.setElevation(dp(6));
+        TextView brand = promptText("Yisle", false);
+        brand.setTextSize(12);
+        brand.setPadding(0, 0, 0, dp(4));
+        card.addView(brand);
+        return card;
+    }
+
+    private TextView promptText(String text, boolean title) {
+        TextView label = new TextView(this);
+        label.setText(text);
+        label.setTextColor(title ? 0xff29241f : 0xff62594f);
+        label.setTextSize(title ? 16 : 13);
+        if (title) label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return label;
+    }
+
+    private TextView addPromptText(LinearLayout card, String text, boolean title) {
+        TextView label = promptText(text, title);
+        if (!title) label.setPadding(0, dp(4), 0, 0);
+        card.addView(label);
+        return label;
+    }
+
+    private Button promptButton(String text, View.OnClickListener action, boolean primary) {
+        Button button = new Button(this);
+        button.setText(text);
+        button.setTextColor(0xff29241f);
+        button.setTextSize(13);
+        button.setAllCaps(false);
+        button.setMinHeight(dp(44));
+        button.setMinimumHeight(dp(44));
+        button.setPadding(dp(6), dp(4), dp(6), dp(4));
+        button.setStateListAnimator(null);
+        button.setBackgroundTintList(null);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22453a2e),
+            promptBackground(primary ? 0xffeee2d3 : 0xfffaf6f0, 0xffe1d7ca, 22), null));
+        if (primary) button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        button.setOnClickListener(action);
+        return button;
+    }
+
+    private void addPromptActions(LinearLayout card, String primaryText, View.OnClickListener primaryAction,
+                                  String secondaryText, View.OnClickListener secondaryAction, boolean emphasize) {
+        LinearLayout row = new LinearLayout(this);
+        LinearLayout.LayoutParams rowLayout = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rowLayout.topMargin = dp(emphasize ? 12 : 6);
+        LinearLayout.LayoutParams first = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1);
+        first.setMarginEnd(dp(8));
+        row.addView(promptButton(primaryText, primaryAction, emphasize), first);
+        row.addView(promptButton(secondaryText, secondaryAction, false),
+            new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        card.addView(row, rowLayout);
+    }
+
+    private JSObject showPrompt(LinearLayout bar, Consumer<JSObject> deliver, long timeout) {
         if (captureResult != null) return result(false, "已有一个请求在等待确认");
+        int width = Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(32));
         WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            width, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
-        layout.gravity = gravity;
-        layout.y = (int) (64 * getResources().getDisplayMetrics().density);
+        layout.gravity = Gravity.BOTTOM | Gravity.END;
+        layout.x = dp(16);
+        layout.y = dp(64);
         try {
             getSystemService(WindowManager.class).addView(bar, layout);
             captureResult = deliver;
