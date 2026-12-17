@@ -1083,6 +1083,14 @@ export const ACTION_SCHEMA = [
   },
 
   {
+    kind: "device.requestScreenshot",
+    group: "动手",
+    title: "请求截图",
+    summary: "弹出待确认的截图请求。",
+    detail: "只有用户点「截图并发送」才会截图。图片会作为用户消息发回本对话。收到图片前，不要声称看到了屏幕，也不要重复发起。",
+    fields: [],
+  },
+  {
     kind: "device.readPage",
     group: "动手",
     title: "读取手机当前页面",

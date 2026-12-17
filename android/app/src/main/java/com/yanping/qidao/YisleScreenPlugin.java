@@ -137,6 +137,24 @@ public class YisleScreenPlugin extends Plugin {
     @PluginMethod public void armCapture(PluginCall call) {
         YisleScreenService service = YisleScreenService.active;
         if (service == null) call.resolve(YisleScreenService.result(false, "请开启安卓无障碍"));
-        else service.onMain(() -> service.armCapture(call));
+        else service.onMain(() -> {
+            JSObject started = service.armCapture(false, call::resolve);
+            if (!started.optBoolean("ok")) call.resolve(started);
+        });
+    }
+
+    @PluginMethod public void requestCapture(PluginCall call) {
+        YisleScreenService service = YisleScreenService.active;
+        if (service == null) {
+            call.resolve(YisleScreenService.result(false, "请开启安卓无障碍"));
+            return;
+        }
+        String requestId = call.getString("requestId", "");
+        if (!requestId.matches("[a-zA-Z0-9-]{1,64}")) {
+            call.resolve(YisleScreenService.result(false, "无效的截图请求"));
+            return;
+        }
+        service.onMain(() -> call.resolve(service.armCapture(true, reply ->
+            notifyListeners("captureFinished", reply.put("requestId", requestId)))));
     }
 }

@@ -56,7 +56,9 @@ export function ActionGate() {
       ? "allow"
       : current.permission === "app_control" && permissions.app_control !== "allow"
         ? "deny"
-        : (permissions[current.permission] ?? "ask");
+        : current.permission === "request_screenshot"
+          ? (permissions.request_screenshot === "deny" ? "deny" : "allow")
+          : (permissions[current.permission] ?? "ask");
 
   const go = (p: string) => void navigate({ to: p as unknown as "/" });
 

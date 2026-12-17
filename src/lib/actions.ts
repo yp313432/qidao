@@ -33,7 +33,8 @@ import { closeFact, planMemoryWrite, guessKind, isLive } from "@/lib/memory";
 import { cancelNative } from "@/lib/notify";
 import { appendVestigium } from "@/lib/garden-trace";
 import { runSenseAction } from "@/lib/sense";
-import { runScreenAction } from "@/lib/screen-control";
+import { requestScreenshotForChat, runScreenAction } from "@/lib/screen-control";
+import { pushToast } from "@/lib/toast";
 import {
   addCalendarEvent,
   clipboardRead,
@@ -1238,6 +1239,18 @@ const stamp = (t: number): string =>
       return await runSenseAction("sense.screen");
 
     /* ── 动手：零权限（全靠系统 Intent，见 lib/native-device.ts） ── */
+    case "device.requestScreenshot": {
+      const conversationId = ctx.origin?.conversationId;
+      if (!conversationId) return "未执行：需要在聊天里发起截图请求。";
+      const canSend = () => {
+        const state = useApp.getState();
+        return state.settings.permissions?.request_screenshot !== "deny"
+          && state.conversations.some((chat) => chat.id === conversationId);
+      };
+      if (!canSend()) return "未执行：截图请求未获授权或原对话已关闭。";
+      const result = await requestScreenshotForChat(conversationId, canSend, pushToast);
+      return result.ok ? result.message : `未执行：${result.message}`;
+    }
     case "device.readPage":
     case "device.operate":
     case "device.lockPhone":

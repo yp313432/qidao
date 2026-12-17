@@ -227,6 +227,7 @@ export const PERMISSIONS: PermissionDef[] = [
 
   // ---------------- 动手（零权限，交系统做） ----------------
   // 这一组全都靠系统 Intent 完成，不需要无障碍也不需要 Shizuku（见 lib/native-device.ts）。
+  { id: "request_screenshot", title: "请求截图", hint: "允许他弹出截图请求，你确认后才截图并发到该对话。", risk: "L0", status: "system", group: "device" },
   { id: "read_phone_page", title: "读取当前页面", hint: "读取当前应用的文字与控件，内容会交给聊天模型。", risk: "L2", status: "system", group: "device" },
   { id: "operate_phone", title: "代操作", hint: "允许点击、滚动和填写当前应用的控件。", risk: "L2", status: "system", group: "device" },
   { id: "lock_phone", title: "锁屏", hint: "", risk: "L2", status: "system", group: "device" },

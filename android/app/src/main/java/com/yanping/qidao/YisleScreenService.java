@@ -19,17 +19,18 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import com.getcapacitor.JSObject;
-import com.getcapacitor.PluginCall;
 import java.io.ByteArrayOutputStream;
 import java.util.Collections;
+import java.util.function.Consumer;
 
 public class YisleScreenService extends AccessibilityService {
     static volatile YisleScreenService active;
     private final Handler main = new Handler(Looper.getMainLooper());
     private LinearLayout captureBar;
-    private PluginCall captureCall;
+    private Consumer<JSObject> captureResult;
     private final Runnable expireCapture = () -> finishCapture(result(false, "截图已取消"));
     private boolean redirecting;
 
@@ -223,14 +224,20 @@ public class YisleScreenService extends AccessibilityService {
             ? result(true, "已锁屏") : result(false, "系统未执行锁屏");
     }
 
-    void armCapture(PluginCall call) {
-        if (Build.VERSION.SDK_INT < 30) {
-            call.resolve(result(false, "截图需要 Android 11 或更新版本"));
-            return;
-        }
-        finishCapture(result(false, "已被新的截图请求取代"));
-        captureCall = call;
+    JSObject armCapture(boolean requestedByAi, Consumer<JSObject> deliver) {
+        if (Build.VERSION.SDK_INT < 30) return result(false, "截图需要 Android 11 或更新版本");
+        if (captureResult != null) return result(false, "已有一个截图请求在等待确认");
         LinearLayout bar = new LinearLayout(this);
+        if (requestedByAi) {
+            bar.setOrientation(LinearLayout.VERTICAL);
+            bar.setBackgroundColor(0xfffaf7f2);
+            TextView title = new TextView(this);
+            title.setText("AI 请求截图");
+            title.setTextColor(0xff29241f);
+            title.setGravity(Gravity.CENTER);
+            bar.addView(title);
+        }
+        LinearLayout actions = new LinearLayout(this);
         Button take = new Button(this);
         take.setText("截图并发送");
         take.setOnClickListener(view -> {
@@ -239,16 +246,17 @@ public class YisleScreenService extends AccessibilityService {
                 return;
             }
             removeCaptureBar();
-            main.postDelayed(() -> capture(call), 350);
+            main.postDelayed(() -> capture(deliver), 350);
         });
         Button cancel = new Button(this);
         cancel.setText("取消");
         cancel.setOnClickListener(view -> {
             finishCapture(result(false, "截图已取消"));
-            openYisle();
+            if (!requestedByAi) openYisle();
         });
-        bar.addView(take);
-        bar.addView(cancel);
+        actions.addView(take);
+        actions.addView(cancel);
+        bar.addView(actions);
         WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -257,16 +265,18 @@ public class YisleScreenService extends AccessibilityService {
         layout.y = (int) (64 * getResources().getDisplayMetrics().density);
         try {
             getSystemService(WindowManager.class).addView(bar, layout);
+            captureResult = deliver;
             captureBar = bar;
             main.postDelayed(expireCapture, 120_000);
+            return result(true, "截图请求已显示，等你确认");
         } catch (RuntimeException e) {
-            finishCapture(result(false, "打不开截图浮窗"));
+            return result(false, "打不开截图浮窗");
         }
     }
 
     @android.annotation.TargetApi(30)
-    private void capture(PluginCall call) {
-        if (captureCall != call) return;
+    private void capture(Consumer<JSObject> deliver) {
+        if (captureResult != deliver) return;
         if (locked()) {
             finishCapture(result(false, "手机已锁屏"));
             return;
@@ -279,7 +289,7 @@ public class YisleScreenService extends AccessibilityService {
                     Bitmap scaled = null;
                     try (android.hardware.HardwareBuffer buffer = image.getHardwareBuffer();
                          ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
-                        if (captureCall != call) return;
+                        if (captureResult != deliver) return;
                         source = Bitmap.wrapHardwareBuffer(buffer, image.getColorSpace());
                         if (source != null) {
                             float ratio = Math.min(1f, 1800f / Math.max(source.getWidth(), source.getHeight()));
@@ -294,12 +304,12 @@ public class YisleScreenService extends AccessibilityService {
                         if (scaled != null && scaled != source) scaled.recycle();
                         if (source != null) source.recycle();
                     }
-                    if (captureCall != call) return;
+                    if (captureResult != deliver) return;
                     finishCapture(data == null ? result(false, "无法读取截图") : result(true, "已截图").put("base64", data));
                     openYisle();
                 }
                 @Override public void onFailure(int code) {
-                    if (captureCall != call) return;
+                    if (captureResult != deliver) return;
                     finishCapture(result(false, "当前页面无法截图"));
                     openYisle();
                 }
@@ -320,8 +330,8 @@ public class YisleScreenService extends AccessibilityService {
     private void finishCapture(JSObject reply) {
         main.removeCallbacks(expireCapture);
         removeCaptureBar();
-        PluginCall call = captureCall;
-        captureCall = null;
-        if (call != null) call.resolve(reply);
+        Consumer<JSObject> deliver = captureResult;
+        captureResult = null;
+        if (deliver != null) deliver.accept(reply);
     }
 }

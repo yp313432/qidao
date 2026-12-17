@@ -4,7 +4,7 @@ import { dailyCacheChain, dailyRolloverView } from "@/lib/chat-rollover";
 import type { OutgoingMessage } from "@/lib/manual-send-drafts";
 import { chatRequestUpstream, usesChatGptPlan } from "./chatgpt-plan.ts";
 import { chatError, formatChatError } from "@/lib/chat-errors";
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChatSendQueue, mergeUserMessages } from "@/lib/chat-send-queue";
 import { cleanAssistantMarkup, stickerAttachment } from "@/lib/assistant-cleanup";
 import { ACTION_SCHEMA, kindOfToolName } from "@/lib/action-schema";
@@ -44,6 +44,7 @@ import {
 } from "@/lib/prompt";
 import { useApp } from "@/lib/store";
 import { pushToast } from "@/lib/toast";
+import { onConfirmedScreenshots } from "@/lib/screen-control";
 import { maybeSummarize, prepareContinuation } from "@/lib/summarizer";
 import { runStoryTurn } from "@/lib/story-chat";
 import { inConversationScope } from "@/lib/story";
@@ -1412,12 +1413,12 @@ export function useChatStream(opts: UseChatOpts = {}) {
   );
 
   const enqueueOutgoing = useCallback(
-    (outgoing: readonly OutgoingMessage[], targetId?: string, batch = false) => {
+    (outgoing: readonly OutgoingMessage[], targetId?: string, batch = false, confirmedCapture = false) => {
       const messages = outgoing.filter(({ text, attachments }) => text.trim() || attachments?.length);
       if (!messages.length) return;
       const state = useApp.getState();
       if (targetId && !state.conversations.some((c) => c.id === targetId)) return;
-      if (sendQueue.getSnapshot().running && state.settings.replyWhileBusy === false) {
+      if (!confirmedCapture && sendQueue.getSnapshot().running && state.settings.replyWhileBusy === false) {
         pushToast("当前回复完成后再发，或在对话设置开启「回复时允许补充消息」。");
         return;
       }
@@ -1449,6 +1450,10 @@ export function useChatStream(opts: UseChatOpts = {}) {
     },
     [runStream],
   );
+
+  useEffect(() => onConfirmedScreenshots(({ conversationId, attachment }) => {
+    void enqueueOutgoing([{ text: "", attachments: [attachment] }], conversationId, false, true);
+  }), [enqueueOutgoing]);
 
   const send = useCallback(async (text: string, attachments?: Attachment[]) => {
     await enqueueOutgoing([{ text, attachments }]);

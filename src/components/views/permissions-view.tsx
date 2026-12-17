@@ -52,9 +52,9 @@ function statusTone(status: PermStatus): "warn" | undefined {
 function PermissionBlock({ p }: { p: PermissionDef }) {
   const permissions = useApp((s) => s.settings.permissions);
   const stored = permissions?.[p.id] ?? (p.risk === "L0" ? "allow" : "ask");
-  const activity = p.id === "read_trail";
-  const mode = activity && stored === "ask" ? "deny" : stored;
-  const modes = activity ? MODES.filter((option) => option.id !== "ask") : MODES;
+  const toggleOnly = p.id === "read_trail" || p.id === "request_screenshot";
+  const mode = toggleOnly && stored === "ask" ? (p.id === "request_screenshot" ? "allow" : "deny") : stored;
+  const modes = toggleOnly ? MODES.filter((option) => option.id !== "ask") : MODES;
 
   return (
     <div className="flex flex-col gap-2">
@@ -76,7 +76,7 @@ function PermissionBlock({ p }: { p: PermissionDef }) {
       {p.status === "forbidden" ? (
         <p className="k-hint">这类永远不交给模型，只能你自己在界面上操作。</p>
       ) : (
-        <KOpts cols={activity ? 2 : 3}>
+        <KOpts cols={toggleOnly ? 2 : 3}>
           {modes.map((m) => (
             <KOpt
               key={m.id}
@@ -179,7 +179,7 @@ export function PermissionsView() {
           const screenControlAvailable = hasScreenControl();
           const list = permissionsOf(g.id).filter((p) =>
             p.id !== "app_control" && (screenControlAvailable ||
-              !["read_phone_page", "operate_phone", "lock_phone"].includes(p.id)),
+              !["request_screenshot", "read_phone_page", "operate_phone", "lock_phone"].includes(p.id)),
           );
           if (list.length === 0) return null;
           return (
