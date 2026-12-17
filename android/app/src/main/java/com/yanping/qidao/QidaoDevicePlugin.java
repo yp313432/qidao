@@ -1,8 +1,11 @@
 package com.yanping.qidao;
 
 import android.app.Activity;
+import android.app.usage.StorageStats;
+import android.app.usage.StorageStatsManager;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.annotation.ActivityCallback;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import android.content.ClipData;
@@ -12,6 +15,9 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Process;
+import android.os.storage.StorageManager;
 import android.provider.CalendarContract;
 import android.util.Base64;
 
@@ -28,6 +34,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 /**
  * **零权限层**：不需要任何特殊权限就能做到的那些"动作"（2026-11，用户 m05769）。
@@ -50,6 +57,33 @@ import java.util.Locale;
  */
 @CapacitorPlugin(name = "QidaoDevice")
 public class QidaoDevicePlugin extends Plugin {
+
+  @PluginMethod
+  public void storageUsage(PluginCall call) {
+    Context context = getContext();
+    JSObject result = new JSObject().put("modelBytes", LocalEmbeddingPlugin.modelBytes(context));
+    // Capacitor invokes plugin methods on its worker thread.
+    if (Build.VERSION.SDK_INT >= 26) {
+      try {
+        StorageStatsManager manager = context.getSystemService(StorageStatsManager.class);
+        if (manager != null) {
+          UUID volume = context.getApplicationInfo().storageUuid;
+          StorageStats stats = manager.queryStatsForPackage(
+              volume == null ? StorageManager.UUID_DEFAULT : volume,
+              context.getPackageName(), Process.myUserHandle());
+          long data = stats.getDataBytes();
+          // Android's data counter already contains cache.
+          long cache = Math.min(stats.getCacheBytes(), data);
+          result.put("appBytes", stats.getAppBytes());
+          result.put("dataBytes", data - cache);
+          result.put("cacheBytes", cache);
+        }
+      } catch (IOException | PackageManager.NameNotFoundException | RuntimeException ignored) {
+        // The WebView can still report its own estimate and downloaded model files.
+      }
+    }
+    call.resolve(result);
+  }
 
   /** Blob anchor downloads are unreliable in Android WebView; use the system file picker. */
   @PluginMethod

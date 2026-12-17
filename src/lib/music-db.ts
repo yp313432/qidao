@@ -96,6 +96,26 @@ export async function listTracks(): Promise<MusicTrack[]> {
   }
 }
 
+/** Count only audio files that are persisted, without populating the player cache. */
+export async function storedMusicUsage(): Promise<{ bytes: number; tracks: number }> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(STORE, "readonly");
+    const request = transaction.objectStore(STORE).openCursor();
+    let bytes = 0;
+    let tracks = 0;
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      bytes += (cursor.value as MusicTrack).blob?.size ?? 0;
+      tracks += 1;
+      cursor.continue();
+    };
+    transaction.oncomplete = () => resolve({ bytes, tracks });
+    transaction.onabort = () => reject(transaction.error ?? new Error("无法读取本地音乐"));
+  });
+}
+
 export async function putTrack(track: MusicTrack): Promise<void> {
   memory.set(track.id, track);
   if (dbBroken) return;

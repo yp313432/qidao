@@ -1,4 +1,4 @@
-import { registerPlugin } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { IS_APP } from "@/lib/platform";
 
 /**
@@ -16,7 +16,15 @@ import { IS_APP } from "@/lib/platform";
  * 日历退成下载一个 `.ics`（双击就能进系统日历）。App 里这些全走原生。
  */
 
+export type AndroidStorageUsage = {
+  appBytes?: number;
+  dataBytes?: number;
+  cacheBytes?: number;
+  modelBytes: number;
+};
+
 type DeviceApi = {
+  storageUsage: () => Promise<AndroidStorageUsage>;
   saveFile: (o: { name: string; mime: string; base64: string }) => Promise<{ ok: boolean }>;
   saveTextFile: (o: { name: string; contents: string }) => Promise<{ ok: boolean }>;
   listApps: () => Promise<{ ok: boolean; apps?: { pkg: string; label: string }[]; total?: number }>;
@@ -53,6 +61,16 @@ function api(): DeviceApi | null {
   try {
     if (!cached) cached = registerPlugin<DeviceApi>("QidaoDevice");
     return cached;
+  } catch {
+    return null;
+  }
+}
+
+/** System storage numbers for this Android package only. */
+export async function androidStorageUsage(): Promise<AndroidStorageUsage | null> {
+  if (Capacitor.getPlatform() !== "android") return null;
+  try {
+    return await api()?.storageUsage() ?? null;
   } catch {
     return null;
   }

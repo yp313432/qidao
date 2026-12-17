@@ -10,6 +10,7 @@ import {
   type StorageMode,
 } from "@/lib/data/switch";
 import { cn } from "@/lib/utils";
+import { prettyBytes } from "@/lib/tokens";
 
 /**
  * **存储方式**（PH3，实验开关）—— 「我的 → 数据」里那张卡。
@@ -22,7 +23,13 @@ import { cn } from "@/lib/utils";
  *   ② 切之前**告诉你要搬多少**（先试算，不偷偷搬）
  *   ③ 随时**切回去**；**两边的东西都不删**（老档保留、新库保留）
  */
-export function StorageModeCard() {
+export function StorageModeCard({
+  webQuota,
+  webStorageLabel,
+}: {
+  webQuota: number | null;
+  webStorageLabel: string;
+}) {
   const [mode, setMode] = useState<StorageMode>("legacy");
   const [note, setNote] = useState<MigratedNote | null>(null);
   const [preview, setPreview] = useState<Record<string, number> | null>(null);
@@ -117,16 +124,16 @@ export function StorageModeCard() {
         <ul className="mt-2.5 space-y-1.5 text-[11px] leading-4 text-muted">
           {mode === "v2" ? (
             <>
-              <li>· 改一条消息**只写一条**（不再把整块几 MB 重写一遍）</li>
+              <li>· 改一条消息只写一条（不再把整块几 MB 重写一遍）</li>
               <li>· 图片/表情按字节存（不再是文本长串）</li>
               <li>· 设置单独一条 —— 不会再跟着对话一起没</li>
-              <li className="text-subtle">· 老档**原样保留**，切回去随时可以</li>
+              <li className="text-subtle">· 老档原样保留，切回去随时可以</li>
             </>
           ) : (
             <>
               <li>· 老存储就是现在这样：27 类数据挤在**一条记录**里</li>
-              <li>· 新存储要先把老档**照搬**过去（先试算、不偷偷搬、校验通过才切）</li>
-              <li className="text-subtle">· 两边都**不会删**：老档留着，新库也留着</li>
+              <li>· 新存储要先把老档搬过去（先试算、不偷偷搬、校验通过才切）</li>
+              <li className="text-subtle">· 老档和新库会同时保留</li>
             </>
           )}
         </ul>
@@ -178,7 +185,10 @@ export function StorageModeCard() {
           只能靠点一点试 —— 这张表让下一次一眼定位（也让我排障不用猜）。
         */}
         <details className="mt-3">
-          <summary className="cursor-pointer text-[12px] text-muted">存储自检（两份各有多少东西）</summary>
+          <summary className="cursor-pointer text-[12px] text-muted">存储自检</summary>
+          {webQuota !== null && (
+            <p className="mt-2 text-[11px] text-muted">{webStorageLabel}存储额度 {prettyBytes(webQuota)}</p>
+          )}
           {check ? (
             <ul className="mt-2 space-y-1 text-[11px] leading-4 text-muted">
               <li>
@@ -242,7 +252,7 @@ export function StorageModeCard() {
 
         {msg && <p className="mt-2.5 text-[11px] leading-4 text-muted">{msg}</p>}
         <p className="mt-2 text-[11px] leading-4 text-subtle">
-          切换会重载一次页面。搬完会**逐类校验**（条数 + 内容校验和），对不上就不切。
+          切换会重载一次页面。搬完会逐类校验（条数 + 内容校验和），对不上就不切。
         </p>
       </div>
     </section>

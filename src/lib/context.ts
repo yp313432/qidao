@@ -1,10 +1,10 @@
-import { listTracks } from "@/lib/data/media";
-import { kvGet } from "@/lib/data/local-kv";
+import { storedMusicUsage } from "@/lib/data/media";
 import { useApp } from "@/lib/store";
 import { historyForApi } from "@/lib/chat-client";
 import { modeHistoryOptions } from "@/lib/chat-mode-settings";
 import { DEFAULT_CHAT_BUDGET } from "./summary.ts";
 import { estimateTokens } from "@/lib/tokens";
+import { androidStorageUsage, type AndroidStorageUsage } from "@/lib/native-device";
 
 export { estimateTokens, shortHash, prettyBytes, thinkingToPrune } from "@/lib/tokens";
 
@@ -115,57 +115,28 @@ export function messageTokens(content: string, attachmentsText = ""): number {
 }
 
 export type StorageUsage = {
-  localBytes: number;
-  musicBytes: number;
-  musicTracks: number;
+  android: AndroidStorageUsage | null;
+  musicBytes: number | null;
+  musicTracks: number | null;
   quotaBytes: number | null;
   usedBytes: number | null;
-  breakdown: { key: string; bytes: number }[];
 };
 
-function bytesOfLocalStorage(): { total: number; breakdown: { key: string; bytes: number }[] } {
-  if (typeof localStorage === "undefined") return { total: 0, breakdown: [] };
-  let total = 0;
-  const breakdown: { key: string; bytes: number }[] = [];
-  for (let i = 0; i < localStorage.length; i += 1) {
-    const key = localStorage.key(i);
-    if (!key) continue;
-    const val = kvGet(key) ?? "";
-    // UTF-16，按 2 字节/字符 粗算
-    const bytes = (key.length + val.length) * 2;
-    total += bytes;
-    breakdown.push({ key, bytes });
-  }
-  breakdown.sort((a, b) => b.bytes - a.bytes);
-  return { total, breakdown };
-}
-
 export async function computeStorage(): Promise<StorageUsage> {
-  const { total, breakdown } = bytesOfLocalStorage();
-
-  let musicBytes = 0;
-  let musicTracks = 0;
-  try {
-    const tracks = await listTracks();
-    musicTracks = tracks.length;
-    for (const t of tracks) musicBytes += t.blob.size;
-  } catch {
-    /* IndexedDB 不可用就算了 */
-  }
-
-  let quotaBytes: number | null = null;
-  let usedBytes: number | null = null;
-  try {
-    if (typeof navigator !== "undefined" && navigator.storage?.estimate) {
-      const est = await navigator.storage.estimate();
-      quotaBytes = est.quota ?? null;
-      usedBytes = est.usage ?? null;
-    }
-  } catch {
-    /* 不支持就算了 */
-  }
-
-  return { localBytes: total, musicBytes, musicTracks, quotaBytes, usedBytes, breakdown };
+  const [android, music, web] = await Promise.all([
+    androidStorageUsage(),
+    storedMusicUsage().catch(() => null),
+    typeof navigator !== "undefined" && navigator.storage?.estimate
+      ? navigator.storage.estimate().catch(() => null)
+      : null,
+  ]);
+  return {
+    android,
+    musicBytes: music?.bytes ?? null,
+    musicTracks: music?.tracks ?? null,
+    quotaBytes: web?.quota ?? null,
+    usedBytes: web?.usage ?? null,
+  };
 }
 
 /** 思考档案会占多少地方（估算）。 */

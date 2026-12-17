@@ -16,6 +16,7 @@ export {
   /** 兼容旧名字：调用方（player.ts）原来直接引 `isPersistent` */
   isPersistent,
   listTracks,
+  storedMusicUsage,
   putTrack,
   deleteTrack,
   saveLyrics,

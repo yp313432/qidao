@@ -67,7 +67,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
   {
     title: "数据与维护",
     entries: [
-      { to: "/privacy", label: "隐私与数据", hint: "备份 · 存储方式 · 网页占用", icon: ShieldCheck },
+      { to: "/privacy", label: "隐私与数据", hint: "备份 · 存储方式 · 本机占用", icon: ShieldCheck },
       { to: "/env", label: "开发自检", hint: "环境自检", icon: Code2 },
     ],
   },

@@ -1,5 +1,6 @@
 package com.yanping.qidao;
 
+import android.content.Context;
 import com.getcapacitor.*;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.*;
@@ -17,7 +18,15 @@ public class LocalEmbeddingPlugin extends Plugin {
   private BgeEncoder encoder;
   private volatile boolean cancelled;
 
-  private File dir(){return new File(getContext().getFilesDir(),"bge-zh-v15-75c43b0");}
+  private static File modelDirectory(Context context) {
+    return new File(context.getFilesDir(), "bge-zh-v15-75c43b0");
+  }
+  static long modelBytes(Context context) {
+    File model = modelDirectory(context);
+    return new File(model, MODEL).length() + new File(model, "vocab.txt").length();
+  }
+
+  private File dir(){return modelDirectory(getContext());}
   private boolean ready(){
     return new File(dir(),MODEL).length()==24010842 && new File(dir(),"vocab.txt").length()==109540;
   }
