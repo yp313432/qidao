@@ -1,7 +1,7 @@
-import { hasScreenControl, screenControl } from "@/lib/screen-control";
+import { confirmPhoneAction, hasScreenControl, phonePageReceipt, screenControl } from "@/lib/screen-control";
 import { KButton } from "@/components/ui-kit";
 import { redactError } from "@/lib/chat-errors";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { permissionDef } from "@/lib/permissions";
@@ -60,6 +60,27 @@ export function ActionGate() {
           ? (permissions.request_screenshot === "deny" ? "deny" : "allow")
           : (permissions[current.permission] ?? "ask");
 
+  const checkPhoneService = Boolean(current && !critical && mode === "ask" && def?.group === "device" && hasScreenControl());
+  const [phoneService, setPhoneService] = useState<{ id: string; connected: boolean }>();
+  const checkId = checkPhoneService ? current?.id : undefined;
+  useEffect(() => {
+    if (!checkId) return;
+    let live = true;
+    void screenControl.status().then(
+      ({ connected }) => { if (live) setPhoneService({ id: checkId, connected }); },
+      () => { if (live) setPhoneService({ id: checkId, connected: false }); },
+    );
+    return () => { live = false; };
+  }, [checkId]);
+  const checkingPhoneService = Boolean(checkId && phoneService?.id !== checkId);
+  const phonePrompt = Boolean(checkId && phoneService?.id === checkId && phoneService.connected);
+  const phoneRequestId = hasScreenControl() && def?.group === "device" ? current?.id : undefined;
+
+  useEffect(() => {
+    if (!phoneRequestId) return;
+    return () => { void screenControl.cancelPhoneApproval({ requestId: phoneRequestId }).catch(() => {}); };
+  }, [phoneRequestId, mode]);
+
   const go = (p: string) => void navigate({ to: p as unknown as "/" });
 
   /**
@@ -69,13 +90,32 @@ export function ActionGate() {
    * 用户真机原话："明明我已经允许的权限他也卡住了，发出去的动作全挂着。"
    */
   useEffect(() => {
-    if (!current || critical || mode === "ask") return;
+    if (!current || critical || (mode === "ask" && !phonePrompt)) return;
     const action = current.action;
     const id = current.id;
     const permission = current.permission;
+    if (phonePrompt) {
+      let live = true;
+      void (async () => {
+        const readPage = action.kind === "device.readPage";
+        const reply = await confirmPhoneAction(id, current.title, readPage);
+        if (!live || !useApp.getState().pendingActions.some((item) => item.id === id)) return;
+        if (reply.denied) {
+          useApp.getState().resolveAction(id, false, false, reply.message);
+          return;
+        }
+        if (!reply.ok || readPage) {
+          useApp.getState().resolveAction(id, true, false, phonePageReceipt(reply));
+          return;
+        }
+        const r = await runGuarded(() => runAction(action, { navigate: go, origin: current.origin }));
+        if (live) useApp.getState().resolveAction(id, true, false, r.message);
+      })();
+      return () => { live = false; };
+    }
     if (mode === "allow") {
       void (async () => {
-        const r = await runGuarded(() => runAction(action, { navigate: go, origin: current.origin }));
+        const r = await runGuarded(() => runAction(action, { navigate: go, origin: current.origin, phoneRequestId }));
         /** 失败/超时那两句自己就是完整的人话，**不加**"按你的授权直接执行"这个前缀（会自相矛盾） */
         const msg = r.ok
           ? permission
@@ -88,7 +128,7 @@ export function ActionGate() {
       useApp.getState().resolveAction(id, false, false, "你之前把这项设为「拒绝」");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, critical, mode]);
+  }, [current, critical, mode, phonePrompt, phoneRequestId]);
 
   /* 提前返回前读取当前弹层材质。 */
   const liquid = useApp((s) => materialOf(s.settings) === "liquid");
@@ -97,14 +137,14 @@ export function ActionGate() {
     安卓返回键：确认卡开着时先收这张卡，**等于「拒绝」**——
     跟点空白处同一个安全默认（不会误批，也不会把动作挂死）。
   */
-  const cardOpen = Boolean(current) && (critical || mode === "ask");
+  const cardOpen = Boolean(current) && !checkingPhoneService && !phonePrompt && (critical || mode === "ask");
   useDismissable(cardOpen, () => {
     if (current) useApp.getState().resolveAction(current.id, false, false, "你拒绝了这次请求");
   });
 
   if (!current) return null;
   // 所有工具的执行进度都归消息的思考链；这里仅负责权限确认。
-  if (!critical && mode !== "ask") return null;
+  if (checkingPhoneService || phonePrompt || (!critical && mode !== "ask")) return null;
 
   async function approve(remember: boolean) {
     if (!current) return;

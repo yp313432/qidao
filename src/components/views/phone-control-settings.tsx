@@ -64,7 +64,7 @@ export function PhoneControlSettings() {
   return (
     <div className="flex flex-col gap-3">
       <div className="k-hstack flex-wrap justify-between">
-        <p className="k-hint">{status?.connected ? "安卓无障碍已开启" : "读屏、代操作、截图和锁屏需要安卓无障碍。"}</p>
+        <p className="k-hint">{status?.connected ? "安卓无障碍已开启，手机操作可在其他应用上确认。" : "读屏、跨应用确认、代操作、截图和锁屏需要安卓无障碍。"}</p>
         <KButton onClick={async () => {
           try {
             const reply = await screenControl.openSettings();

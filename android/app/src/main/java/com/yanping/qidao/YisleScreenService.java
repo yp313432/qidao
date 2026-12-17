@@ -17,6 +17,7 @@ import android.view.Gravity;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -31,7 +32,9 @@ public class YisleScreenService extends AccessibilityService {
     private final Handler main = new Handler(Looper.getMainLooper());
     private LinearLayout captureBar;
     private Consumer<JSObject> captureResult;
-    private final Runnable expireCapture = () -> finishCapture(result(false, "截图已取消"));
+    private String approvalId;
+    private final Runnable expireCapture = () -> finishCapture(result(false,
+        approvalId == null ? "截图已取消" : "手机操作请求已过期"));
     private boolean redirecting;
 
     static SharedPreferences control(Context context) {
@@ -57,7 +60,7 @@ public class YisleScreenService extends AccessibilityService {
     }
 
     @Override public void onInterrupt() {
-        finishCapture(result(false, "截图已取消"));
+        finishCapture(result(false, approvalId == null ? "截图已取消" : "手机操作请求已取消"));
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
@@ -161,13 +164,25 @@ public class YisleScreenService extends AccessibilityService {
             collect(node.getChild(i), out, depth + 1, visited);
     }
 
+    // A tap on our overlay can briefly make that overlay the active accessibility
+    // window. The focused application window remains the user's chosen target.
+    private AccessibilityNodeInfo focusedAppRoot() {
+        for (AccessibilityWindowInfo window : getWindows()) {
+            if (window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION && window.isFocused()) {
+                AccessibilityNodeInfo root = window.getRoot();
+                if (root != null) return root;
+            }
+        }
+        return getRootInActiveWindow();
+    }
+
     JSObject readPage() {
         if (locked()) return result(false, "手机已锁屏");
-        AccessibilityNodeInfo root = getRootInActiveWindow();
+        AccessibilityNodeInfo root = focusedAppRoot();
         if (root == null || root.getPackageName() == null) return result(false, "当前页不可读取");
         String pkg = root.getPackageName().toString();
         if (systemPackage(pkg))
-            return result(false, "请先切到要读取的应用");
+            return result(false, "请先切到要读取的应用").put("needsTarget", true);
         StringBuilder out = new StringBuilder();
         collect(root, out, 0, new int[]{0});
         if (out.length() == 0) return result(false, "当前页没有可读取的文字或控件");
@@ -195,7 +210,7 @@ public class YisleScreenService extends AccessibilityService {
 
     JSObject operate(String pkg, String operation, String target, String text) {
         if (locked()) return result(false, "手机已锁屏");
-        AccessibilityNodeInfo root = getRootInActiveWindow();
+        AccessibilityNodeInfo root = focusedAppRoot();
         if (root == null || root.getPackageName() == null || !pkg.contentEquals(root.getPackageName())
                 || systemPackage(pkg)) return result(false, "当前应用已变化或不支持代操作");
         int action;
@@ -222,6 +237,54 @@ public class YisleScreenService extends AccessibilityService {
         if (locked()) return result(true, "手机已经锁屏");
         return Build.VERSION.SDK_INT >= 28 && performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
             ? result(true, "已锁屏") : result(false, "系统未执行锁屏");
+    }
+
+    void approvePhoneAction(String requestId, String title, boolean readPage, Consumer<JSObject> deliver) {
+        if (locked()) {
+            deliver.accept(result(false, "手机已锁屏"));
+            return;
+        }
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setBackgroundColor(0xfffaf7f2);
+
+        TextView message = new TextView(this);
+        message.setTextColor(0xff29241f);
+        message.setMaxWidth((int) (280 * getResources().getDisplayMetrics().density));
+        message.setPadding(16, 12, 16, 0);
+        message.setText(readPage ? "Yisle 请求读屏。切到目标应用后点「读取此页」。" : "Yisle 请求：" + title);
+        bar.addView(message);
+
+        LinearLayout actions = new LinearLayout(this);
+        Button accept = new Button(this);
+        accept.setText(readPage ? "读取此页" : "允许这次");
+        accept.setOnClickListener(view -> {
+            if (!requestId.equals(approvalId) || captureResult == null) return;
+            if (locked()) {
+                finishCapture(result(false, "手机已锁屏"));
+                return;
+            }
+            JSObject reply = readPage ? readPage() : result(true, "已允许");
+            if (reply.optBoolean("needsTarget")) {
+                message.setText("请先切到目标应用，再点「读取此页」。");
+                return;
+            }
+            finishCapture(reply);
+        });
+        Button cancel = new Button(this);
+        cancel.setText("拒绝");
+        cancel.setOnClickListener(view -> finishCapture(result(false, "你拒绝了这次请求").put("denied", true)));
+        actions.addView(accept);
+        actions.addView(cancel);
+        bar.addView(actions);
+
+        JSObject started = showPrompt(bar, deliver, Gravity.BOTTOM | Gravity.END, 40_000);
+        if (started.optBoolean("ok")) approvalId = requestId;
+        else deliver.accept(started);
+    }
+
+    void cancelPhoneApproval(String requestId) {
+        if (requestId.equals(approvalId)) finishCapture(result(false, "请求已取消"));
     }
 
     JSObject armCapture(boolean requestedByAi, Consumer<JSObject> deliver) {
@@ -257,18 +320,24 @@ public class YisleScreenService extends AccessibilityService {
         actions.addView(take);
         actions.addView(cancel);
         bar.addView(actions);
+        JSObject started = showPrompt(bar, deliver, Gravity.TOP | Gravity.END, 120_000);
+        return started.optBoolean("ok") ? result(true, "截图请求已显示，等你确认") : started;
+    }
+
+    private JSObject showPrompt(LinearLayout bar, Consumer<JSObject> deliver, int gravity, long timeout) {
+        if (captureResult != null) return result(false, "已有一个请求在等待确认");
         WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
-        layout.gravity = Gravity.TOP | Gravity.END;
+        layout.gravity = gravity;
         layout.y = (int) (64 * getResources().getDisplayMetrics().density);
         try {
             getSystemService(WindowManager.class).addView(bar, layout);
             captureResult = deliver;
             captureBar = bar;
-            main.postDelayed(expireCapture, 120_000);
-            return result(true, "截图请求已显示，等你确认");
+            main.postDelayed(expireCapture, timeout);
+            return result(true, "请求已显示，等你确认");
         } catch (RuntimeException e) {
             return result(false, "打不开截图浮窗");
         }
@@ -332,6 +401,7 @@ public class YisleScreenService extends AccessibilityService {
         removeCaptureBar();
         Consumer<JSObject> deliver = captureResult;
         captureResult = null;
+        approvalId = null;
         if (deliver != null) deliver.accept(reply);
     }
 }

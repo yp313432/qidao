@@ -1,3 +1,4 @@
+import { permissionDef } from "./permissions.ts";
 import { takeScreenResult } from "./screen-result.ts";
 import { RETIRED_CHAT_TOOLS } from "./tool-directory.ts";
 import type { ActionOrigin } from "./types.ts";
@@ -309,7 +310,8 @@ export type ActionQueue = {
      * 闸门在后台跑"），验收脚本的假闸门可以不给 —— 不给时按"在等你点确认"处理。
      * 加它们的原因见 `runOneAction` 末尾那段注释（用户被那句错话带沟里了）。
      */
-    pendingActions?: { action: AppAction }[];
+    pendingActions?: { id?: string; action: AppAction }[];
+    resolveAction?: (id: string, allow: boolean, remember: boolean, message: string) => void;
     settings?: { permissions?: Record<string, string> };
   };
 };
@@ -455,6 +457,17 @@ async function gateAction(
      */
     const st = app.getState();
     const permId = ACTION_PERMISSION[kind as AppAction["kind"]];
+    const phoneRequest = permId && permissionDef(permId)?.group === "device"
+      && kind !== "device.requestScreenshot";
+    const requestId = phoneRequest ? st.pendingActions?.find((item) => item.action === action)?.id : undefined;
+    if (requestId && st.resolveAction) {
+      st.resolveAction(requestId, false, false, "这轮手机操作已结束");
+      return {
+        ok: false, category: "skipped", title: actionTitle(action),
+        notice: `⌛ ${kind} · 手机操作请求已结束`,
+        result: "这轮手机操作已结束，未取得结果。需要时请重新发起。",
+      };
+    }
     const mode = permId ? (st.settings?.permissions?.[permId] ?? "ask") : "allow";
     if (mode !== "ask") {
       return {

@@ -134,6 +134,28 @@ public class YisleScreenPlugin extends Plugin {
         else service.onMain(() -> call.resolve(service.lockPhone()));
     }
 
+    @PluginMethod public void confirmPhoneAction(PluginCall call) {
+        YisleScreenService service = YisleScreenService.active;
+        if (service == null) {
+            call.resolve(YisleScreenService.result(false, "请开启安卓无障碍"));
+            return;
+        }
+        String id = call.getString("requestId", "");
+        String title = call.getString("title", "手机操作");
+        if (!id.matches("[a-zA-Z0-9_-]{1,96}")) {
+            call.resolve(YisleScreenService.result(false, "无效的手机操作请求"));
+            return;
+        }
+        service.onMain(() -> service.approvePhoneAction(id, title.substring(0, Math.min(title.length(), 140)),
+            Boolean.TRUE.equals(call.getBoolean("readPage", false)), call::resolve));
+    }
+
+    @PluginMethod public void cancelPhoneApproval(PluginCall call) {
+        YisleScreenService service = YisleScreenService.active;
+        if (service != null) service.onMain(() -> service.cancelPhoneApproval(call.getString("requestId", "")));
+        call.resolve();
+    }
+
     @PluginMethod public void armCapture(PluginCall call) {
         YisleScreenService service = YisleScreenService.active;
         if (service == null) call.resolve(YisleScreenService.result(false, "请开启安卓无障碍"));
