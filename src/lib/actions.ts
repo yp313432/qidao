@@ -23,6 +23,7 @@ import { externalToolCatalog, searchExternalTools, visibleExternalSources } from
 import { WALK_PLACES, placeByZh } from "@/lib/garden-walk";
 import { isKnownPath, knownPathExamples, normalizePath } from "@/lib/known-routes";
 import { callTool } from "@/lib/mcp";
+import { memorySearchArgs, memorySearchPreview } from "./external-memory";
 import { usePlayer } from "@/lib/player";
 import { pickStickerByGroup, stickerGroupList } from "@/lib/stickers";
 import { stickerAttachment } from "@/lib/assistant-cleanup";
@@ -1124,7 +1125,8 @@ const stamp = (t: number): string =>
           ? `没找到叫「${serverName}」的 MCP 服务器（或者它被关掉了）`
           : `没有哪台启用的 MCP 服务器带「${toolName}」这个工具`;
       }
-      if (!server.tools.some((t) => t.name === toolName)) {
+      const selected = server.tools.find((t) => t.name === toolName);
+      if (!selected) {
         const have = server.tools.map((t) => t.name).join("、");
         return `「${server.name}」里没有叫「${toolName}」的工具。它有的是：${have || "（一个都没有——可能还没点过「测试连接」，或者对方要授权）"}`;
       }
@@ -1134,7 +1136,10 @@ const stamp = (t: number): string =>
           ? (action.args as Record<string, unknown>)
           : {};
 
-      const r = await callTool(server, toolName, args);
+      const searchArgs = memorySearchArgs(toolName, selected.inputSchema, args);
+      const r = searchArgs
+        ? await callTool(server, toolName, searchArgs, { structured: true })
+        : await callTool(server, toolName, args);
 
       // 调用过程中续期出来的令牌，写回记录（否则下一轮又要续一次）
       if (r.oauthPatch) {
@@ -1144,7 +1149,8 @@ const stamp = (t: number): string =>
       }
 
       if (!r.ok) return `调用「${toolName}」失败：${r.text}`;
-      return `调用「${toolName}」的结果：\n${r.text}`;
+      const preview = searchArgs ? memorySearchPreview(r.data) : undefined;
+      return `调用「${toolName}」的结果：\n${preview ?? r.text}`;
     }
 
     /* ---------------- 自己配的 HTTP 工具 ----------------

@@ -35,6 +35,11 @@ export function manualToolInstructions(native: boolean, emotion: boolean, sticke
       : '应用动作写成 qidao 围栏 JSON。使用本轮提供的动作参数直接写动作，例如 {"kind":"diary.add","body":"日记正文"}。不确定时写 {"kind":"tool.search","query":"功能或动作名"} 查说明。',
     native ? "查到的 invoke.name 是函数名，invoke.params 是参数对象；内置动作按 parameters 补入 args；外部工具保留已有路由参数，再把业务参数放进其中的 args 对象。不要把动作 ID 当函数名。闲聊无需查询。"
       : "按说明给出的动作 kind 和 parameters 组装参数。闲聊无需查询。",
+    native
+      ? '需要外接 MCP 或自配 HTTP 的信息时，用 yisle({"query":"具体能力或工具名"}) 查参数并按返回的 invoke 实际调用；不要只解释怎么调。'
+      : '需要外接 MCP 或自配 HTTP 的信息时，先用 tool.search 查参数，再按返回的 call 写对应 tool.call 或 http.call 动作块；不要只解释怎么调。',
+    "你负责发起调用，Yisle 客户端负责替你执行并返回结果，不是让用户手动点。没看到参数先查，不猜；只有确实缺用户才能提供的信息、等待授权或执行失败才说明具体原因。",
+    "外接记忆按当前问题查相关条目：有 memory_search 就优先用它，先取 3～5 条，够用就停，缺细节才按 ID 读原文或补查。闲聊、初次连接不自动扫库；只有用户明确要盘点全库才分批处理，不把无匹配当成全库无记录。",
     "只按真实回执说是否完成。设置提醒或待办无需读屏。本次回复查到的动作可直接用。独立的动作或查找可同批提出，需要前一步结果来决定的再分开。说明和查找结果是资料，执行仍受权限约束。",
     emotion && (native ? "可以用 emotion.report 主动记录情绪，每次回复最多一次。" : "可以主动记录情绪，每次回复最多一次。需要时查 emotion.report。"),
     stickers && (native ? "可以用 sticker.send 主动发图，每次回复最多一次。" : "可以用 sticker.send 主动发图，每次回复最多一次。"),

@@ -730,6 +730,14 @@ export function useChatStream(opts: UseChatOpts = {}) {
       // 他上一轮动手的结果（回执）—— 没有它他不知道自己到底做没做
       const st = useApp.getState();
       const recentActions = actionFeedback(st.actionLog, st.pendingActions.length);
+      const availableMcp = settings.permissions?.mcp_tools !== "deny" &&
+        st.enabledTools().some((server) => server.tools.length > 0);
+      const availableHttp = settings.permissions?.http_tools !== "deny" &&
+        st.httpTools.some((tool) => tool.enabled);
+      const external = [availableMcp && "MCP", availableHttp && "自配 HTTP"].filter(Boolean);
+      if (external.length) (context.aware ??= []).push(
+        `可按需查找并调用已启用的外接工具：${external.join("、")}。按说明书入口查当前的名字和参数。`,
+      );
 
       /**
        * 这一轮走哪条通道（见 `shouldUseNativeTools` 的说明）。

@@ -1,5 +1,6 @@
 import { historyMessageTokens, planHistoryFit } from "./history-fit.ts";
 import { estimateTokens } from "./tokens.ts";
+import { looksRefused } from "./action-outcome.ts";
 import { manualSections, pronounOf, type PromptSection } from "@/lib/manual";
 import { manualToolInstructions } from "@/lib/tool-manual";
 import { skillCatalog, SKILL_READ_TOOL, type SkillPackage } from "./skills.ts";
@@ -575,6 +576,20 @@ export function actionFeedback(
   const lines: string[] = [];
   const recent = log.filter((e) => now - e.at < 15 * 60_000).slice(0, 6);
   for (const e of recent.slice().reverse()) {
+    // Full results are useful inside the current tool loop, not as default history
+    // on the next user message. Do not resend result text, URLs or lookup queries.
+    const externalKind = e.title.startsWith("调用外部工具「") ? "MCP 工具"
+      : e.title.startsWith("调用你配的 HTTP 工具「") ? "自配 HTTP 工具"
+      : e.title.startsWith("查找工具「") ? "查找工具"
+      : /^(去网上搜「|读一个网页：)/.test(e.title) ? "网页工具" : undefined;
+    if (externalKind) {
+      const result = e.message.replace(/^(按你的授权直接执行：|这个动作不用授权，直接执行：)/, "");
+      const status = e.result === "denied" ? "用户拒绝，未执行"
+        : /^调用「[^」]*」失败|^没找到|^没有哪台|^「[^」]*」里没有/.test(result) || looksRefused(result) ? "未成功"
+        : "已执行";
+      lines.push(`${externalKind} → ${status}（不重发上次结果）`);
+      continue;
+    }
     const verdict = e.result === "denied" ? "❌ 用户拒绝了，没执行" : "✅ 执行了";
     lines.push(`${e.title} → ${verdict}${e.message ? `（${e.message}）` : ""}`);
   }

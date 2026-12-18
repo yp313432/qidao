@@ -38,3 +38,47 @@ test("unrelated schema changes and clock updates preserve the fixed system prefi
   const denied = systemPrompt({ ...req, permissions: { mcp_tools: "deny" } });
   assert.doesNotMatch(denied, /GitHub|Skills：写信/);
 });
+
+const { actionFeedback } = await import("../src/lib/prompt.ts");
+const { manualCatalog, readHandbook, resolveManualCall } = await import("../src/lib/tool-manual.ts");
+test("everyday guidance finds and invokes MCP and HTTP via the real yisle facade", () => {
+  const tools = [
+    { kind: "mcp", name: "外接记忆", tools: [{ name: "memory_search", description: "搜索旧记忆", inputSchema: { type: "object", properties: { query: { type: "string" } } } }] },
+    { kind: "http", name: "weather_lookup", description: "查天气", params: ["city"] },
+  ];
+  for (const nativeTools of [true, false]) {
+    const prompt = systemPrompt({ ...req, discoverExternal: false, unifiedManual: true, nativeTools });
+    assert.match(prompt, /客户端负责替你执行/);
+    assert.match(prompt, /外接 MCP 或自配 HTTP/);
+    assert.match(prompt, nativeTools ? /yisle\(\{"query"/ : /tool\.search/);
+    assert.match(prompt, /初次连接不自动扫库/);
+  }
+  const catalog = manualCatalog({}, tools, []);
+  for (const [tool, route, arg] of [
+    ["memory_search", "tool_call", { query: "之前的计划" }],
+    ["weather_lookup", "http_call", { city: "北京" }],
+  ]) {
+    const hit = JSON.parse(readHandbook(catalog, { query: tool })).tools.find((entry) => entry.name === tool);
+    assert.ok(hit);
+    const params = hit.invoke.params;
+    const call = resolveManualCall({ id: "sample", name: hit.invoke.name,
+      args: JSON.stringify({ ...params, args: { ...params.args, args: arg } }) });
+    assert.equal(call.name, route);
+    assert.deepEqual(JSON.parse(call.args).args, arg);
+  }
+});
+
+test("next user turn retains external action status without the old payload", () => {
+  const now = Date.now();
+  const receipts = actionFeedback([
+    { title: "调用外部工具「memory_search」", result: "allowed", message: "调用「memory_search」的结果：旧记忆正文", at: now },
+    { title: "调用你配的 HTTP 工具「weather」", result: "allowed", message: "调用「weather」失败（HTTP 503）" + "不回放原文".repeat(50), at: now },
+    { title: "读一个网页：https://example.com/", result: "denied", message: "未授权正文", at: now },
+    { title: "设提醒", result: "allowed", message: "明天下午提醒", at: now },
+  ], 0, now).join("\n");
+  assert.match(receipts, /MCP 工具 → 已执行/);
+  assert.match(receipts, /自配 HTTP 工具 → 未成功/);
+  assert.match(receipts, /网页工具 → 用户拒绝/);
+  assert.match(receipts, /明天下午提醒/);
+  assert.doesNotMatch(receipts, /旧记忆正文|不回放原文|未授权正文|example\.com/);
+});
