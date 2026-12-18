@@ -228,9 +228,17 @@ jobs:
           verifier=$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -1)
           expected=753a8e7b04dc774a8db125f5ec94aa4db701166bf30a2d2e90e95779b29d8175
           verify_apk() {
-            local info
-            info=$("$verifier" verify --print-certs "$1") || return 1
-            grep -Fxq "Signer #1 certificate SHA-256 digest: $expected" <<< "$info"
+            local info digests
+            if ! info=$("$verifier" verify --print-certs "$1"); then
+              echo "::error::APK signature verification failed: $(basename "$1")"
+              return 1
+            fi
+            # Android Build Tools 37 labels certificates by signing scheme (e.g. "V2 Signer:").
+            digests=$(sed -nE 's/^(Signer #[0-9]+|V[0-9]+(\.[0-9]+)? Signer( #[0-9]+)?):? certificate SHA-256 digest: ([[:xdigit:]]{64})$/\4/p' <<< "$info" | tr '[:upper:]' '[:lower:]' | sort -u)
+            if [[ "$digests" != "$expected" ]]; then
+              echo "::error::APK certificate does not match the installed release: $(basename "$1")"
+              return 1
+            fi
           }
           verify_apk "out/$YISLE_APK_NAME"
           if [[ "$PREVIOUS_COMMIT" == 9d0dc7aaefd2a4ef7263e8454db9794141408a39 ]]; then
