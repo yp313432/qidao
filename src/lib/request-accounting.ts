@@ -143,12 +143,14 @@ export function normalizeUsage(raw: unknown, openAiBase?: string): ReportedUsage
     try { aihubmix = ["aihubmix.com", "www.aihubmix.com"].includes(new URL(openAiBase).hostname); }
     catch { /* leave generic accounting unchanged */ }
   }
-  // AIHubMix's documented Claude compatibility response reports only uncached
-  // input in prompt_tokens and logs the read/write amounts in its own object.
-  const includesSeparatedClaudeCache = aihubmix && count(usage.prompt_tokens) !== undefined
-    && (relayRead !== undefined || relayWritten !== undefined);
-  if (includesSeparatedClaudeCache) prompt = prompt! + (relayRead ?? 0) + (relayWritten ?? 0);
-  const total = (includesSeparatedClaudeCache ? undefined : count(usage.total_tokens))
+  // OpenAI-compatible prompt_tokens normally includes reads/writes. AIHubMix
+  // also documents a split variant. Use that variant only when the cache
+  // breakdown cannot fit inside prompt_tokens; field presence alone proves nothing.
+  const relayCacheTotal = (relayRead ?? 0) + (relayWritten ?? 0);
+  const hasSplitClaudeCache = aihubmix && prompt !== undefined
+    && count(usage.prompt_tokens) !== undefined && relayCacheTotal > prompt;
+  if (hasSplitClaudeCache) prompt = prompt! + relayCacheTotal;
+  const total = (hasSplitClaudeCache ? undefined : count(usage.total_tokens))
     ?? (prompt !== undefined && completion !== undefined ? prompt + completion : undefined);
   return prompt !== undefined || completion !== undefined || cached !== undefined || cacheWritten !== undefined || total !== undefined
     ? { prompt, completion, cached, total, ...(cacheWritten !== undefined && { cacheWritten }) } : undefined;

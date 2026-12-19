@@ -37,3 +37,21 @@ test("AIHubMix OpenAI Claude cache write and read are not lost or divided by unc
   assert.equal(normalizeUsage({prompt_tokens:6866, prompt_tokens_details:{cached_tokens:6266}},base)?.prompt,6866);
   assert.equal(normalizeUsage({prompt_tokens:6866, claude_cache_tokens_details:{cache_read_input_tokens:6266}},"https://other.example")?.prompt,6866);
 });
+
+test("AIHubMix already-inclusive Claude usage matches the dashboard instead of doubling input", () => {
+  const usage = normalizeUsage({
+    prompt_tokens: 35979, completion_tokens: 75, total_tokens: 36054,
+    prompt_tokens_details: { cached_tokens: 34121 },
+    claude_cache_tokens_details: { cache_read_input_tokens: 34121, cache_creation_input_tokens: 172 },
+  }, "https://aihubmix.com/v1")!;
+  assert.deepEqual(usage, {prompt:35979, completion:75, total:36054, cached:34121, cacheWritten:172});
+  assert.equal(cacheHitRate(usage)!.toFixed(1), "94.8");
+});
+
+test("AIHubMix already-inclusive first writes are not added again", () => {
+  const usage = normalizeUsage({
+    prompt_tokens: 35539, completion_tokens: 138,
+    claude_cache_tokens_details: { cache_read_input_tokens: 0, cache_creation_input_tokens: 33690 },
+  }, "https://aihubmix.com/v1")!;
+  assert.deepEqual(usage, {prompt:35539, completion:138, total:35677, cached:0, cacheWritten:33690});
+});
