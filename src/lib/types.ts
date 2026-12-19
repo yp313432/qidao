@@ -122,6 +122,7 @@ export type MusicEmbed = {
 
 /** 一次请求的用量与提示词指纹。 */
 export type RequestLogEntry = {
+  cacheTrace?: import("./prompt-cache.ts").ClaudeCacheTrace;
   at: number;
   promptHash: string;
   systemTokens: number;

@@ -1,6 +1,6 @@
 import type { ApiMessage, ChatDelta } from "./chat-client.ts";
 import { normalizeUsage } from "./request-accounting.ts";
-import { claudeCachePoints, type PromptCacheHint } from "./prompt-cache.ts";
+import { claudeCachePoints, describeClaudeCache, type ClaudeCacheTrace, type PromptCacheHint } from "./prompt-cache.ts";
 
 export type UpstreamProtocol = "openai" | "anthropic";
 type Block = Record<string, unknown>;
@@ -37,7 +37,7 @@ function blocks(content: ApiMessage["content"]): Block[] {
 
 export function anthropicPayload(
   model: string, maxTokens: number, messages: readonly ApiMessage[], tools: readonly Tool[] | undefined,
-  cache?: PromptCacheHint, stream = true,
+  cache?: PromptCacheHint, stream = true, observe?: (trace: ClaudeCacheTrace) => void,
 ) {
   const system: Block[] = [];
   const dialogue: { role: "user" | "assistant"; content: Block[] }[] = [];
@@ -48,6 +48,7 @@ export function anthropicPayload(
       : [];
   });
   const points = claudeCachePoints(messages, nativeTools, model, cache);
+  if (cache) observe?.(describeClaudeCache(points, messages, cache));
   for (const [index, message] of messages.entries()) {
     const content = blocks(message.content);
     if (message.role === "system") {

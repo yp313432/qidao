@@ -1,4 +1,4 @@
-import { isHistoryVolatile, markHistoryVolatile } from "./prompt-cache.ts";
+import { historyVolatility, markHistoryVolatile } from "./prompt-cache.ts";
 /** Serial queue for already-confirmed sends; there is no timed hold. */
 type JobOptions = { cancel?: () => void; previewReply?: boolean };
 type Job = JobOptions & { key: string; count: number; run: () => Promise<void>; done: (() => void)[]; replyId?: string };
@@ -73,8 +73,12 @@ export function mergeUserMessages(messages: ApiMessage[]): ApiMessage[] {
     if (last?.role === "user" && message.role === "user") {
       last.content = typeof last.content === "string" && typeof message.content === "string"
         ? `${last.content}\n\n${message.content}` : [...parts(last.content), { type: "text", text: "\n\n" }, ...parts(message.content)];
-      if (isHistoryVolatile(message)) markHistoryVolatile(last);
-    } else out.push(isHistoryVolatile(message) ? markHistoryVolatile({ ...message }) : { ...message });
+      const reason = historyVolatility(message);
+      if (reason) markHistoryVolatile(last, reason);
+    } else {
+      const reason = historyVolatility(message);
+      out.push(reason ? markHistoryVolatile({ ...message }, reason) : { ...message });
+    }
   }
   return out;
 }

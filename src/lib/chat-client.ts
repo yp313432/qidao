@@ -1,5 +1,5 @@
 import { anthropicEndpoint, anthropicHeaders, anthropicPayload, consumeAnthropicSse, consumeAnthropicWhole, type UpstreamProtocol } from "./anthropic-messages.ts";
-import { markHistoryVolatile, wirePromptCache, type PromptCacheHint } from "./prompt-cache.ts";
+import { markHistoryVolatile, wirePromptCache, type ClaudeCacheTrace, type PromptCacheHint } from "./prompt-cache.ts";
 import { withModelIdleTimeout, readModelChunk, ModelIdleTimeoutError } from "./generation-policy.ts";
 import { StreamTextAccumulator } from "./reply-text.ts";
 import { normalizeUsage, mergeReportedUsage, usageOptionsUnsupported } from "./request-accounting";
@@ -33,7 +33,7 @@ export type ChatDelta = {
   /** 上游返回的用量（有的实现只在最后一帧给） */
   usage?: { prompt?: number; completion?: number; cached?: number; cacheWritten?: number; total?: number };
   /** 服务端第一帧报回来的提示词指纹（用于判断前缀有没有变） */
-  meta?: { promptHash?: string; systemTokens?: number; model?: string };
+  meta?: { promptHash?: string; systemTokens?: number; model?: string; cacheTrace?: ClaudeCacheTrace };
   /**
    * 上游给的结束原因（`stop` / `length` / `tool_calls` / `content_filter` …）。
    * `length` 表示**被 max_tokens 砍断** —— 抗截断（增量续写）靠它判断，
@@ -302,7 +302,8 @@ async function streamDirect(
   }
   const payload = {
     model,
-    ...wirePromptCache(messages, req.actionTools, base, model, req.promptCache, req.upstreamClaudeCache),
+    ...wirePromptCache(messages, req.actionTools, base, model, req.promptCache, req.upstreamClaudeCache,
+      (cacheTrace) => onDelta({ meta: { cacheTrace } })),
     stream: true,
     stream_options: { include_usage: true },
     ...completionTokenLimit(base, maxTokens),
@@ -428,7 +429,8 @@ async function streamAnthropic(
   try { url = anthropicEndpoint(base, "messages"); }
   catch { onDelta({ error: "Anthropic 上游地址格式无效", done: true }); return ok; }
   const headers = anthropicHeaders(key);
-  const payload = anthropicPayload(model, maxTokens, messages, req.actionTools, req.upstreamClaudeCache === false ? undefined : req.promptCache);
+  const payload = anthropicPayload(model, maxTokens, messages, req.actionTools, req.upstreamClaudeCache === false ? undefined : req.promptCache, true,
+    (cacheTrace) => onDelta({ meta: { cacheTrace } }));
   let status: number;
   let raw: string;
   let res: Response | undefined;
@@ -896,12 +898,13 @@ export function historyForApi(messages: ChatMessage[], opts: HistoryOpts = {}): 
       // 没有图片就走纯文本（兼容所有上游）；
       // 有图片就发 content parts，模型支持视觉时自然就看得见。
       const reasoning = m.reasoningContent ?? m.thinking;
+      const unstable = m.cacheIncomplete || m.requestError ? "unfinished"
+        : m.attachments?.some((a) => a.kind === "file" || (a.kind === "image" && !a.dataUrl)) ? "attachment" : undefined;
       if (images.length === 0) {
         const item: ApiMessage = { role: m.role, content: text, ...(m.role === "assistant" && reasoning ? { reasoning_content: reasoning } : {}) };
-        return m.cacheIncomplete || m.requestError || m.attachments?.some((a) => a.kind === "file" || a.kind === "image")
-          ? markHistoryVolatile(item) : item;
+        return unstable ? markHistoryVolatile(item, unstable) : item;
       }
-      return {
+      const item: ApiMessage = {
         role: m.role,
         content: [
           { type: "text" as const, text },
@@ -911,6 +914,7 @@ export function historyForApi(messages: ChatMessage[], opts: HistoryOpts = {}): 
           })),
         ],
       };
+      return unstable ? markHistoryVolatile(item, unstable) : item;
     });
 
   return opts.deferFit ? built : fitApiHistory(built, opts);

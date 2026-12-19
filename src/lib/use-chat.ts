@@ -1,5 +1,5 @@
 import { DAILY_TOOL_CLASSES } from "@/lib/tool-directory";
-import { planPromptCache, wantsClaudeCache } from "@/lib/prompt-cache";
+import { planPromptCache, wantsClaudeCache, type ClaudeCacheTrace } from "@/lib/prompt-cache";
 import { dailyCacheChain, dailyRolloverView } from "@/lib/chat-rollover";
 import type { OutgoingMessage } from "@/lib/manual-send-drafts";
 import { chatRequestUpstream, usesChatGptPlan } from "./chatgpt-plan.ts";
@@ -880,10 +880,12 @@ export function useChatStream(opts: UseChatOpts = {}) {
         useApp.getState().logRequest(entry);
         crumb("chat", `请求 ${id} · 本地输入估算 ${inputEstimate.total} · 系统 ${inputEstimate.system} · 工具 ${inputEstimate.tools} · 动态 ${inputEstimate.dynamic}`);
         let latestReported: ChatMessage["usage"];
-        return (reported?: ChatMessage["usage"]) => {
+        let cacheTrace: ClaudeCacheTrace | undefined;
+        return (reported?: ChatMessage["usage"], trace?: ClaudeCacheTrace) => {
+          if (trace) cacheTrace = trace;
           latestReported = mergeReportedUsage(latestReported, reported);
           requestUsage.set(id, latestReported);
-          useApp.getState().logRequest({ ...entry, prompt: latestReported?.prompt, completion: latestReported?.completion, cached: latestReported?.cached, cacheWritten: latestReported?.cacheWritten });
+          useApp.getState().logRequest({ ...entry, prompt: latestReported?.prompt, completion: latestReported?.completion, cached: latestReported?.cached, cacheWritten: latestReported?.cacheWritten, cacheTrace });
           crumb("chat", `请求 ${id} · 上游输入 ${reported?.prompt ?? "未返回"} · 缓存命中 ${reported?.cached ?? "未返回"}`);
         };
       };
@@ -901,7 +903,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
           return async (args) => {
             const report = recordInput(reqActive, args.messages, args.tools, requestNumber ? "tool" : "chat");
             const r = await inner({ ...args, onDelta: (delta) => {
-              if (delta.usage) report(delta.usage);
+              if (delta.usage || delta.meta?.cacheTrace) report(delta.usage, delta.meta?.cacheTrace);
               args.onDelta(delta);
             } });
             report(r.usage);
@@ -1041,7 +1043,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
               const report = recordInput(req, assembleMessages(req, history) as ApiMessage[], null);
               let reported: ChatMessage["usage"];
               await streamChat(req, (delta) => {
-                if (delta.usage) { reported = mergeReportedUsage(reported, delta.usage); report(reported); }
+                if (delta.usage || delta.meta?.cacheTrace) { reported = mergeReportedUsage(reported, delta.usage); report(reported, delta.meta?.cacheTrace); }
                 onDelta(delta);
               }, ac.signal);
               report(reported);
@@ -1102,7 +1104,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
           const report = recordInput(req, assembleMessages(req, continuationHistory) as ApiMessage[], null, "continuation");
           let extra = "";
           await streamChat(req, (delta) => {
-            if (delta.usage) report(delta.usage);
+            if (delta.usage || delta.meta?.cacheTrace) report(delta.usage, delta.meta?.cacheTrace);
             if (delta.content) { extra += delta.content; onDelta({ content: mergeReplyText(previous, extra) }, true); }
             else if (delta.finishReason) finishReason = delta.finishReason;
           }, ac.signal);
@@ -1227,7 +1229,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
           const report = recordInput(req, assembleMessages(req, continuationHistory) as ApiMessage[], null, "continuation");
           let reported: ChatMessage["usage"];
           await streamChat(req, (delta) => {
-            if (delta.usage) { reported = mergeReportedUsage(reported, delta.usage); report(reported); }
+            if (delta.usage || delta.meta?.cacheTrace) { reported = mergeReportedUsage(reported, delta.usage); report(reported, delta.meta?.cacheTrace); }
             if (delta.content) {
               continuationText += delta.content;
               onDelta({ ...delta, content: mergeReplyText(previous, continuationText) }, true);
@@ -1292,7 +1294,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         setPhase("正在补上回答");
         try {
           const result = await send({ messages: recoveryMessages, tools: null, signal: ac.signal, onDelta: (delta) => {
-            if (delta.usage) report(delta.usage);
+            if (delta.usage || delta.meta?.cacheTrace) report(delta.usage, delta.meta?.cacheTrace);
             if (!delta.error) onDelta(delta);
           } });
           report(result.usage);

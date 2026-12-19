@@ -1,10 +1,39 @@
 import { estimateTokens, shortHash } from "./tokens.ts";
 
 type CacheMessage = { role: string; content: unknown; tool_calls?: unknown; tool_call_id?: string };
-export type PromptCacheHint = { fixed: string; sessionId: string; rolling?: { index: number; hash: string } };
-const volatile = new WeakSet<object>();
-export const markHistoryVolatile = <T extends object>(message: T) => { volatile.add(message); return message; };
+type CacheStop = "attachment" | "unfinished" | "unstable-content";
+type CacheBarrier = { historyMessage: number; reason: CacheStop };
+export type ClaudeCacheTrace = { fixed: boolean; historyThrough?: number; stoppedAt?: CacheBarrier };
+export type PromptCacheHint = { fixed: string; sessionId: string; rolling?: { index: number; hash: string }; stoppedAt?: CacheBarrier };
+const volatile = new WeakMap<object, CacheStop>();
+export const markHistoryVolatile = <T extends object>(message: T, reason: CacheStop = "unstable-content") => {
+  volatile.set(message, reason); return message;
+};
+export const historyVolatility = (message: object) => volatile.get(message);
 export const isHistoryVolatile = (message: object) => volatile.has(message);
+
+/** Only immutable image bytes in stored messages. URLs can point to changing images. */
+function stableHistoryContent(message: CacheMessage): boolean {
+  if (typeof message.content === "string") return true;
+  return message.role === "user" && Array.isArray(message.content) && message.content.length > 0
+    && message.content.every((part) => part?.type === "text" && typeof part.text === "string"
+      || part?.type === "image_url" && typeof part.image_url?.url === "string"
+        && /^data:image\/(?:jpeg|png|gif|webp);base64,[A-Za-z0-9+/]/i.test(part.image_url.url));
+}
+
+function cacheTextTokens(content: unknown): number {
+  if (typeof content === "string") return estimateTokens(content);
+  return Array.isArray(content) ? content.reduce((tokens, part) =>
+    tokens + (part?.type === "text" && typeof part.text === "string" ? estimateTokens(part.text) : 0), 0) : 0;
+}
+
+export function describeClaudeCache(points: ReadonlySet<number>, messages: readonly CacheMessage[], hint: PromptCacheHint): ClaudeCacheTrace {
+  const first = messages.findIndex((m) => m.role !== "system");
+  const last = [...points].find((i) => i > 0);
+  return { fixed: points.has(0),
+    ...(last !== undefined && first >= 0 && { historyThrough: last - first + 1 }),
+    ...(hint.stoppedAt && { stoppedAt: hint.stoppedAt }) };
+}
 const hash = (messages: readonly CacheMessage[], end: number) => shortHash(JSON.stringify(messages.slice(0, end + 1)));
 
 export function usesExplicitClaudeCache(base?: string, model?: string): boolean {
@@ -31,9 +60,13 @@ export function planPromptCache(messages: readonly CacheMessage[], history: read
   let rolling = -1;
   for (let i = first; i < newestUser; i++) {
     const m = messages[i]!, raw = history[omitted + i - first];
-    if (!raw || isHistoryVolatile(raw) || typeof m.content !== "string" ||
-      (m.role !== "user" && m.role !== "assistant") || m.tool_calls || m.tool_call_id) break;
-    if (m.role === "assistant" && m.content.trim()) rolling = i;
+    const reason = raw && volatile.get(raw);
+    if (!raw || reason || !stableHistoryContent(m) ||
+      (m.role !== "user" && m.role !== "assistant") || m.tool_calls || m.tool_call_id) {
+      hint.stoppedAt = { historyMessage: i - first + 1, reason: reason ?? "unstable-content" };
+      break;
+    }
+    if (m.role === "assistant" && typeof m.content === "string" && m.content.trim()) rolling = i;
   }
   if (rolling > 0) hint.rolling = { index: rolling, hash: hash(messages, rolling) };
   return hint;
@@ -62,15 +95,16 @@ export function claudeCachePoints(messages: readonly CacheMessage[], tools: unkn
   const r = hint.rolling;
   if (r && Number.isInteger(r.index) && r.index > 0 && r.index < messages.length - 1 &&
     messages[r.index]?.role === "assistant" && typeof messages[r.index]?.content === "string" && hash(messages, r.index) === r.hash) {
-    for (const m of messages.slice(1, r.index + 1)) tokens += estimateTokens(typeof m.content === "string" ? m.content : "");
+    for (const m of messages.slice(1, r.index + 1)) tokens += cacheTextTokens(m.content);
     if (tokens >= min) points.add(r.index);
   }
   return points;
 }
 
-export function wirePromptCache<T extends CacheMessage>(messages: readonly T[], tools: unknown, base: string, model: string, hint?: PromptCacheHint, preference?: boolean) {
+export function wirePromptCache<T extends CacheMessage>(messages: readonly T[], tools: unknown, base: string, model: string, hint?: PromptCacheHint, preference?: boolean, observe?: (trace: ClaudeCacheTrace) => void) {
   if (!hint || !wantsClaudeCache(base, model, "openai", preference)) return { messages };
   const points = claudeCachePoints(messages, tools, model, hint);
+  observe?.(describeClaudeCache(points, messages, hint));
   return {
     messages: points.size ? messages.map((m, i) => points.has(i)
       ? { ...m, content: [{ type: "text", text: String(m.content), cache_control: { type: "ephemeral" } }] }

@@ -116,6 +116,7 @@ export async function runStoryTurn(input: {
   try { if (request.customBaseUrl) upstream = new URL(request.customBaseUrl).host; } catch { upstream = "自定义上游"; }
   for (let round = 0; round < 3 && !input.signal.aborted; round++) {
     let reported: ChatDelta["usage"];
+    let cacheTrace: NonNullable<ChatDelta["meta"]>["cacheTrace"];
     const entry = {
       at: Date.now(), requestId: uid("request"), replyId, conversationId: input.conversationId,
       requestIndex: round + 1, purpose: round ? "tool" as const : "chat" as const,
@@ -130,6 +131,7 @@ export async function runStoryTurn(input: {
       if (delta.thinking) thinking += delta.thinking;
       if (delta.content) raw += delta.content;
       if (delta.usage) reported = mergeReportedUsage(reported, delta.usage);
+      if (delta.meta?.cacheTrace) cacheTrace = delta.meta.cacheTrace;
       if (!delta.content && !delta.thinking || Date.now() - lastFlush < 100) return;
       lastFlush = Date.now();
       useApp.getState().patchMessage(input.conversationId, input.messageId, {
@@ -138,8 +140,8 @@ export async function runStoryTurn(input: {
     }, input.signal).catch((failure: unknown) => {
       if (!input.signal.aborted) error = failure instanceof Error ? failure.message : "请求失败";
     });
+    if (reported || cacheTrace) state.logRequest({ ...entry, ...reported, cacheTrace });
     if (reported) {
-      state.logRequest({ ...entry, ...reported });
       const add = (a?: number, b?: number) => a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
       usage = { prompt: add(usage?.prompt, reported.prompt), completion: add(usage?.completion, reported.completion),
         cached: add(usage?.cached, reported.cached), total: add(usage?.total, reported.total) };

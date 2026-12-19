@@ -22,9 +22,18 @@ const labels: { key: keyof InputEstimate; label: string }[] = [
 
 function Breakdown({ entry }: { entry: RequestLogEntry }) {
   const input = entry.inputEstimate;
+  const trace = entry.cacheTrace;
   if (!input) return <p className="k-hint mt-2">旧记录没有发送内容的分项估算，新请求会自动记录。</p>;
   const difference = entry.prompt === undefined ? undefined : entry.prompt - input.total;
   return <>
+    {trace && <div className="mt-2 text-[12px] leading-5 text-muted">
+      <p>本地缓存标记：固定段{trace.fixed ? "已标记" : "未标记"} · {trace.historyThrough === undefined ? "历史段未标记" : `历史标到本次第 ${trace.historyThrough} 条对话`}</p>
+      {trace.stoppedAt && <p>第 {trace.stoppedAt.historyMessage} 条{{
+        attachment: "含尚不能确认稳定的附件",
+        unfinished: "是未完成或失败的消息",
+        "unstable-content": "包含暂未判定为稳定的内容",
+      }[trace.stoppedAt.reason]}，历史断点不越过它。</p>}
+    </div>}
     <p className="mt-3 text-[13px] font-medium">本地发送 · 约 {input.total.toLocaleString()} tokens</p>
     <dl className="mt-2 space-y-1.5 text-[11px] leading-4 text-muted">
       {labels.map(({ key, label }) => <div key={key} className="flex justify-between gap-3">
