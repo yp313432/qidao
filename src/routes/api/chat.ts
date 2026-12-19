@@ -1,6 +1,6 @@
 import { wirePromptCache, type PromptCacheHint } from "@/lib/prompt-cache";
 import { StreamTextAccumulator } from "@/lib/reply-text";
-import { normalizeUsage, usageOptionsUnsupported } from "@/lib/request-accounting";
+import { normalizeUsage, usageOptionsUnsupported, type ReportedUsage } from "@/lib/request-accounting";
 import { upstreamError } from "@/lib/chat-errors";
 import { completionTokenLimit } from "@/lib/upstream-compat";
 import { createFileRoute } from "@tanstack/react-router";
@@ -56,6 +56,7 @@ type Body = {
    * 看起来像密钥不对，其实是名字不对。
    */
   upstreamModel?: string;
+  upstreamClaudeCache?: boolean;
   name: string;
   aiName?: string;
   /** 他的人设/自述 */
@@ -86,14 +87,14 @@ type Body = {
   };
 };
 
-function extractDelta(chunk: unknown): {
+function extractDelta(chunk: unknown, base: string): {
   thinking?: string;
   content?: string;
   finishReason?: string;
   snapshot?: boolean;
   /** 原生 tools：**原样透传**分片，拼装交给客户端（一处实现见 lib/tool-calls） */
   toolCalls?: unknown[];
-  usage?: { prompt?: number; completion?: number; cached?: number; total?: number };
+  usage?: ReportedUsage;
 } {
   const c = chunk as {
     choices?: {
@@ -123,13 +124,13 @@ function extractDelta(chunk: unknown): {
     finishReason?: string;
     snapshot?: boolean;
     toolCalls?: unknown[];
-    usage?: { prompt?: number; completion?: number; cached?: number; total?: number };
+    usage?: ReportedUsage;
   } = {};
 
   // 用量可能单独一帧发过来（此时没有 choices）
   const u = c.usage;
   if (u) {
-    out.usage = normalizeUsage(u);
+    out.usage = normalizeUsage(u, base);
   }
 
   const choice = c.choices?.[0];
@@ -211,7 +212,7 @@ export const Route = createFileRoute("/api/chat")({
             ? body.assembledMessages
             : assembleMessages(body, body.messages);
 
-        const meta = {
+        const meta: NonNullable<import("@/lib/chat-client").ChatDelta["meta"]> = {
           promptHash: shortHash(staticPrompt),
           systemTokens: estimateTokens(staticPrompt),
           model: body.model,
@@ -220,7 +221,7 @@ export const Route = createFileRoute("/api/chat")({
         // 自定义上游：模型名听对方的；没填就用服务端配的那个
         const payload: Record<string, unknown> = {
           model: upstreamModel,
-          ...wirePromptCache(messages, body.actionTools, base, upstreamModel, body.promptCache),
+          ...wirePromptCache(messages, body.actionTools, base, upstreamModel, body.promptCache, body.upstreamClaudeCache, (trace) => { meta.cacheTrace = trace; }),
           stream: true,
           stream_options: { include_usage: true },
           ...completionTokenLimit(base, body.maxTokens && body.maxTokens > 0 ? body.maxTokens : DEFAULT_CHAT_OUTPUT_TOKENS),
@@ -294,7 +295,7 @@ export const Route = createFileRoute("/api/chat")({
                       send({ error: upstreamError(undefined, raw), done: true });
                       continue;
                     }
-                    const delta = extractDelta(parsed);
+                    const delta = extractDelta(parsed, base);
                     if (delta.content) delta.content = content.append(delta.content, delta.snapshot) || undefined;
                     if (delta.thinking) delta.thinking = thinking.append(delta.thinking, delta.snapshot) || undefined;
                     if (delta.thinking || delta.content || delta.usage || delta.toolCalls || delta.finishReason) send(delta);

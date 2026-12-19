@@ -34,6 +34,13 @@ function Breakdown({ entry }: { entry: RequestLogEntry }) {
         "unstable-content": "包含暂未判定为稳定的内容",
       }[trace.stoppedAt.reason]}，历史断点不越过它。</p>}
     </div>}
+    {trace?.requestedTtl && <p className="mt-1 text-[12px] leading-5 text-muted">
+      已请求 {trace.requestedTtl === "1h" ? "1 小时" : "5 分钟"}缓存
+      {trace.requestedTtl === "1h" && !(entry.cacheWritten1h && entry.cacheWritten1h > 0) && " · 未确认本次新写入 1 小时缓存"}
+    </p>}
+    {(entry.cacheWritten5m !== undefined || entry.cacheWritten1h !== undefined) && <p className="mt-1 text-[12px] leading-5 text-muted">
+      上游写入明细：5 分钟 {number(entry.cacheWritten5m)} · 1 小时 {number(entry.cacheWritten1h)} tokens
+    </p>}
     <p className="mt-3 text-[13px] font-medium">本地发送 · 约 {input.total.toLocaleString()} tokens</p>
     <dl className="mt-2 space-y-1.5 text-[11px] leading-4 text-muted">
       {labels.map(({ key, label }) => <div key={key} className="flex justify-between gap-3">

@@ -31,7 +31,7 @@ export type ChatDelta = {
   error?: string;
   done?: boolean;
   /** 上游返回的用量（有的实现只在最后一帧给） */
-  usage?: { prompt?: number; completion?: number; cached?: number; cacheWritten?: number; total?: number };
+  usage?: import("./request-accounting.ts").ReportedUsage;
   /** 服务端第一帧报回来的提示词指纹（用于判断前缀有没有变） */
   meta?: { promptHash?: string; systemTokens?: number; model?: string; cacheTrace?: ClaudeCacheTrace };
   /**
@@ -430,7 +430,7 @@ async function streamAnthropic(
   catch { onDelta({ error: "Anthropic 上游地址格式无效", done: true }); return ok; }
   const headers = anthropicHeaders(key);
   const payload = anthropicPayload(model, maxTokens, messages, req.actionTools, req.upstreamClaudeCache === false ? undefined : req.promptCache, true,
-    (cacheTrace) => onDelta({ meta: { cacheTrace } }));
+    (cacheTrace) => onDelta({ meta: { cacheTrace } }), base);
   let status: number;
   let raw: string;
   let res: Response | undefined;

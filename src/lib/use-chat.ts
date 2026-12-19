@@ -1,5 +1,5 @@
 import { DAILY_TOOL_CLASSES } from "@/lib/tool-directory";
-import { planPromptCache, wantsClaudeCache, type ClaudeCacheTrace } from "@/lib/prompt-cache";
+import { planPromptCache, selectedClaudeCacheTtl, wantsClaudeCache, type ClaudeCacheTrace } from "@/lib/prompt-cache";
 import { dailyCacheChain, dailyRolloverView } from "@/lib/chat-rollover";
 import type { OutgoingMessage } from "@/lib/manual-send-drafts";
 import { chatRequestUpstream, usesChatGptPlan } from "./chatgpt-plan.ts";
@@ -787,7 +787,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         const tools = nativeTools ? [MANUAL_TOOL, ...turnTools] : null;
         return { ...req, promptCache: planPromptCache(assembleMessages({
           ...req, historyToolTokens: tools ? estimateTokens(JSON.stringify(tools)) : undefined,
-        }, history), history, `yisle-${dailyCacheChain(source)}`) };
+        }, history), history, `yisle-${dailyCacheChain(source)}`, selectedClaudeCacheTtl(upstream, settings.claudeCacheTtlByRoute)) };
       };
 
       const onDelta = (d: ChatDelta, replaceContent = false) => {
@@ -879,13 +879,13 @@ export function useChatStream(opts: UseChatOpts = {}) {
         // 发出时记一次，完成时原位补 usage；失败和中断也保留本地输入记录。
         useApp.getState().logRequest(entry);
         crumb("chat", `请求 ${id} · 本地输入估算 ${inputEstimate.total} · 系统 ${inputEstimate.system} · 工具 ${inputEstimate.tools} · 动态 ${inputEstimate.dynamic}`);
-        let latestReported: ChatMessage["usage"];
+        let latestReported: ChatDelta["usage"];
         let cacheTrace: ClaudeCacheTrace | undefined;
-        return (reported?: ChatMessage["usage"], trace?: ClaudeCacheTrace) => {
+        return (reported?: ChatDelta["usage"], trace?: ClaudeCacheTrace) => {
           if (trace) cacheTrace = trace;
           latestReported = mergeReportedUsage(latestReported, reported);
           requestUsage.set(id, latestReported);
-          useApp.getState().logRequest({ ...entry, prompt: latestReported?.prompt, completion: latestReported?.completion, cached: latestReported?.cached, cacheWritten: latestReported?.cacheWritten, cacheTrace });
+          useApp.getState().logRequest({ ...entry, prompt: latestReported?.prompt, completion: latestReported?.completion, cached: latestReported?.cached, cacheWritten: latestReported?.cacheWritten, cacheWritten5m: latestReported?.cacheWritten5m, cacheWritten1h: latestReported?.cacheWritten1h, cacheTrace });
           crumb("chat", `请求 ${id} · 上游输入 ${reported?.prompt ?? "未返回"} · 缓存命中 ${reported?.cached ?? "未返回"}`);
         };
       };

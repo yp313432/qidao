@@ -1,6 +1,6 @@
 import { estimateTokens, shortHash } from "./tokens.ts";
 
-export type ReportedUsage = { prompt?: number; completion?: number; cached?: number; cacheWritten?: number; total?: number };
+export type ReportedUsage = { prompt?: number; completion?: number; cached?: number; cacheWritten?: number; cacheWritten5m?: number; cacheWritten1h?: number; total?: number };
 type Message = {
   role: string;
   content: unknown;
@@ -125,6 +125,9 @@ export function normalizeUsage(raw: unknown, openAiBase?: string): ReportedUsage
   const relayDetails = usage.claude_cache_tokens_details as Record<string, unknown> | undefined;
   const relayRead = count(relayDetails?.cache_read_input_tokens);
   const relayWritten = count(relayDetails?.cache_creation_input_tokens);
+  const nativeCache = usage.cache_creation as Record<string, unknown> | undefined;
+  const cacheWritten5m = count(nativeCache?.ephemeral_5m_input_tokens) ?? count(relayDetails?.cache_write_5_minutes_input_tokens);
+  const cacheWritten1h = count(nativeCache?.ephemeral_1h_input_tokens) ?? count(relayDetails?.cache_write_1_hour_input_tokens);
   const cacheWritten = count(usage.cache_creation_input_tokens) ?? relayWritten;
   const cached = relayRead ?? count(usage.prompt_cache_hit_tokens) ?? count(promptDetails?.cached_tokens)
     ?? count(inputDetails?.cached_tokens) ?? count(usage.cached_tokens) ?? count(usage.cache_read_input_tokens);
@@ -152,8 +155,9 @@ export function normalizeUsage(raw: unknown, openAiBase?: string): ReportedUsage
   if (hasSplitClaudeCache) prompt = prompt! + relayCacheTotal;
   const total = (hasSplitClaudeCache ? undefined : count(usage.total_tokens))
     ?? (prompt !== undefined && completion !== undefined ? prompt + completion : undefined);
-  return prompt !== undefined || completion !== undefined || cached !== undefined || cacheWritten !== undefined || total !== undefined
-    ? { prompt, completion, cached, total, ...(cacheWritten !== undefined && { cacheWritten }) } : undefined;
+  return prompt !== undefined || completion !== undefined || cached !== undefined || cacheWritten !== undefined || cacheWritten5m !== undefined || cacheWritten1h !== undefined || total !== undefined
+    ? { prompt, completion, cached, total, ...(cacheWritten !== undefined && { cacheWritten }),
+        ...(cacheWritten5m !== undefined && { cacheWritten5m }), ...(cacheWritten1h !== undefined && { cacheWritten1h }) } : undefined;
 }
 
 export function cacheHitRate(usage: ReportedUsage): number | undefined {
@@ -164,7 +168,7 @@ export function cacheHitRate(usage: ReportedUsage): number | undefined {
 export function mergeReportedUsage(previous: ReportedUsage | undefined, next: ReportedUsage | undefined): ReportedUsage | undefined {
   if (!next) return previous;
   const merged = { ...previous };
-  for (const key of ["prompt", "completion", "cached", "cacheWritten", "total"] as const) {
+  for (const key of ["prompt", "completion", "cached", "cacheWritten", "cacheWritten5m", "cacheWritten1h", "total"] as const) {
     if (next[key] !== undefined) merged[key] = next[key];
   }
   return merged;

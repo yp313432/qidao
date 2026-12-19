@@ -22,6 +22,7 @@ import { captureForChat, hasScreenControl, screenControl } from "@/lib/screen-co
 import { pushToast } from "@/lib/toast";
 import { attachmentStatus, filesToAttachments, stickerFromFile } from "@/lib/attachments";
 import { stripWhiteBackground } from "@/lib/white-removal";
+import { claudeCacheTtlRoute } from "@/lib/prompt-cache";
 import { isOwnApi, QUOTA_LIMIT } from "@/lib/models";
 import { chatGptPlanCatalogPatch, chatModelSelection, getChatGptPlan } from "@/lib/chatgpt-plan";
 import { CHAT_STYLE_DEFAULTS, chatStyleValue, supportsChatRefraction } from "@/lib/chat-style";
@@ -160,6 +161,10 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
   const navigate = useNavigate();
   const settings = useApp((s) => s.settings);
   const selection = chatModelSelection(settings);
+  const privateChat = useApp((s) => s.conversations.find((chat) => chat.id === s.activeId)?.incognito);
+  const cacheTtlRoute = !selection.plan && !privateChat
+    ? claudeCacheTtlRoute(settings.customBaseUrl, selection.model, settings.upstreamProtocol, settings.upstreamClaudeCache) : undefined;
+  const cacheTtl = cacheTtlRoute && settings.claudeCacheTtlByRoute?.[cacheTtlRoute] === "1h" ? "1h" : "5m";
   const hasPlanCatalog = Boolean(settings.chatGptPlanModels?.length);
   /* 纸世界 Step3 补：纯色材质下弹层全面纸化（用户 m00405），液态走自己的分支 */
   const solidPaper = isSolid(settings);
@@ -1295,6 +1300,24 @@ export function Composer({ onSend, disabled, streaming, queuedCount = 0, manualB
                       )}
                     </div>
 
+                    {cacheTtlRoute && (
+                      <details key={cacheTtlRoute} className="shrink-0 border-t border-line px-4 py-2">
+                        <summary className="cursor-pointer text-[12px] font-medium text-fg">
+                          缓存保留时长 · {cacheTtl === "1h" ? "1 小时" : "5 分钟"}
+                        </summary>
+                        <div role="group" aria-label="缓存保留时长" className="mt-2 grid gap-1.5">
+                          <KOpt type="button" tall active={cacheTtl === "5m"} sub="间隔不到 5 分钟，写入更便宜。"
+                            onClick={() => patch({ claudeCacheTtlByRoute: { ...settings.claudeCacheTtlByRoute, [cacheTtlRoute]: "5m" } })}>
+                            5 分钟（5m）
+                          </KOpt>
+                          <KOpt type="button" tall active={cacheTtl === "1h"} sub="间隔 5～60 分钟，写入贵 60%，命中同价。"
+                            onClick={() => patch({ claudeCacheTtlByRoute: { ...settings.claudeCacheTtlByRoute, [cacheTtlRoute]: "1h" } })}>
+                            1 小时（1h）
+                          </KOpt>
+                        </div>
+                        <p className="mt-1.5 text-[11px] leading-4 text-muted">仅支持 5m／1h 的 Claude 上游可用；下次发送生效。</p>
+                      </details>
+                    )}
                     <p className="border-t border-line px-4 py-2 text-[10.5px] leading-4 text-muted">
                       {selection.plan ? "来自你已连接的 ChatGPT 账号。" : "这里列的是你上游真实可用的模型名（在「我的 → 自定义上游」里拉取或手填）。"}
                     </p>

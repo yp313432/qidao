@@ -1,6 +1,6 @@
 import type { ApiMessage, ChatDelta } from "./chat-client.ts";
 import { normalizeUsage } from "./request-accounting.ts";
-import { claudeCachePoints, describeClaudeCache, type ClaudeCacheTrace, type PromptCacheHint } from "./prompt-cache.ts";
+import { claudeCacheControl, claudeCachePoints, claudeCacheTtlRoute, describeClaudeCache, type ClaudeCacheTrace, type PromptCacheHint } from "./prompt-cache.ts";
 
 export type UpstreamProtocol = "openai" | "anthropic";
 type Block = Record<string, unknown>;
@@ -37,7 +37,7 @@ function blocks(content: ApiMessage["content"]): Block[] {
 
 export function anthropicPayload(
   model: string, maxTokens: number, messages: readonly ApiMessage[], tools: readonly Tool[] | undefined,
-  cache?: PromptCacheHint, stream = true, observe?: (trace: ClaudeCacheTrace) => void,
+  cache?: PromptCacheHint, stream = true, observe?: (trace: ClaudeCacheTrace) => void, base?: string,
 ) {
   const system: Block[] = [];
   const dialogue: { role: "user" | "assistant"; content: Block[] }[] = [];
@@ -48,11 +48,12 @@ export function anthropicPayload(
       : [];
   });
   const points = claudeCachePoints(messages, nativeTools, model, cache);
-  if (cache) observe?.(describeClaudeCache(points, messages, cache));
+  const ttl = claudeCacheTtlRoute(base, model, "anthropic") ? cache?.ttl : undefined;
+  if (cache) observe?.(describeClaudeCache(points, messages, cache, ttl));
   for (const [index, message] of messages.entries()) {
     const content = blocks(message.content);
     if (message.role === "system") {
-      if (points.has(index) && content.length) content.at(-1)!.cache_control = { type: "ephemeral" };
+      if (points.has(index) && content.length) content.at(-1)!.cache_control = claudeCacheControl(ttl);
       system.push(...content);
       continue;
     }
@@ -66,7 +67,7 @@ export function anthropicPayload(
     } else if (message.role === "tool") {
       content.splice(0, content.length, { type: "tool_result", tool_use_id: message.tool_call_id, content: content.slice() });
     }
-    if (points.has(index) && content.length) content.at(-1)!.cache_control = { type: "ephemeral" };
+    if (points.has(index) && content.length) content.at(-1)!.cache_control = claudeCacheControl(ttl);
     if (!content.length) continue;
     const role = message.role === "assistant" ? "assistant" : "user";
     if (dialogue.at(-1)?.role === role) dialogue.at(-1)!.content.push(...content);

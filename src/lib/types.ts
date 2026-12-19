@@ -131,6 +131,8 @@ export type RequestLogEntry = {
   completion?: number;
   cached?: number;
   cacheWritten?: number;
+  cacheWritten5m?: number;
+  cacheWritten1h?: number;
   /** 这一轮发给上游的工具定义（JSON Schema）约多少 token —— 没走原生工具就是 0 */
   tools?: number;
   /** 一条回复可能请求模型多次；逐次记录，避免合计与单次输入混用。 */
@@ -878,6 +880,7 @@ export type Settings = {
   customBaseUrl: string;
   upstreamProtocol?: "openai" | "anthropic";
   upstreamClaudeCache?: boolean;
+  claudeCacheTtlByRoute?: Record<string, import("./prompt-cache.ts").ClaudeCacheTtl>;
   savedUpstreamAddresses?: string[];
   customApiKey: string;
   /** 自定义上游的真实模型名（例如 deepseek-v4-pro）；留空则用服务端配的 QIDAO_UPSTREAM_MODEL */
