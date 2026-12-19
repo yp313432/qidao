@@ -46,6 +46,7 @@ function timingNote(sample: RelaySample) {
 
 export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
   const settings = useApp((state) => state.settings);
+  const [protocol, setProtocol] = useState(settings.upstreamProtocol ?? "openai");
   const [base, setBase] = useState(settings.customBaseUrl);
   const [key, setKey] = useState(settings.customApiKey);
   const [model, setModel] = useState(settings.upstreamModel);
@@ -89,6 +90,7 @@ export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
           name: localSite?.name ?? builtIn?.name ?? new URL(directoryAddress).host,
           custom: !builtIn,
           model: localSite?.model ?? (model.trim() || undefined),
+          protocol,
         },
         { value: key, remember: true, prefer: false },
       );
@@ -103,7 +105,7 @@ export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
     const controller = new AbortController();
     running.current = controller;
     const selectedModel = model.trim();
-    const target = { base: address, key, model: selectedModel, maxTokens: DEFAULT_CHAT_OUTPUT_TOKENS, signal: controller.signal };
+    const target = { base: address, key, model: selectedModel, maxTokens: DEFAULT_CHAT_OUTPUT_TOKENS, protocol, signal: controller.signal };
     setBusy(true);
     setEdit(false);
     setSamples([]);
@@ -184,6 +186,8 @@ export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
               (same && key) || (current && settings.customApiKey) || site.keys?.[0]?.value || "";
             const nextModel =
               (same && model) || (current && settings.upstreamModel) || site.model || "";
+            setProtocol(same ? protocol : current ? settings.upstreamProtocol ?? "openai" :
+              site.protocol ?? upstreamDirectory.official.find((row) => row.address === site.address)?.protocol ?? "openai");
             setKey(nextKey);
             setModel(nextModel);
             setKeyNotice("");
@@ -200,7 +204,7 @@ export function UpstreamDiagnostics({ onClose }: { onClose: () => void }) {
               </p>
               {model.trim() && (
                 <p className="k-note truncate" title={model.trim()}>
-                  {model.trim()}
+                  {model.trim()} · {protocol === "anthropic" ? "Anthropic 原生" : "OpenAI 兼容"}
                 </p>
               )}
             </div>

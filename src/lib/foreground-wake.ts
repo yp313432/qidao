@@ -57,6 +57,7 @@ function beginWakeRequest(allowed: () => boolean) {
     return selected.chatGptPlanModel === upstream.chatGptPlanModel &&
       selected.upstreamModel === upstream.upstreamModel &&
       selected.customBaseUrl === upstream.customBaseUrl &&
+      selected.upstreamProtocol === upstream.upstreamProtocol &&
       selected.customApiKey === upstream.customApiKey;
   };
 

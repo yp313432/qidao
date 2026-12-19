@@ -83,7 +83,7 @@ function snapshot(enabled: boolean) {
   const { settings } = state;
   const active = dailyConversation(state);
   const upstream = chatRequestUpstream(settings);
-  if (!enabled || !state.hydrated || !active || active.incognito || !upstream.customBaseUrl ||
+  if (!enabled || !state.hydrated || !active || active.incognito || upstream.upstreamProtocol === "anthropic" || !upstream.customBaseUrl ||
       !upstream.customApiKey || !upstream.upstreamModel) return { enabled, context: null };
 
   const summary = active.summary?.text?.trim();
@@ -455,6 +455,7 @@ export function registerCloudAutonomy(openChat: () => void) {
     if (current.settings.customBaseUrl !== previous.settings.customBaseUrl ||
         current.settings.customApiKey !== previous.settings.customApiKey ||
         current.settings.upstreamModel !== previous.settings.upstreamModel ||
+        current.settings.upstreamProtocol !== previous.settings.upstreamProtocol ||
         current.settings.chatGptPlanEnabled !== previous.settings.chatGptPlanEnabled ||
         current.settings.notifications !== previous.settings.notifications) {
       sync(false, current.settings.notifications && !previous.settings.notifications);

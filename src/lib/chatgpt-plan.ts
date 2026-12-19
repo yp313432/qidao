@@ -61,9 +61,16 @@ export function usesChatGptPlan(settings: Pick<Settings, "chatGptPlanEnabled">):
 }
 
 type UpstreamSettings = Pick<Settings,
-  "chatGptPlanEnabled" | "chatGptPlanModel" | "customBaseUrl" | "customApiKey" | "upstreamModel">;
+  "chatGptPlanEnabled" | "chatGptPlanModel" | "customBaseUrl" | "customApiKey" | "upstreamModel" | "upstreamProtocol" | "upstreamClaudeCache">;
 
-export function chatRequestUpstream(settings: UpstreamSettings) {
+export function chatRequestUpstream(settings: UpstreamSettings): {
+  chatGptPlanModel?: string;
+  upstreamModel?: string;
+  customBaseUrl?: string;
+  customApiKey?: string;
+  upstreamProtocol?: Settings["upstreamProtocol"];
+  upstreamClaudeCache?: boolean;
+} {
   if (usesChatGptPlan(settings)) {
     const model = settings.chatGptPlanModel ?? "";
     return { chatGptPlanModel: model, upstreamModel: model };
@@ -72,6 +79,8 @@ export function chatRequestUpstream(settings: UpstreamSettings) {
     customBaseUrl: settings.customBaseUrl || undefined,
     customApiKey: settings.customApiKey || undefined,
     upstreamModel: settings.upstreamModel || undefined,
+    ...(settings.upstreamProtocol ? { upstreamProtocol: settings.upstreamProtocol } : {}),
+    ...(settings.upstreamClaudeCache !== undefined ? { upstreamClaudeCache: settings.upstreamClaudeCache } : {}),
   };
 }
 

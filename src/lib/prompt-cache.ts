@@ -15,6 +15,11 @@ export function usesExplicitClaudeCache(base?: string, model?: string): boolean 
   } catch { return false; }
 }
 
+export function wantsClaudeCache(base?: string, model?: string, protocol?: string, preference?: boolean): boolean {
+  if (preference === false) return false;
+  return preference === true || protocol === "anthropic" || usesExplicitClaudeCache(base, model);
+}
+
 export function planPromptCache(messages: readonly CacheMessage[], history: readonly object[], sessionId: string): PromptCacheHint | undefined {
   if (!sessionId || messages[0]?.role !== "system") return;
   const hint: PromptCacheHint = { fixed: hash(messages, 0), sessionId };
@@ -41,10 +46,10 @@ function minimumClaudeTokens(model: string): number {
   return 4096;
 }
 
-export function wirePromptCache<T extends CacheMessage>(messages: readonly T[], tools: unknown, base: string, model: string, hint?: PromptCacheHint) {
-  if (!hint || !usesExplicitClaudeCache(base, model) || messages[0]?.role !== "system" ||
-    typeof messages[0].content !== "string" || hash(messages, 0) !== hint.fixed) return { messages };
+export function claudeCachePoints(messages: readonly CacheMessage[], tools: unknown, model: string, hint?: PromptCacheHint) {
   const points = new Set<number>();
+  if (!hint || messages[0]?.role !== "system" ||
+    typeof messages[0].content !== "string" || hash(messages, 0) !== hint.fixed) return points;
   const min = minimumClaudeTokens(model);
   let tokens = estimateTokens(Array.isArray(tools) ? JSON.stringify(tools) : "") + estimateTokens(messages[0].content);
   if (tokens >= min) points.add(0);
@@ -54,10 +59,16 @@ export function wirePromptCache<T extends CacheMessage>(messages: readonly T[], 
     for (const m of messages.slice(1, r.index + 1)) tokens += estimateTokens(typeof m.content === "string" ? m.content : "");
     if (tokens >= min) points.add(r.index);
   }
+  return points;
+}
+
+export function wirePromptCache<T extends CacheMessage>(messages: readonly T[], tools: unknown, base: string, model: string, hint?: PromptCacheHint, preference?: boolean) {
+  if (!hint || !wantsClaudeCache(base, model, "openai", preference)) return { messages };
+  const points = claudeCachePoints(messages, tools, model, hint);
   return {
     messages: points.size ? messages.map((m, i) => points.has(i)
       ? { ...m, content: [{ type: "text", text: String(m.content), cache_control: { type: "ephemeral" } }] }
       : m) : messages,
-    ...(/^yisle-[a-z0-9_-]{1,180}$/i.test(hint.sessionId) ? { session_id: hint.sessionId } : {}),
+    ...(usesExplicitClaudeCache(base, model) && /^yisle-[a-z0-9_-]{1,180}$/i.test(hint.sessionId) ? { session_id: hint.sessionId } : {}),
   };
 }

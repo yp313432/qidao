@@ -873,6 +873,8 @@ export type Settings = {
   chatGptPlanModel?: string;
   chatGptPlanModels?: { id: string; label: string }[];
   customBaseUrl: string;
+  upstreamProtocol?: "openai" | "anthropic";
+  upstreamClaudeCache?: boolean;
   savedUpstreamAddresses?: string[];
   customApiKey: string;
   /** 自定义上游的真实模型名（例如 deepseek-v4-pro）；留空则用服务端配的 QIDAO_UPSTREAM_MODEL */

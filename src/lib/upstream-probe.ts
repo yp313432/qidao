@@ -7,6 +7,8 @@ import {
 import { type WireEffort } from "./models.ts";
 import { nativeHttp, looksLikeNetworkBlock } from "./native-http.ts";
 import { completionTokenLimit } from "./upstream-compat.ts";
+import { anthropicEndpoint, anthropicHeaders, anthropicPayload, consumeAnthropicWhole, consumeAnthropicSse, type UpstreamProtocol } from "./anthropic-messages.ts";
+import type { ApiMessage, ChatDelta } from "./chat-client.ts";
 import { normalizeUpstreamAddress } from "./upstream-directory.ts";
 
 export const relayTimingText =
@@ -20,6 +22,7 @@ type Target = {
   model: string;
   maxTokens: number;
   effort?: WireEffort;
+  protocol?: UpstreamProtocol;
   signal?: AbortSignal;
 };
 
@@ -120,13 +123,14 @@ async function request(
   const address = normalizeUpstreamAddress(target.base);
   if (!address) throw new Error("站点地址无效");
   const base = new URL(address).pathname === "/" ? `${address}/v1` : address;
-  const url = `${base}/chat/completions`;
-  const headers = {
+  const native = target.protocol === "anthropic";
+  const url = native ? anthropicEndpoint(base, "messages") : `${base}/chat/completions`;
+  const headers = native ? anthropicHeaders(target.key.trim()) : {
     "Content-Type": "application/json",
     Authorization: `Bearer ${target.key.trim()}`,
   };
   const effort = target.effort;
-  const body = {
+  const body = native ? anthropicPayload(target.model.trim(), target.maxTokens, payload.messages as ApiMessage[], payload.tools, undefined, payload.stream) : {
     ...payload,
     model: target.model.trim(),
     ...completionTokenLimit(base, target.maxTokens),
@@ -174,6 +178,26 @@ function asCompletion(value: unknown): Completion {
   return result;
 }
 
+function anthropicCompletion(value: unknown): Completion {
+  if (!value || typeof value !== "object" || !("content" in value) || !Array.isArray(value.content)) {
+    throw new ProbeResponseError("不是 Anthropic Messages 回复");
+  }
+  const message: Message = { content: "", tool_calls: [] };
+  let finish: string | undefined;
+  let tokens: number | undefined;
+  consumeAnthropicWhole(value as Parameters<typeof consumeAnthropicWhole>[0], (delta) => {
+    if (delta.error) throw new ProbeResponseError(delta.error);
+    if (delta.content) message.content += delta.content;
+    if (delta.toolCalls) message.tool_calls!.push(...delta.toolCalls.map(({ id, type, function: fn }) => ({
+      id, type, function: fn && { name: fn.name, arguments: typeof fn.arguments === "string" ? fn.arguments : JSON.stringify(fn.arguments) },
+    })));
+    if (delta.finishReason) finish = delta.finishReason;
+    if (delta.usage?.prompt !== undefined) tokens = delta.usage.prompt;
+  });
+  return { model: "model" in value && typeof value.model === "string" ? value.model : undefined,
+    choices: [{ message, finish_reason: finish }], usage: { prompt_tokens: tokens } };
+}
+
 async function requestWhole(
   target: Target,
   payload: Omit<ChatPayload, "stream">,
@@ -188,7 +212,8 @@ async function requestWhole(
     void reply.response.body?.cancel().catch(() => {});
     throw new ProbeResponseError("请求整段时站点仍返回流式数据");
   }
-  return asCompletion("response" in reply ? await reply.response.json() : reply.json);
+  const value = "response" in reply ? await reply.response.json() : reply.json;
+  return target.protocol === "anthropic" ? anthropicCompletion(value) : asCompletion(value);
 }
 
 function requestModel(message: Completion) {
@@ -241,7 +266,20 @@ export async function measureRelaySample(
       if (!("response" in result)) throw new Error("没有流式响应");
       const response = result.response;
       if (/application\/json/i.test(response.headers.get("content-type") ?? "")) {
-        acceptWhole(asCompletion(await response.json()));
+        const value: unknown = await response.json();
+        acceptWhole(target.protocol === "anthropic" ? anthropicCompletion(value) : asCompletion(value));
+      } else if (response.body && target.protocol === "anthropic") {
+        sample.mode = "stream";
+        let segments = 0;
+        await withModelIdleTimeout(signal, (delta: ChatDelta) => {
+          if (delta.error) throw new ProbeResponseError(delta.error);
+          if (delta.finishReason) finish = delta.finishReason;
+          if (!delta.content) return;
+          if (sample.firstTextMs === undefined && delta.content.trim()) sample.firstTextMs = performance.now() - started;
+          answer += delta.content;
+          if (answer.length > 65_536) throw new ProbeResponseError("回复过长");
+          sample.streamedText = ++segments > 1;
+        }, (active, receive) => consumeAnthropicSse(response.body!, receive, active));
       } else if (response.body) {
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -384,7 +422,7 @@ export async function probeRelayTools(
           user,
           {
             role: "assistant",
-            content: message?.content ?? null,
+            content: message?.content ?? "",
             tool_calls: calls,
             ...(message?.reasoning_content && { reasoning_content: message.reasoning_content }),
             ...(message?.reasoning && { reasoning: message.reasoning }),

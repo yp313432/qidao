@@ -167,6 +167,7 @@ export const chatReranker: RecallReranker = async (input, signal) => {
       customBaseUrl: settings.customBaseUrl || undefined,
       customApiKey: settings.customApiKey || undefined,
       upstreamModel: settings.upstreamModel || undefined,
+      upstreamProtocol: settings.upstreamProtocol,
       name: "recall",
       maxTokens: RERANK_MAX_TOKENS,
       assembled: messages,

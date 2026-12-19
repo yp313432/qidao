@@ -11,6 +11,7 @@
  *
  * 所以：凡是要区分两种形态的地方，都从这里取判断，别再各写各的。
  */
+import { anthropicEndpoint, anthropicHeaders, type UpstreamProtocol } from "./anthropic-messages.ts";
 import { Capacitor } from "@capacitor/core";
 import { looksLikeNetworkBlock, nativeHttp } from "./native-http";
 
@@ -47,12 +48,21 @@ export function isNativeApp(): boolean {
 export async function probeUpstreamModels(
   baseUrl: string,
   apiKey: string,
+  protocol?: UpstreamProtocol,
 ): Promise<{ ok: boolean; models?: string[]; message?: string }> {
   const base = baseUrl.trim().replace(/\/+$/, "");
   const key = apiKey.trim();
   if (!base) return { ok: false, message: "先填上游地址" };
   if (!key) return { ok: false, message: "先填密钥" };
 
+  if (protocol === "anthropic") {
+    try {
+      const response = await getJson(anthropicEndpoint(base, "models"), key, protocol);
+      return response.ok ? response : { ok: false, message: response.message };
+    } catch {
+      return { ok: false, message: "连不上 Anthropic 模型列表，可以手动填写模型名。" };
+    }
+  }
   if (IS_APP) {
     /**
      * 候选地址要试两个，因为用户填的「上游地址」有两种习惯：
@@ -120,17 +130,18 @@ export async function probeUpstreamModels(
 async function getJson(
   url: string,
   key: string,
+  protocol?: UpstreamProtocol,
 ): Promise<{ ok: true; models: string[] } | { ok: false; status?: number; message: string }> {
-  const headers = { Authorization: `Bearer ${key}` };
+  const headers = protocol === "anthropic" ? anthropicHeaders(key) : { Authorization: `Bearer ${key}` };
   let status = 0;
   let text = "";
   try {
-    const res = await fetch(url, { headers });
+    const res = await fetch(url, { headers, ...(protocol === "anthropic" ? { redirect: "error" as const } : {}) });
     status = res.status;
     text = await res.text();
   } catch (err) {
     if (!looksLikeNetworkBlock(err)) throw err;
-    const nat = await nativeHttp({ url, method: "GET", headers });
+    const nat = await nativeHttp({ url, method: "GET", headers, disableRedirects: protocol === "anthropic" ? true : undefined });
     if (!nat) throw err;
     status = nat.status;
     text = typeof nat.data === "string" ? nat.data : JSON.stringify(nat.data ?? {});

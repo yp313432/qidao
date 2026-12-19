@@ -29,6 +29,7 @@ import {
 } from "@/lib/notify";
 import { refreshPlaceAndWeather } from "@/lib/where-am-i";
 import { IS_APP } from "@/lib/platform";
+import { probeAnthropicToolCalling } from "@/lib/anthropic-tool-probe";
 import { failedProbeResult, probeToolCalling, type ToolProbeResult } from "@/lib/tool-probe";
 import { toolProtocolLabel } from "@/lib/tool-protocol";
 import { speakTextAsync } from "@/lib/tts";
@@ -142,7 +143,9 @@ export function MeSections({ tab }: { tab: MeTab }) {
     setProbeBusy(true);
     setProbeResult(null);
     try {
-      const result = await probeToolCalling({
+      const result = settings.upstreamProtocol === "anthropic"
+        ? await probeAnthropicToolCalling(settings.customBaseUrl, settings.customApiKey, settings.upstreamModel)
+        : await probeToolCalling({
         baseUrl: settings.customBaseUrl,
         apiKey: settings.customApiKey,
         model: settings.upstreamModel,
@@ -278,9 +281,15 @@ export function MeSections({ tab }: { tab: MeTab }) {
         </KButton>
         {probeResult && !probeBusy && (
           <div className="mt-2 flex flex-col gap-2">
-            <ProbeLine label="非流式调用" pass={probeResult.nonStreamToolCall} />
-            <ProbeLine label="流式调用" pass={probeResult.streamToolCall} />
-            <ProbeLine label="多工具调用" pass={probeResult.multiToolCall} />
+            {settings.upstreamProtocol === "anthropic" ? (
+              <ProbeLine label="Anthropic 单工具调用" pass={probeResult.ok} />
+            ) : (
+              <>
+                <ProbeLine label="非流式调用" pass={probeResult.nonStreamToolCall} />
+                <ProbeLine label="流式调用" pass={probeResult.streamToolCall} />
+                <ProbeLine label="多工具调用" pass={probeResult.multiToolCall} />
+              </>
+            )}
             <p className="mt-1.5 text-[12px] text-muted">耗时 {probeResult.latencyMs} ms</p>
             <p
               className={cn(

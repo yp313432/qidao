@@ -1,3 +1,4 @@
+import { anthropicEndpoint, anthropicHeaders, anthropicPayload, consumeAnthropicSse, consumeAnthropicWhole, type UpstreamProtocol } from "./anthropic-messages.ts";
 import { markHistoryVolatile, wirePromptCache, type PromptCacheHint } from "./prompt-cache.ts";
 import { withModelIdleTimeout, readModelChunk, ModelIdleTimeoutError } from "./generation-policy.ts";
 import { StreamTextAccumulator } from "./reply-text.ts";
@@ -163,6 +164,8 @@ export type ChatRequest = {
   recentSummary?: string;
   chatFiles?: boolean;
   customBaseUrl?: string;
+  upstreamProtocol?: UpstreamProtocol;
+  upstreamClaudeCache?: boolean;
   customApiKey?: string;
   /** 自定义上游的真实模型名（留空则用服务端配的） */
   upstreamModel?: string;
@@ -294,9 +297,12 @@ async function streamDirect(
 
   const messages = req.assembled ?? assembleMessages(req, req.messages);
   const maxTokens = req.maxTokens && req.maxTokens > 0 ? req.maxTokens : DEFAULT_CHAT_OUTPUT_TOKENS;
+  if (req.upstreamProtocol === "anthropic") {
+    return streamAnthropic(base, key, model, maxTokens, messages as ApiMessage[], req, onDelta, signal, fetchImpl);
+  }
   const payload = {
     model,
-    ...wirePromptCache(messages, req.actionTools, base, model, req.promptCache),
+    ...wirePromptCache(messages, req.actionTools, base, model, req.promptCache, req.upstreamClaudeCache),
     stream: true,
     stream_options: { include_usage: true },
     ...completionTokenLimit(base, maxTokens),
@@ -411,6 +417,56 @@ async function streamDirect(
 
   onDelta({ meta: { model } });
   return readSseStream(res.body, onDelta, signal);
+}
+
+async function streamAnthropic(
+  base: string, key: string, model: string, maxTokens: number, messages: ApiMessage[], req: ChatRequest,
+  onDelta: (d: ChatDelta) => void, signal: AbortSignal | undefined, fetchImpl: typeof fetch,
+): Promise<StreamOutcome> {
+  const ok = { stalled: false, toolsRejected: false };
+  let url: string;
+  try { url = anthropicEndpoint(base, "messages"); }
+  catch { onDelta({ error: "Anthropic 上游地址格式无效", done: true }); return ok; }
+  const headers = anthropicHeaders(key);
+  const payload = anthropicPayload(model, maxTokens, messages, req.actionTools, req.upstreamClaudeCache === false ? undefined : req.promptCache);
+  let status: number;
+  let raw: string;
+  let res: Response | undefined;
+  try {
+    res = await fetchImpl(url, { method: "POST", headers, body: JSON.stringify(payload), redirect: "error", signal });
+  } catch (err) {
+    signal?.throwIfAborted();
+    if (!isNativeApp() || !looksLikeNetworkBlock(err)) {
+      onDelta({ error: "连不上 Anthropic 上游，请检查网络和站点地址。", done: true });
+      return ok;
+    }
+  }
+  const requestId = res?.headers.get("request-id") ?? res?.headers.get("x-request-id") ?? null;
+  if (res) {
+    status = res.status;
+    if (res.ok && res.body && /text\/event-stream/i.test(res.headers.get("content-type") ?? "")) {
+      onDelta({ meta: { model } });
+      await consumeAnthropicSse(res.body, onDelta, signal);
+      return ok;
+    }
+    raw = await res.text();
+  } else {
+    const nat = await nativeHttp({ url, method: "POST", headers, data: { ...payload, stream: false }, disableRedirects: true });
+    signal?.throwIfAborted();
+    if (!nat) {
+      onDelta({ error: "连不上 Anthropic 上游，请检查网络和站点地址。", done: true });
+      return ok;
+    }
+    status = nat.status;
+    raw = typeof nat.data === "string" ? nat.data : JSON.stringify(nat.data ?? {});
+  }
+  if (status < 200 || status >= 300) {
+    onDelta({ error: upstreamError(status, raw, requestId), done: true });
+    return { ...ok, toolsRejected: looksLikeToolsUnsupported(status, raw) };
+  }
+  onDelta({ meta: { model } });
+  consumeAnthropicWhole((parseJsonSafe(raw) ?? {}) as Parameters<typeof consumeAnthropicWhole>[0], onDelta);
+  return ok;
 }
 
 /**
@@ -687,7 +743,7 @@ async function streamChatUnwatched(
   onDelta: (d: ChatDelta) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  if (DIRECT_BUILD || req.chatGptPlanModel !== undefined) {
+  if (DIRECT_BUILD || req.chatGptPlanModel !== undefined || req.upstreamProtocol === "anthropic" || req.upstreamClaudeCache === true) {
     await streamDirect(req, onDelta, signal);
     return;
   }

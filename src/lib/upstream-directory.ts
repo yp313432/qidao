@@ -1,4 +1,6 @@
-export type UpstreamSite = { name: string; address: string };
+import type { UpstreamProtocol } from "./anthropic-messages.ts";
+
+export type UpstreamSite = { name: string; address: string; protocol?: UpstreamProtocol; claudeCache?: boolean };
 export type UpstreamKey = { id: number; value: string };
 export type LocalUpstreamSite = UpstreamSite & {
   custom?: boolean;
@@ -22,7 +24,7 @@ export const upstreamDirectory = {
     site("MiniMax", "api.minimaxi.com/v1"),
     site("Google · Gemini", "generativelanguage.googleapis.com/v1beta/openai"),
     site("xAI · Grok", "api.x.ai/v1"),
-    site("Anthropic · Claude 兼容接口", "api.anthropic.com/v1"),
+    { ...site("Anthropic · Claude 原生", "api.anthropic.com/v1"), protocol: "anthropic" as const },
     site("OpenAI · GPT API", "api.openai.com/v1"),
     site("Mistral AI", "api.mistral.ai/v1"),
     site("GroqCloud", "api.groq.com/openai/v1"),
@@ -119,6 +121,8 @@ export function readUpstreamDirectory(storage?: DirectoryStorage): Directory {
         model: existing?.model ?? (typeof row.model === "string" ? row.model : undefined),
         usedAt: existing?.usedAt ?? (typeof row.usedAt === "number" ? row.usedAt : undefined),
         keys,
+        ...(row.protocol === "anthropic" || row.protocol === "openai" ? { protocol: row.protocol } : {}),
+        ...(typeof row.claudeCache === "boolean" ? { claudeCache: row.claudeCache } : {}),
       });
     }
     return { sites: [...sites.values()], removed: [...new Set(removed)] };

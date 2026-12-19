@@ -1,5 +1,5 @@
 import { DAILY_TOOL_CLASSES } from "@/lib/tool-directory";
-import { planPromptCache, usesExplicitClaudeCache } from "@/lib/prompt-cache";
+import { planPromptCache, wantsClaudeCache } from "@/lib/prompt-cache";
 import { dailyCacheChain, dailyRolloverView } from "@/lib/chat-rollover";
 import type { OutgoingMessage } from "@/lib/manual-send-drafts";
 import { chatRequestUpstream, usesChatGptPlan } from "./chatgpt-plan.ts";
@@ -783,7 +783,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
           historyBudget: settings.autoCompact ? settings.contextBudget : undefined,
         };
         const req = { ...base, nativeTools };
-        if (!source || source.incognito || !usesExplicitClaudeCache(upstream.customBaseUrl, upstream.upstreamModel)) return req;
+        if (!source || source.incognito || !wantsClaudeCache(upstream.customBaseUrl, upstream.upstreamModel, upstream.upstreamProtocol, upstream.upstreamClaudeCache)) return req;
         const tools = nativeTools ? [MANUAL_TOOL, ...turnTools] : null;
         return { ...req, promptCache: planPromptCache(assembleMessages({
           ...req, historyToolTokens: tools ? estimateTokens(JSON.stringify(tools)) : undefined,

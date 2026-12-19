@@ -1,4 +1,4 @@
-import { planPromptCache, usesExplicitClaudeCache } from "./prompt-cache.ts";
+import { planPromptCache, wantsClaudeCache } from "./prompt-cache.ts";
 import { isLive } from "@/lib/memory";
 import { fitApiHistory, streamChat, type ApiMessage, type ChatDelta, type ChatRequest } from "@/lib/chat-client";
 import { chatModeSettings, modeHistoryOptions } from "@/lib/chat-mode-settings";
@@ -92,7 +92,7 @@ export async function runStoryTurn(input: {
   const messages: ApiMessage[] = [{ role: "system", content: system },
     ...(chapterContext ? [{ role: "system" as const, content: chapterContext }] : []), ...withTurnContext(history, suffix)];
   const upstreamSettings = chatRequestUpstream(settings);
-  const promptCache = !conversation?.incognito && usesExplicitClaudeCache(upstreamSettings.customBaseUrl, upstreamSettings.upstreamModel)
+  const promptCache = !conversation?.incognito && wantsClaudeCache(upstreamSettings.customBaseUrl, upstreamSettings.upstreamModel, upstreamSettings.upstreamProtocol, upstreamSettings.upstreamClaudeCache)
     ? planPromptCache(messages, history, `yisle-story-${windowId ?? input.conversationId}`) : undefined;
   const request: ChatRequest = {
     model: state.model, name: player.name, aiName: cast.map((role) => role.name).join("、"),

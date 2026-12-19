@@ -10,6 +10,7 @@ import {
   writeLocalUpstreamSite,
   type LocalUpstreamSite,
 } from "@/lib/upstream-directory";
+import { wantsClaudeCache } from "@/lib/prompt-cache";
 import type { Settings } from "@/lib/types";
 import { ChatGptPlanSettings } from "./chatgpt-plan-settings";
 import {
@@ -49,6 +50,8 @@ export function ModelUpstreamSettings() {
     Settings,
     | "customBaseUrl"
     | "customApiKey"
+    | "upstreamProtocol"
+    | "upstreamClaudeCache"
     | "upstreamModel"
     | "upstreamModels"
     | "toolProbeOk"
@@ -83,6 +86,8 @@ export function ModelUpstreamSettings() {
     setDraft({
       customBaseUrl,
       customApiKey,
+      upstreamProtocol: settings.upstreamProtocol,
+      upstreamClaudeCache: settings.upstreamClaudeCache,
       upstreamModel,
       upstreamModels,
       toolProbeOk,
@@ -104,7 +109,9 @@ export function ModelUpstreamSettings() {
     const active = next.address === upstreamAddressId(settings.customBaseUrl);
     const key = (active && settings.customApiKey.trim()) || next.keys?.[0]?.value || "";
     setRememberKey(next.keys?.some((row) => row.value === key) ?? false);
-    changeAddress(next.address, key, active ? settings.upstreamModel : next.model);
+    const preset = upstreamDirectory.official.find((row) => row.address === next.address);
+    changeAddress(next.address, key, active ? settings.upstreamModel : next.model,
+      next.protocol ?? preset?.protocol, next.claudeCache);
   }
 
   function changeKey(key: string) {
@@ -112,13 +119,16 @@ export function ModelUpstreamSettings() {
       patchDraft({ customApiKey: key });
       return;
     }
-    changeAddress(draft?.customBaseUrl ?? "", key, draft?.upstreamModel);
+    changeAddress(draft?.customBaseUrl ?? "", key, draft?.upstreamModel, draft?.upstreamProtocol, draft?.upstreamClaudeCache);
   }
 
-  function changeAddress(address: string, key = "", model = "") {
+  function changeAddress(address: string, key = "", model = "",
+    protocol?: Settings["upstreamProtocol"], claudeCache?: boolean) {
     patchDraft({
       customBaseUrl: address,
       customApiKey: key,
+      upstreamProtocol: protocol,
+      upstreamClaudeCache: claudeCache,
       upstreamModel: model,
       upstreamModels: [],
       toolProbeOk: undefined,
@@ -151,6 +161,8 @@ export function ModelUpstreamSettings() {
           custom: localSite?.custom ?? !selectedSite,
           model,
           usedAt: Date.now(),
+          protocol: draft.upstreamProtocol ?? "openai",
+          claudeCache: draft.upstreamClaudeCache,
         },
         { value: key, remember: rememberKey },
       );
@@ -202,7 +214,7 @@ export function ModelUpstreamSettings() {
     setModels([]);
     // 走 lib/platform：App 里没有 /api/models 这个服务端接口，
     // 它会直接问上游（否则拿到 HTML，报一句看不懂的 Unexpected token '<'）。
-    const json = await probeUpstreamModels(draft.customBaseUrl, draft.customApiKey);
+    const json = await probeUpstreamModels(draft.customBaseUrl, draft.customApiKey, draft.upstreamProtocol);
     if (json.ok && json.models?.length) {
       setModels(json.models);
       // 存进设置里 —— 对话框那个模型选择器显示的就是这份列表
@@ -386,6 +398,32 @@ export function ModelUpstreamSettings() {
                 </span>
                 <ChevronRight className="size-4 shrink-0" />
               </button>
+              <fieldset className="my-2">
+                <legend className="text-sm">接口协议</legend>
+                <div className="flex flex-wrap gap-2">
+                  {(["openai", "anthropic"] as const).map((protocol) => (
+                    <KOpt key={protocol} active={(draft.upstreamProtocol ?? "openai") === protocol}
+                      disabled={editingBusy} onClick={() => {
+                        if ((draft.upstreamProtocol ?? "openai") === protocol) return;
+                        changeAddress(draft.customBaseUrl, draft.customApiKey, draft.upstreamModel, protocol);
+                      }}>
+                      {protocol === "openai" ? "OpenAI 兼容" : "Anthropic 原生"}
+                    </KOpt>
+                  ))}
+                </div>
+                <p className="k-note">
+                  {draft.upstreamProtocol === "anthropic"
+                    ? "使用 Messages 接口。地址可填站点根地址、/v1 或完整的 /v1/messages。用这种协议时，云端自主活动暂停。"
+                    : "使用 Chat Completions 接口。旧站点默认保持这一项。"}
+                </p>
+              </fieldset>
+              <label className="my-2 flex items-center gap-2 text-xs">
+                <input type="checkbox" disabled={editingBusy}
+                  checked={wantsClaudeCache(draft.customBaseUrl, draft.upstreamModel, draft.upstreamProtocol, draft.upstreamClaudeCache)}
+                  onChange={(event) => patchDraft({ upstreamClaudeCache: event.target.checked })} />
+                为本站请求 Claude 缓存
+              </label>
+              <p className="k-note">OpenAI 兼容中转需支持转发 Claude 的 cache_control 才开启。开启不代表已经命中，也不适用于所有模型。</p>
               <label className="block text-sm">
                 API 密钥
                 <input

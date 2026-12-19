@@ -47,7 +47,7 @@ export function UpstreamNetworkSettings() {
         );
         return;
       }
-      const response = await probeUpstreamModels(settings.customBaseUrl, settings.customApiKey);
+      const response = await probeUpstreamModels(settings.customBaseUrl, settings.customApiKey, settings.upstreamProtocol);
       setResult(
         response.ok
           ? `当前上游已返回 ${response.models?.length ?? 0} 个模型。`
