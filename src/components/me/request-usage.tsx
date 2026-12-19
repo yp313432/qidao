@@ -72,6 +72,7 @@ export function RequestUsage({ entries, onClear }: { entries: RequestLogEntry[];
         <p className="k-hint mt-1 break-all">{latest.upstream || "旧记录"} · {latest.model}{latest.requestIndex ? ` · 本次回复第 ${latest.requestIndex} 次请求` : ""}</p>
         <p className="mt-3 text-[14px] leading-6">上游报告：输入 {number(latest.prompt)} · 输出 {number(latest.completion)}</p>
         <p className="mt-1 text-[12px] text-muted">缓存命中 {number(latest.cached)} tokens · 命中率 {rate(latestRate)}</p>
+        {latest.cacheWritten !== undefined && <p className="mt-1 text-[12px] text-muted">缓存写入 {number(latest.cacheWritten)} tokens</p>}
         <Breakdown entry={latest} />
       </>}
       <p className="k-hint mt-3">本地 token 为字符估算，不是模型的精确分词；上游数字来自接口 usage。差额可能来自分词、图片、计费口径或中转处理，不能直接认定为中转添加的提示词，也无法据此还原其内容。</p>
@@ -93,7 +94,7 @@ export function RequestUsage({ entries, onClear }: { entries: RequestLogEntry[];
       <div className="mt-3 space-y-3">
         {entries.slice(0, 12).map((entry, index) => <details key={`${entry.replyId ?? entry.at}-${entry.requestIndex ?? index}`} className="border-t border-line pt-3">
           <summary className="cursor-pointer text-[12px] leading-5">
-            {formatClock(entry.at)} · {purpose(entry)} · 输入 {number(entry.prompt)} · 输出 {number(entry.completion)} · 缓存 {rate(cacheHitRate(entry))}
+            {formatClock(entry.at)} · {purpose(entry)} · 输入 {number(entry.prompt)} · 输出 {number(entry.completion)} · 缓存 {rate(cacheHitRate(entry))}{entry.cacheWritten !== undefined && ` · 写入 ${number(entry.cacheWritten)}`}
           </summary>
           <p className="k-hint mt-2 break-all">{entry.upstream || "旧记录"} · {entry.model}</p>
           <Breakdown entry={entry} />

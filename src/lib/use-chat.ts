@@ -883,7 +883,7 @@ export function useChatStream(opts: UseChatOpts = {}) {
         return (reported?: ChatMessage["usage"]) => {
           latestReported = mergeReportedUsage(latestReported, reported);
           requestUsage.set(id, latestReported);
-          useApp.getState().logRequest({ ...entry, prompt: latestReported?.prompt, completion: latestReported?.completion, cached: latestReported?.cached });
+          useApp.getState().logRequest({ ...entry, prompt: latestReported?.prompt, completion: latestReported?.completion, cached: latestReported?.cached, cacheWritten: latestReported?.cacheWritten });
           crumb("chat", `请求 ${id} · 上游输入 ${reported?.prompt ?? "未返回"} · 缓存命中 ${reported?.cached ?? "未返回"}`);
         };
       };

@@ -1,6 +1,6 @@
 import { estimateTokens, shortHash } from "./tokens.ts";
 
-export type ReportedUsage = { prompt?: number; completion?: number; cached?: number; total?: number };
+export type ReportedUsage = { prompt?: number; completion?: number; cached?: number; cacheWritten?: number; total?: number };
 type Message = {
   role: string;
   content: unknown;
@@ -117,12 +117,16 @@ function count(value: unknown): number | undefined {
 }
 
 /** 不把缺失字段补成 0；兼容 OpenAI、DeepSeek 和常见中转 usage 字段。 */
-export function normalizeUsage(raw: unknown): ReportedUsage | undefined {
+export function normalizeUsage(raw: unknown, openAiBase?: string): ReportedUsage | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const usage = raw as Record<string, unknown>;
   const promptDetails = usage.prompt_tokens_details as Record<string, unknown> | undefined;
   const inputDetails = usage.input_tokens_details as Record<string, unknown> | undefined;
-  const cached = count(usage.prompt_cache_hit_tokens) ?? count(promptDetails?.cached_tokens)
+  const relayDetails = usage.claude_cache_tokens_details as Record<string, unknown> | undefined;
+  const relayRead = count(relayDetails?.cache_read_input_tokens);
+  const relayWritten = count(relayDetails?.cache_creation_input_tokens);
+  const cacheWritten = count(usage.cache_creation_input_tokens) ?? relayWritten;
+  const cached = relayRead ?? count(usage.prompt_cache_hit_tokens) ?? count(promptDetails?.cached_tokens)
     ?? count(inputDetails?.cached_tokens) ?? count(usage.cached_tokens) ?? count(usage.cache_read_input_tokens);
   let prompt = count(usage.prompt_tokens);
   if (prompt === undefined && count(usage.input_tokens) !== undefined) {
@@ -134,9 +138,20 @@ export function normalizeUsage(raw: unknown): ReportedUsage | undefined {
     }
   }
   const completion = count(usage.completion_tokens) ?? count(usage.output_tokens);
-  const total = count(usage.total_tokens) ?? (prompt !== undefined && completion !== undefined ? prompt + completion : undefined);
-  return prompt !== undefined || completion !== undefined || cached !== undefined || total !== undefined
-    ? { prompt, completion, cached, total } : undefined;
+  let aihubmix = false;
+  if (openAiBase) {
+    try { aihubmix = ["aihubmix.com", "www.aihubmix.com"].includes(new URL(openAiBase).hostname); }
+    catch { /* leave generic accounting unchanged */ }
+  }
+  // AIHubMix's documented Claude compatibility response reports only uncached
+  // input in prompt_tokens and logs the read/write amounts in its own object.
+  const includesSeparatedClaudeCache = aihubmix && count(usage.prompt_tokens) !== undefined
+    && (relayRead !== undefined || relayWritten !== undefined);
+  if (includesSeparatedClaudeCache) prompt = prompt! + (relayRead ?? 0) + (relayWritten ?? 0);
+  const total = (includesSeparatedClaudeCache ? undefined : count(usage.total_tokens))
+    ?? (prompt !== undefined && completion !== undefined ? prompt + completion : undefined);
+  return prompt !== undefined || completion !== undefined || cached !== undefined || cacheWritten !== undefined || total !== undefined
+    ? { prompt, completion, cached, total, ...(cacheWritten !== undefined && { cacheWritten }) } : undefined;
 }
 
 export function cacheHitRate(usage: ReportedUsage): number | undefined {
@@ -147,7 +162,7 @@ export function cacheHitRate(usage: ReportedUsage): number | undefined {
 export function mergeReportedUsage(previous: ReportedUsage | undefined, next: ReportedUsage | undefined): ReportedUsage | undefined {
   if (!next) return previous;
   const merged = { ...previous };
-  for (const key of ["prompt", "completion", "cached", "total"] as const) {
+  for (const key of ["prompt", "completion", "cached", "cacheWritten", "total"] as const) {
     if (next[key] !== undefined) merged[key] = next[key];
   }
   return merged;

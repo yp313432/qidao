@@ -40,9 +40,15 @@ export function planPromptCache(messages: readonly CacheMessage[], history: read
 }
 
 function minimumClaudeTokens(model: string): number {
-  if (/claude-(?:fable-5(?:\.1)?|opus-5(?:\.5)?|sonnet-5\.5|haiku-5\.5)(?:$|[:/])/i.test(model)) return 512;
-  if (/claude-(?:opus-4\.7|haiku-3\.5|3\.5-haiku)(?:$|[:/])/i.test(model)) return 2048;
-  if (/claude-(?:sonnet-(?:4(?:\.[56])?|5)|opus-4(?:\.1|\.8)?)(?:$|[:/])/i.test(model)) return 1024;
+  // Anthropic and relays publish hyphenated IDs; some OpenAI gateways use dots.
+  // Normalize just the version, not vendor route suffixes or unrelated models.
+  model = (model.trim().split("/").at(-1) ?? "")
+    .replace(/^claude-(\d+)-(\d+)-(haiku|sonnet|opus)(?=-|$)/i, "claude-$3-$1.$2")
+    .replace(/^(claude-(?:fable|haiku|opus|sonnet)-\d+)-(\d{1,2})(?=$|[-:@])/i, "$1.$2")
+    .replace(/-(?:20\d{6}|think|thinking|latest)(?=$|[:@])/i, "");
+  if (/claude-(?:fable-5(?:\.1)?|opus-5(?:\.5)?|sonnet-5\.5|haiku-5\.5)(?:$|[:/@])/i.test(model)) return 512;
+  if (/claude-(?:opus-4\.7|haiku-3\.5|3\.5-haiku)(?:$|[:/@])/i.test(model)) return 2048;
+  if (/claude-(?:sonnet-(?:4(?:\.[56])?|5)|opus-4(?:\.1|\.8)?)(?:$|[:/@])/i.test(model)) return 1024;
   return 4096;
 }
 

@@ -129,6 +129,7 @@ export type RequestLogEntry = {
   prompt?: number;
   completion?: number;
   cached?: number;
+  cacheWritten?: number;
   /** 这一轮发给上游的工具定义（JSON Schema）约多少 token —— 没走原生工具就是 0 */
   tools?: number;
   /** 一条回复可能请求模型多次；逐次记录，避免合计与单次输入混用。 */
@@ -218,6 +219,7 @@ export type ChatMessage = {
     prompt?: number;
     completion?: number;
     cached?: number;
+    cacheWritten?: number;
     total?: number;
     /**
      * 这一轮压在 tools 字段里的工具定义占多少 token（用户 m08850："能把这部分算出来吗，

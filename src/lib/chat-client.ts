@@ -31,7 +31,7 @@ export type ChatDelta = {
   error?: string;
   done?: boolean;
   /** 上游返回的用量（有的实现只在最后一帧给） */
-  usage?: { prompt?: number; completion?: number; cached?: number; total?: number };
+  usage?: { prompt?: number; completion?: number; cached?: number; cacheWritten?: number; total?: number };
   /** 服务端第一帧报回来的提示词指纹（用于判断前缀有没有变） */
   meta?: { promptHash?: string; systemTokens?: number; model?: string };
   /**
@@ -377,7 +377,7 @@ async function streamDirect(
         if (msg?.tool_calls?.length) onDelta({ toolCalls: msg.tool_calls });
         if (j?.usage) {
           onDelta({
-            usage: normalizeUsage(j.usage),
+            usage: normalizeUsage(j.usage, base),
           });
         }
         if (!msg?.content && !msg?.tool_calls?.length && !msg?.reasoning_content) {
@@ -416,7 +416,7 @@ async function streamDirect(
   }
 
   onDelta({ meta: { model } });
-  return readSseStream(res.body, onDelta, signal);
+  return readSseStream(res.body, onDelta, signal, base);
 }
 
 async function streamAnthropic(
@@ -483,6 +483,7 @@ async function readSseStream(
   body: ReadableStream<Uint8Array>,
   onDelta: (d: ChatDelta) => void,
   signal?: AbortSignal,
+  base?: string,
 ): Promise<StreamOutcome> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -542,7 +543,7 @@ async function readSseStream(
       if (d?.tool_calls?.length) onDelta({ toolCalls: d.tool_calls });
       if (j.usage) {
         onDelta({
-          usage: normalizeUsage(j.usage),
+          usage: normalizeUsage(j.usage, base),
         });
       }
     } catch {

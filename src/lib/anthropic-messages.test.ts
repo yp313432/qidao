@@ -70,7 +70,7 @@ test("Chunked SSE keeps cache read/write separate, assembles tool args, and does
   await consumeAnthropicSse(stream(packets.map(event).join("")), (d) => { sent.push(d); tools.push({tool_calls:d.toolCalls}); });
   assert.equal(sent.map((d)=>d.content??"").join(""),"好");
   assert.equal(sent.filter((d)=>d.finishReason).at(-1)?.finishReason,"tool_calls");
-  assert.deepEqual(sent.filter((d)=>d.usage).at(-1)?.usage,{prompt:930,cached:800,completion:9,total:939});
+  assert.deepEqual(sent.filter((d)=>d.usage).at(-1)?.usage,{prompt:930,cached:800,completion:9,total:939,cacheWritten:100});
   assert.deepEqual(tools.calls(),[{index:1,id:"toolu_a",name:"lookup",args:'{"q":"咖啡"}'}]);
   assert.equal(sent.at(-1)?.done,true);
 });

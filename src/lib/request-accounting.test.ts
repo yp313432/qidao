@@ -61,7 +61,7 @@ test("OpenAI 和 DeepSeek 的缓存字段归一化且不重复加进输入", () 
 
 test("Anthropic 口径将 cache read/create 与 input_tokens 合并", () => {
   const usage = normalizeUsage({ input_tokens: 100, cache_read_input_tokens: 800, cache_creation_input_tokens: 100, output_tokens: 20 });
-  assert.deepEqual(usage, { prompt: 1000, cached: 800, completion: 20, total: 1020 });
+  assert.deepEqual(usage, { prompt: 1000, cached: 800, completion: 20, total: 1020, cacheWritten: 100 });
 });
 
 test("缺失缓存与零命中不同；不接受负数和非数字", () => {
